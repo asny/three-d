@@ -73,8 +73,8 @@ pub enum WindowError {
 /// use [WindowedContext::from_winit_window] and [FrameInputGenerator].
 ///
 pub struct Window {
-    window: winit::window::Window,
-    event_loop: EventLoop<()>,
+    pub window: std::sync::Arc<winit::window::Window>,
+    pub event_loop: EventLoop<()>,
     gl: WindowedContext,
 }
 
@@ -173,7 +173,7 @@ impl Window {
         }
 
         Ok(Self {
-            window: winit_window,
+            window: std::sync::Arc::new(winit_window),
             event_loop,
             gl: gl?,
         })
