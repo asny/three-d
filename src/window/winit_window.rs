@@ -31,7 +31,7 @@ pub enum WindowError {
     #[error("winit event loop error")]
     WinitEventLoopError(#[from] winit::error::EventLoopError),
     #[error("window/display handle error")]
-    HandleError(#[from] raw_window_handle::HandleError),
+    HandleError(#[from] winit::raw_window_handle::HandleError),
     #[error("error in three-d")]
     ThreeDError(#[from] CoreError),
     #[error("the number of MSAA samples must be a power of two")]

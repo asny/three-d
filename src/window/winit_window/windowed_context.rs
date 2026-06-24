@@ -101,7 +101,7 @@ mod inner {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "gl"))]
 mod inner {
     use glutin::{prelude::*, surface::*};
 
@@ -126,7 +126,7 @@ mod inner {
                 Err(WindowError::InvalidNumberOfMSAASamples)?;
             }
             use glutin::prelude::*;
-            use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
+            use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle};
             let raw_display_handle = window.display_handle()?.as_raw();
             let raw_window_handle = window.window_handle()?.as_raw();
 
