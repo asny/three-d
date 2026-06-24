@@ -205,6 +205,7 @@ impl Window {
                                 if frame_output.swap_buffers
                                     && option_env!("THREE_D_SCREENSHOT").is_none()
                                 {
+                                    self.window.pre_present_notify();
                                     self.gl.swap_buffers().unwrap();
                                 }
                                 if frame_output.wait_next_event {
