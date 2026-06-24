@@ -21,6 +21,7 @@ default = ["window"]
 window = ["glutin", "winit", "raw-window-handle", "wasm-bindgen", "serde", "serde-wasm-bindgen", "web-sys"] # Window module
 egui-gui = ["egui_glow", "egui"] # Additional GUI features 
 text = ["swash", "lyon"] # Text mesh generation features
+wgpu = ["dep:wgpu"]
 
 [dependencies]
 glow = "0.17"
@@ -33,6 +34,7 @@ egui = { version = "0.34", optional = true }
 egui_glow = { version = "0.34", optional = true }
 swash = { version = "0.2", optional = true }
 lyon = { version = "1", optional = true }
+wgpu = { version = "29", optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 glutin = { version = "0.32", optional = true }
@@ -51,8 +53,6 @@ rand = "0.7"
 three-d-asset = { version = "0.10", features = ["hdr", "gltf", "obj", "vol", "pcd", "png", "jpeg", "http", "data-url"] }
 noise = {version = "0.6", default-features = false}
 winit = "0.30"
-env_logger = "0.11"
-pollster = "0.4"
 wgpu = "29.0.0"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
@@ -69,6 +69,7 @@ path = "examples/triangle_core/src/main.rs"
 [[example]]
 name = "triangle_webgpu"
 path = "examples/triangle_webgpu/src/main.rs"
+required-features = ["wgpu"]
 
 [[example]]
 name = "text"
