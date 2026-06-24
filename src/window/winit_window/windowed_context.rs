@@ -32,7 +32,7 @@ mod inner {
     impl WindowedContext {
         /// Creates a new context from a [winit] window.
         pub fn from_winit_window(
-            window: &Window,
+            window: Arc<Window>,
             settings: SurfaceSettings,
         ) -> Result<Self, WindowError> {
             let canvas = window.canvas().ok_or(WindowError::CanvasMissing)?;
@@ -119,7 +119,7 @@ mod inner {
         /// Creates a new windowed context from a [winit](https://crates.io/crates/winit) window.
         #[allow(unsafe_code)]
         pub fn from_winit_window(
-            window: &Window,
+            window: Arc<Window>,
             settings: SurfaceSettings,
         ) -> Result<Self, WindowError> {
             if settings.multisamples > 0 && !settings.multisamples.is_power_of_two() {

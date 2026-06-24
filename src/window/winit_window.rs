@@ -1,5 +1,6 @@
 #![allow(unsafe_code)]
 use crate::core::{Context, CoreError, Viewport};
+use std::sync::Arc;
 use winit::event::{Event, WindowEvent};
 use winit::event_loop::{ControlFlow, EventLoop};
 use winit::*;
@@ -166,14 +167,15 @@ impl Window {
         event_loop: EventLoop<()>,
         mut surface_settings: SurfaceSettings,
     ) -> Result<Self, WindowError> {
-        let mut gl = WindowedContext::from_winit_window(&winit_window, surface_settings);
+        let winit_window = Arc::new(winit_window);
+        let mut gl = WindowedContext::from_winit_window(winit_window.clone(), surface_settings);
         if gl.is_err() {
             surface_settings.multisamples = 0;
-            gl = WindowedContext::from_winit_window(&winit_window, surface_settings);
+            gl = WindowedContext::from_winit_window(winit_window.clone(), surface_settings);
         }
 
         Ok(Self {
-            window: std::sync::Arc::new(winit_window),
+            window: winit_window,
             event_loop,
             gl: gl?,
         })
