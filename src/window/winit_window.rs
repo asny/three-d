@@ -1,6 +1,7 @@
 #![allow(unsafe_code)]
-use crate::core::{Context, CoreError, Viewport};
+use crate::core::{CoreError, Viewport, WgpuContext};
 use std::sync::Arc;
+use winit::dpi::PhysicalSize;
 use winit::event::{Event, WindowEvent};
 use winit::event_loop::{ControlFlow, EventLoop};
 use winit::*;
@@ -25,6 +26,7 @@ use thiserror::Error;
 #[derive(Error, Debug)]
 #[allow(missing_docs)]
 pub enum WindowError {
+    #[cfg(feature = "gl")]
     #[error("glutin error")]
     GlutinError(#[from] glutin::error::Error),
     #[error("winit error")]
@@ -62,6 +64,8 @@ pub enum WindowError {
     ColorBufferFloatNotSupported(String),
     #[error("unable to get OES_texture_float extension for the given canvas, maybe the browser doesn't support OES_texture_float: {0}")]
     OESTextureFloatNotSupported(String),
+    #[error("the number of MSAA samples must be a power of two")]
+    InvalidNumberOfMSAASamples,
     #[error("error in three-d")]
     ThreeDError(#[from] CoreError),
 }
@@ -74,9 +78,9 @@ pub enum WindowError {
 /// use [WindowedContext::from_winit_window] and [FrameInputGenerator].
 ///
 pub struct Window {
-    pub window: std::sync::Arc<winit::window::Window>,
-    pub event_loop: EventLoop<()>,
-    gl: WindowedContext,
+    window: std::sync::Arc<winit::window::Window>,
+    event_loop: EventLoop<()>,
+    gl: WgpuWindowedContext,
 }
 
 impl Window {
@@ -167,11 +171,22 @@ impl Window {
         event_loop: EventLoop<()>,
         mut surface_settings: SurfaceSettings,
     ) -> Result<Self, WindowError> {
+        if surface_settings.multisamples > 0 && !surface_settings.multisamples.is_power_of_two() {
+            Err(WindowError::InvalidNumberOfMSAASamples)?;
+        }
         let winit_window = Arc::new(winit_window);
-        let mut gl = WindowedContext::from_winit_window(winit_window.clone(), surface_settings);
+        let mut gl = WgpuWindowedContext::from_winit_window(
+            winit_window.clone(),
+            &event_loop,
+            surface_settings,
+        );
         if gl.is_err() {
             surface_settings.multisamples = 0;
-            gl = WindowedContext::from_winit_window(winit_window.clone(), surface_settings);
+            gl = WgpuWindowedContext::from_winit_window(
+                winit_window.clone(),
+                &event_loop,
+                surface_settings,
+            );
         }
 
         Ok(Self {
@@ -185,7 +200,7 @@ impl Window {
     /// Start the main render loop which calls the `callback` closure each frame.
     ///
     #[allow(deprecated)] // Uses the closure-based winit event loop for now
-    pub fn render_loop<F: 'static + FnMut(FrameInput) -> FrameOutput>(self, mut callback: F) {
+    pub fn render_loop<F: 'static + FnMut(FrameInput) -> FrameOutput>(mut self, mut callback: F) {
         let mut frame_input_generator = FrameInputGenerator::from_winit_window(&self.window);
         self.event_loop
             .run(move |event, event_loop| match event {
@@ -199,7 +214,10 @@ impl Window {
                             self.gl.resize(*physical_size);
                         }
                         WindowEvent::RedrawRequested => {
-                            let frame_input = frame_input_generator.generate(&self.gl);
+                            let surface_texture = self.gl.surface_texture();
+                            // TODO: If surface texture is None, recreate the surface
+                            let frame_input =
+                                frame_input_generator.generate(&self.gl.context, surface_texture);
                             let frame_output = callback(frame_input);
                             if frame_output.exit {
                                 event_loop.exit();
@@ -255,7 +273,7 @@ impl Window {
     ///
     /// Returns the graphics context for this window.
     ///
-    pub fn gl(&self) -> Context {
-        (*self.gl).clone()
+    pub fn gl(&self) -> WgpuContext {
+        self.gl.context.clone()
     }
 }

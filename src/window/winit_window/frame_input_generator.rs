@@ -5,6 +5,7 @@ use crate::core::*;
 use std::time::Instant;
 #[cfg(target_arch = "wasm32")]
 use web_time::Instant;
+use wgpu::SurfaceTexture;
 use winit::dpi::PhysicalSize;
 use winit::event::TouchPhase;
 use winit::event::WindowEvent;
@@ -66,7 +67,11 @@ impl FrameInputGenerator {
     ///
     /// Generates [FrameInput] for a new frame. This should be called each frame and the generated data should only be used for one frame.
     ///
-    pub fn generate(&mut self, context: &Context) -> FrameInput {
+    pub fn generate(
+        &mut self,
+        context: &WgpuContext,
+        surface_texture: Option<wgpu::TextureView>,
+    ) -> FrameInput {
         let now = Instant::now();
         let duration = now.duration_since(self.last_time);
         let elapsed_time =
@@ -84,6 +89,7 @@ impl FrameInputGenerator {
             device_pixel_ratio: self.device_pixel_ratio as f32,
             first_frame: self.first_frame,
             context: context.clone(),
+            surface_texture,
         };
         self.first_frame = false;
 

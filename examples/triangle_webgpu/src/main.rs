@@ -17,28 +17,7 @@ pub async fn run() {
     })
     .unwrap();
 
-    let display = window.event_loop.owned_display_handle();
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_with_display_handle(
-        Box::new(display),
-    ));
-
-    let adapter = instance
-        .request_adapter(&wgpu::RequestAdapterOptions::default())
-        .await
-        .unwrap();
-    let (device, queue) = adapter
-        .request_device(&wgpu::DeviceDescriptor::default())
-        .await
-        .unwrap();
-
-    let winit_window = window.window.clone();
-    let mut surface = instance.create_surface(winit_window.clone()).unwrap();
-    let cap = surface.get_capabilities(&adapter);
-    let surface_format = cap.formats[0];
-
-    // Configure surface for the first time
-    let (width, height) = window.size();
-    configure_surface(&surface, &device, surface_format, width, height);
+    let context = window.gl();
 
     let mut camera = Camera::new_perspective(
         window.viewport(),
@@ -53,56 +32,16 @@ pub async fn run() {
     window.render_loop(move |frame_input| {
         camera.set_viewport(frame_input.viewport);
 
-        // TODO: Configure surface on resize
-
-        // Create texture view.
-        // NOTE: We must handle Timeout because the surface may be unavailable
-        // (e.g., when the window is occluded on macOS).
-        let surface_texture = match surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(texture) => Some(texture),
-            wgpu::CurrentSurfaceTexture::Occluded | wgpu::CurrentSurfaceTexture::Timeout => None,
-            wgpu::CurrentSurfaceTexture::Suboptimal(_) | wgpu::CurrentSurfaceTexture::Outdated => {
-                configure_surface(
-                    &surface,
-                    &device,
-                    surface_format,
-                    frame_input.window_width,
-                    frame_input.window_height,
-                );
-                None
-            }
-            wgpu::CurrentSurfaceTexture::Validation => {
-                unreachable!("No error scope registered, so validation errors will panic")
-            }
-            wgpu::CurrentSurfaceTexture::Lost => {
-                surface = instance.create_surface(winit_window.clone()).unwrap();
-                configure_surface(
-                    &surface,
-                    &device,
-                    surface_format,
-                    frame_input.window_width,
-                    frame_input.window_height,
-                );
-                None
-            }
-        };
-        if let Some(surface_texture) = surface_texture {
-            let texture_view = surface_texture
-                .texture
-                .create_view(&wgpu::TextureViewDescriptor {
-                    // Without add_srgb_suffix() the image we will be working with
-                    // might not be "gamma correct".
-                    format: Some(surface_format.add_srgb_suffix()),
-                    ..Default::default()
-                });
+        if let Some(surface_texture) = frame_input.surface_texture {
+            let context = frame_input.context;
 
             // Renders a GREEN screen
-            let mut encoder = device.create_command_encoder(&Default::default());
+            let mut encoder = context.device.create_command_encoder(&Default::default());
             // Create the renderpass which will clear the screen.
             let renderpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: None,
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &texture_view,
+                    view: &surface_texture,
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
@@ -122,32 +61,9 @@ pub async fn run() {
             drop(renderpass);
 
             // Submit the command in the queue to execute
-            queue.submit([encoder.finish()]);
-            winit_window.pre_present_notify();
-            surface_texture.present();
+            context.queue.submit([encoder.finish()]);
         }
 
         FrameOutput::default()
     });
-}
-
-fn configure_surface(
-    surface: &wgpu::Surface,
-    device: &wgpu::Device,
-    surface_format: wgpu::TextureFormat,
-    width: u32,
-    height: u32,
-) {
-    let surface_config = wgpu::SurfaceConfiguration {
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-        format: surface_format,
-        // Request compatibility with the sRGB-format texture view we‘re going to create later.
-        view_formats: vec![surface_format.add_srgb_suffix()],
-        alpha_mode: wgpu::CompositeAlphaMode::Auto,
-        width,
-        height,
-        desired_maximum_frame_latency: 2,
-        present_mode: wgpu::PresentMode::AutoVsync,
-    };
-    surface.configure(device, &surface_config);
 }

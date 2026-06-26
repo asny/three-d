@@ -22,7 +22,7 @@ window = [ "winit", "wasm-bindgen", "serde", "serde-wasm-bindgen", "web-sys"] # 
 egui-gui = ["egui_glow", "egui"] # Additional GUI features 
 text = ["swash", "lyon"] # Text mesh generation features
 gl = ["glutin"]
-wgpu = ["dep:wgpu"]
+wgpu = ["dep:wgpu", "pollster"]
 
 [dependencies]
 glow = "0.17"
@@ -36,6 +36,7 @@ egui_glow = { version = "0.34", optional = true }
 swash = { version = "0.2", optional = true }
 lyon = { version = "1", optional = true }
 wgpu = { version = "29", optional = true }
+pollster = { version = "0.4", optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 glutin = { version = "0.32", optional = true }

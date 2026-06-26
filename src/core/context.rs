@@ -3,6 +3,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::RwLock;
 
+#[cfg(feature = "wgpu")]
+mod wgpu_context;
+#[cfg(feature = "wgpu")]
+pub use wgpu_context::*;
+
 #[doc(hidden)]
 pub use crate::context::HasContext;
 
