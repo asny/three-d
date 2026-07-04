@@ -3,14 +3,59 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::RwLock;
 
+#[derive(Clone)]
+pub struct GlContext {
+    context: Arc<crate::context::Context>,
+    pub vao: crate::context::VertexArray,
+}
+
+impl GlContext {
+    pub fn new(context: crate::context::Context) -> Result<Self, String> {
+        let vao = unsafe {
+            if !context.version().is_embedded {
+                // Enable seamless cube map textures - not available on OpenGL ES and WebGL
+                context.enable(crate::context::TEXTURE_CUBE_MAP_SEAMLESS);
+            }
+            context.pixel_store_i32(crate::context::UNPACK_ALIGNMENT, 1);
+            context.pixel_store_i32(crate::context::PACK_ALIGNMENT, 1);
+            // Create one Vertex Array Object which is then reused all the time.
+            context.create_vertex_array()?
+        };
+        Ok(Self {
+            vao,
+            context: Arc::new(context),
+        })
+    }
+}
+
+impl std::ops::Deref for GlContext {
+    type Target = Arc<crate::context::Context>;
+    fn deref(&self) -> &Self::Target {
+        &self.context
+    }
+}
+
 #[doc(hidden)]
 pub use crate::context::HasContext;
 
 #[derive(Clone)]
+pub struct WgpuContext {
+    pub device: Arc<wgpu::Device>,
+    pub queue: Arc<wgpu::Queue>,
+}
+
+impl std::fmt::Debug for WgpuContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut d = f.debug_struct("Context");
+        d.finish()
+    }
+}
+
+#[derive(Clone)]
 enum ContextKind {
-    Gl(crate::context::GlContext),
+    Gl(GlContext),
     #[cfg(feature = "wgpu")]
-    Wgpu(crate::context::WgpuContext),
+    Wgpu(WgpuContext),
 }
 
 ///
@@ -34,15 +79,13 @@ impl Context {
     ///
     pub fn from_gl_context(context: crate::context::Context) -> Result<Self, CoreError> {
         Ok(Self {
-            context: ContextKind::Gl(
-                crate::context::GlContext::new(context).map_err(CoreError::ContextCreation)?,
-            ),
+            context: ContextKind::Gl(GlContext::new(context).map_err(CoreError::ContextCreation)?),
             programs: Arc::new(RwLock::new(HashMap::new())),
         })
     }
 
     #[cfg(feature = "wgpu")]
-    pub fn from_wgpu_context(context: crate::context::WgpuContext) -> Result<Self, CoreError> {
+    pub fn from_wgpu_context(context: WgpuContext) -> Result<Self, CoreError> {
         Ok(Self {
             context: ContextKind::Wgpu(context),
             programs: Arc::new(RwLock::new(HashMap::new())),
@@ -293,6 +336,22 @@ impl Context {
         }
         Ok(())
     }
+
+    #[cfg(feature = "gl")]
+    pub fn gl(&self) -> &GlContext {
+        let ContextKind::Gl(gl_context) = &self.context else {
+            unreachable!()
+        };
+        gl_context
+    }
+
+    #[cfg(feature = "wgpu")]
+    pub fn wgpu(&self) -> &WgpuContext {
+        let ContextKind::Wgpu(wgpu_context) = &self.context else {
+            unreachable!()
+        };
+        wgpu_context
+    }
 }
 
 impl std::fmt::Debug for Context {
@@ -303,9 +362,10 @@ impl std::fmt::Debug for Context {
     }
 }
 
+#[cfg(feature = "gl")]
 impl std::ops::Deref for Context {
-    type Target = Arc<crate::context::Context>;
+    type Target = GlContext;
     fn deref(&self) -> &Self::Target {
-        &self.context
+        self.gl()
     }
 }
