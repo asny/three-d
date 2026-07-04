@@ -5,12 +5,12 @@ use std::sync::Arc;
 pub use glow::HasContext;
 
 #[derive(Clone)]
-pub struct GlContext {
+pub struct GlowContext {
     context: Arc<crate::context::Context>,
     pub vao: crate::context::VertexArray,
 }
 
-impl GlContext {
+impl GlowContext {
     pub fn new(context: crate::context::Context) -> Result<Self, String> {
         let vao = unsafe {
             if !context.version().is_embedded {
@@ -29,7 +29,7 @@ impl GlContext {
     }
 }
 
-impl std::ops::Deref for GlContext {
+impl std::ops::Deref for GlowContext {
     type Target = Arc<crate::context::Context>;
     fn deref(&self) -> &Self::Target {
         &self.context

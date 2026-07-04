@@ -16,7 +16,7 @@ use wgpu_context::*;
 #[derive(Clone)]
 enum ContextKind {
     #[cfg(feature = "gl")]
-    Gl(GlContext),
+    Gl(GlowContext),
     #[cfg(feature = "wgpu")]
     Wgpu(WgpuContext),
 }
@@ -42,7 +42,9 @@ impl Context {
     ///
     pub fn from_gl_context(context: crate::context::Context) -> Result<Self, CoreError> {
         Ok(Self {
-            context: ContextKind::Gl(GlContext::new(context).map_err(CoreError::ContextCreation)?),
+            context: ContextKind::Gl(
+                GlowContext::new(context).map_err(CoreError::ContextCreation)?,
+            ),
             programs: Arc::new(RwLock::new(HashMap::new())),
         })
     }
@@ -301,7 +303,7 @@ impl Context {
     }
 
     #[cfg(feature = "gl")]
-    pub fn gl(&self) -> &GlContext {
+    pub fn glow(&self) -> &GlowContext {
         let ContextKind::Gl(gl_context) = &self.context else {
             unreachable!()
         };
@@ -327,8 +329,8 @@ impl std::fmt::Debug for Context {
 
 #[cfg(feature = "gl")]
 impl std::ops::Deref for Context {
-    type Target = GlContext;
+    type Target = GlowContext;
     fn deref(&self) -> &Self::Target {
-        self.gl()
+        self.glow()
     }
 }
