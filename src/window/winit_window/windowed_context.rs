@@ -97,13 +97,9 @@ mod inner {
         pub fn swap_buffers(&self) -> Result<(), WindowError> {
             Ok(())
         }
-    }
 
-    impl std::ops::Deref for WindowedContext {
-        type Target = Context;
-
-        fn deref(&self) -> &Self::Target {
-            &self.context
+        pub fn context(&self) -> Context {
+            self.context.clone()
         }
     }
 }
@@ -250,13 +246,9 @@ mod inner {
                 .surface
                 .set_swap_interval(&self.glutin_context, swap_interval)?)
         }
-    }
 
-    impl std::ops::Deref for WindowedContext {
-        type Target = Context;
-
-        fn deref(&self) -> &Self::Target {
-            &self.context
+        pub fn context(&self) -> Context {
+            self.context.clone()
         }
     }
 }

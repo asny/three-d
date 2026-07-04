@@ -1,5 +1,5 @@
 use super::{SurfaceSettings, WindowError};
-use crate::WgpuContext;
+use crate::Context;
 use std::sync::Arc;
 use wgpu::*;
 use winit::dpi::PhysicalSize;
@@ -9,7 +9,7 @@ use winit::window::Window;
 /// A windowed graphics context, ie. a graphics context that is associated with a window.
 ///
 pub struct WgpuSurface {
-    pub context: WgpuContext,
+    context: Context,
     instance: Instance,
     adapter: Adapter,
     surface: Surface<'static>,
@@ -37,13 +37,13 @@ impl WgpuSurface {
 
         let surface = instance.create_surface(window.clone()).unwrap();
 
-        let context = WgpuContext {
+        let context = crate::context::WgpuContext {
             device: Arc::new(device),
             queue: Arc::new(queue),
         };
 
         let windowed_context = Self {
-            context,
+            context: Context::from_wgpu_context(context)?,
             surface,
             instance,
             adapter,
@@ -102,7 +102,7 @@ impl WgpuSurface {
         })
     }
 
-    /// Swap buffers - should always be called after rendering.
+    /// Present the current surface texture - should always be called after rendering.
     pub fn swap_buffers(&mut self) -> Result<(), WindowError> {
         if let Some(surface_texture) = self.surface_texture.take() {
             surface_texture.present();
@@ -112,5 +112,9 @@ impl WgpuSurface {
 
     fn surface_format(&self) -> TextureFormat {
         self.surface.get_capabilities(&self.adapter).formats[0]
+    }
+
+    pub fn context(&self) -> Context {
+        self.context.clone()
     }
 }
