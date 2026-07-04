@@ -1,5 +1,5 @@
 use crate::control::Event;
-use crate::core::{RenderTarget, Viewport, WgpuContext};
+use crate::core::{Context, RenderTarget, Viewport};
 
 ///
 /// Input for rendering (and whatever else needs it) each frame.
@@ -37,7 +37,7 @@ pub struct FrameInput {
     pub first_frame: bool,
 
     /// The graphics context for the window.
-    pub context: WgpuContext,
+    pub context: Context,
 
     pub surface_texture: Option<wgpu::TextureView>,
 }

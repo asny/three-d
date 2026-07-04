@@ -67,11 +67,7 @@ impl FrameInputGenerator {
     ///
     /// Generates [FrameInput] for a new frame. This should be called each frame and the generated data should only be used for one frame.
     ///
-    pub fn generate(
-        &mut self,
-        context: &WgpuContext,
-        surface_texture: Option<wgpu::TextureView>,
-    ) -> FrameInput {
+    pub fn generate(&mut self, context: &Context) -> FrameInput {
         let now = Instant::now();
         let duration = now.duration_since(self.last_time);
         let elapsed_time =
@@ -89,7 +85,7 @@ impl FrameInputGenerator {
             device_pixel_ratio: self.device_pixel_ratio as f32,
             first_frame: self.first_frame,
             context: context.clone(),
-            surface_texture,
+            surface_texture: None,
         };
         self.first_frame = false;
 

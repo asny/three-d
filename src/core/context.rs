@@ -3,13 +3,15 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::RwLock;
 
-#[cfg(feature = "wgpu")]
-mod wgpu_context;
-#[cfg(feature = "wgpu")]
-pub use wgpu_context::*;
-
 #[doc(hidden)]
 pub use crate::context::HasContext;
+
+#[derive(Clone)]
+enum ContextKind {
+    Gl(crate::context::GlContext),
+    #[cfg(feature = "wgpu")]
+    Wgpu(crate::context::WgpuContext),
+}
 
 ///
 /// Contains the low-level OpenGL/WebGL graphics context as well as other "global" variables.
@@ -18,8 +20,7 @@ pub use crate::context::HasContext;
 ///
 #[derive(Clone)]
 pub struct Context {
-    context: Arc<crate::context::Context>,
-    pub(super) vao: crate::context::VertexArray,
+    context: ContextKind,
     /// A cache of programs to avoid recompiling a [Program] every frame.
     pub programs: Arc<RwLock<HashMap<Vec<u8>, Program>>>,
 }
@@ -31,27 +32,21 @@ impl Context {
     /// Since the content in the [context](crate::context) module is just a re-export of [glow](https://crates.io/crates/glow),
     /// you can also call this method with a reference counter to a glow context created using glow and not the re-export in [context](crate::context).
     ///
-    pub fn from_gl_context(context: Arc<crate::context::Context>) -> Result<Self, CoreError> {
-        unsafe {
-            if !context.version().is_embedded {
-                // Enable seamless cube map textures - not available on OpenGL ES and WebGL
-                context.enable(crate::context::TEXTURE_CUBE_MAP_SEAMLESS);
-            }
-            context.pixel_store_i32(crate::context::UNPACK_ALIGNMENT, 1);
-            context.pixel_store_i32(crate::context::PACK_ALIGNMENT, 1);
-        };
-        let c = unsafe {
-            // Create one Vertex Array Object which is then reused all the time.
-            let vao = context
-                .create_vertex_array()
-                .map_err(CoreError::ContextCreation)?;
-            Self {
-                context,
-                vao,
-                programs: Arc::new(RwLock::new(HashMap::new())),
-            }
-        };
-        Ok(c)
+    pub fn from_gl_context(context: crate::context::Context) -> Result<Self, CoreError> {
+        Ok(Self {
+            context: ContextKind::Gl(
+                crate::context::GlContext::new(context).map_err(CoreError::ContextCreation)?,
+            ),
+            programs: Arc::new(RwLock::new(HashMap::new())),
+        })
+    }
+
+    #[cfg(feature = "wgpu")]
+    pub fn from_wgpu_context(context: crate::context::WgpuContext) -> Result<Self, CoreError> {
+        Ok(Self {
+            context: ContextKind::Wgpu(context),
+            programs: Arc::new(RwLock::new(HashMap::new())),
+        })
     }
 
     ///
