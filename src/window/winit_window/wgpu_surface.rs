@@ -1,5 +1,5 @@
 use super::{SurfaceSettings, WindowError};
-use crate::Context;
+use crate::{Context, WgpuContext};
 use std::sync::Arc;
 use wgpu::*;
 use winit::dpi::PhysicalSize;
@@ -37,7 +37,7 @@ impl WgpuSurface {
 
         let surface = instance.create_surface(window.clone()).unwrap();
 
-        let context = crate::context::WgpuContext {
+        let context = WgpuContext {
             device: Arc::new(device),
             queue: Arc::new(queue),
         };
@@ -72,7 +72,7 @@ impl WgpuSurface {
             present_mode: wgpu::PresentMode::AutoVsync,
         };
         self.surface
-            .configure(&self.context.device, &surface_config);
+            .configure(&self.context.wgpu().device, &surface_config);
     }
 
     pub fn surface_texture(&mut self) -> Option<TextureView> {
