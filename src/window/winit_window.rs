@@ -28,52 +28,41 @@ use thiserror::Error;
 ///
 /// Error associated with a window.
 ///
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Error, Debug)]
 #[allow(missing_docs)]
 pub enum WindowError {
-    #[cfg(feature = "gl")]
+    #[cfg(all(feature = "gl", not(target_arch = "wasm32")))]
     #[error("glutin error")]
     GlutinError(#[from] glutin::error::Error),
     #[error("winit error")]
     WinitError(#[from] winit::error::OsError),
     #[error("winit event loop error")]
     WinitEventLoopError(#[from] winit::error::EventLoopError),
+    #[cfg(not(target_arch = "wasm32"))]
     #[error("window/display handle error")]
     HandleError(#[from] winit::raw_window_handle::HandleError),
     #[error("error in three-d")]
     ThreeDError(#[from] CoreError),
     #[error("the number of MSAA samples must be a power of two")]
     InvalidNumberOfMSAASamples,
+    #[cfg(not(target_arch = "wasm32"))]
     #[error("it's not possible to create a graphics context/surface with the given settings")]
     SurfaceCreationError,
-}
-
-///
-/// Error associated with a window.
-///
-#[cfg(target_arch = "wasm32")]
-#[derive(Error, Debug)]
-#[allow(missing_docs)]
-pub enum WindowError {
-    #[error("failed to create a new winit window")]
-    WinitError(#[from] winit::error::OsError),
-    #[error("winit event loop error")]
-    WinitEventLoopError(#[from] winit::error::EventLoopError),
+    #[cfg(target_arch = "wasm32")]
     #[error("failed to find a canvas")]
     CanvasMissing,
+    #[cfg(target_arch = "wasm32")]
     #[error("unable to convert canvas to html canvas: {0}")]
     CanvasConvertFailed(String),
+    #[cfg(target_arch = "wasm32")]
     #[error("unable to get webgl2 context for the given canvas, maybe the browser doesn't support WebGL2{0}")]
     WebGL2NotSupported(String),
+    #[cfg(target_arch = "wasm32")]
     #[error("unable to get EXT_color_buffer_float extension for the given canvas, maybe the browser doesn't support EXT_color_buffer_float: {0}")]
     ColorBufferFloatNotSupported(String),
+    #[cfg(target_arch = "wasm32")]
     #[error("unable to get OES_texture_float extension for the given canvas, maybe the browser doesn't support OES_texture_float: {0}")]
     OESTextureFloatNotSupported(String),
-    #[error("the number of MSAA samples must be a power of two")]
-    InvalidNumberOfMSAASamples,
-    #[error("error in three-d")]
-    ThreeDError(#[from] CoreError),
 }
 
 ///
