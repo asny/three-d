@@ -8,7 +8,7 @@ use winit::window::Window;
 ///
 /// A windowed graphics context, ie. a graphics context that is associated with a window.
 ///
-pub struct WgpuWindowedContext {
+pub struct WgpuSurface {
     pub context: WgpuContext,
     instance: Instance,
     adapter: Adapter,
@@ -16,7 +16,7 @@ pub struct WgpuWindowedContext {
     surface_texture: Option<SurfaceTexture>,
 }
 
-impl WgpuWindowedContext {
+impl WgpuSurface {
     /// Creates a new windowed context from a [winit](https://crates.io/crates/winit) window.
     #[allow(unsafe_code)]
     pub fn from_winit_window(

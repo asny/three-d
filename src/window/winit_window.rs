@@ -86,7 +86,7 @@ pub enum WindowError {
 pub struct Window {
     window: std::sync::Arc<winit::window::Window>,
     event_loop: EventLoop<()>,
-    gl: WgpuWindowedContext,
+    gl: WgpuSurface,
 }
 
 impl Window {
@@ -181,18 +181,12 @@ impl Window {
             Err(WindowError::InvalidNumberOfMSAASamples)?;
         }
         let winit_window = Arc::new(winit_window);
-        let mut gl = WgpuWindowedContext::from_winit_window(
-            winit_window.clone(),
-            &event_loop,
-            surface_settings,
-        );
+        let mut gl =
+            WgpuSurface::from_winit_window(winit_window.clone(), &event_loop, surface_settings);
         if gl.is_err() {
             surface_settings.multisamples = 0;
-            gl = WgpuWindowedContext::from_winit_window(
-                winit_window.clone(),
-                &event_loop,
-                surface_settings,
-            );
+            gl =
+                WgpuSurface::from_winit_window(winit_window.clone(), &event_loop, surface_settings);
         }
 
         Ok(Self {
