@@ -6,12 +6,12 @@ use std::sync::RwLock;
 #[cfg(feature = "gl")]
 mod glow_context;
 #[cfg(feature = "gl")]
-use glow_context::*;
+pub use glow_context::*;
 
 #[cfg(feature = "wgpu")]
 mod wgpu_context;
 #[cfg(feature = "wgpu")]
-use wgpu_context::*;
+pub use wgpu_context::*;
 
 #[derive(Clone)]
 enum ContextKind {
