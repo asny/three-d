@@ -5,7 +5,6 @@ use crate::core::*;
 use std::time::Instant;
 #[cfg(target_arch = "wasm32")]
 use web_time::Instant;
-use wgpu::SurfaceTexture;
 use winit::dpi::PhysicalSize;
 use winit::event::TouchPhase;
 use winit::event::WindowEvent;
@@ -85,7 +84,6 @@ impl FrameInputGenerator {
             device_pixel_ratio: self.device_pixel_ratio as f32,
             first_frame: self.first_frame,
             context: context.clone(),
-            surface_texture: None,
         };
         self.first_frame = false;
 

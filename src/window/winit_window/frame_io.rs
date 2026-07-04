@@ -38,8 +38,6 @@ pub struct FrameInput {
 
     /// The graphics context for the window.
     pub context: Context,
-
-    pub surface_texture: Option<wgpu::TextureView>,
 }
 
 // impl FrameInput {
