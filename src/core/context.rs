@@ -3,56 +3,19 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::RwLock;
 
-#[derive(Clone)]
-pub struct GlContext {
-    context: Arc<crate::context::Context>,
-    pub vao: crate::context::VertexArray,
-}
+#[cfg(feature = "gl")]
+mod glow_context;
+#[cfg(feature = "gl")]
+use glow_context::*;
 
-impl GlContext {
-    pub fn new(context: crate::context::Context) -> Result<Self, String> {
-        let vao = unsafe {
-            if !context.version().is_embedded {
-                // Enable seamless cube map textures - not available on OpenGL ES and WebGL
-                context.enable(crate::context::TEXTURE_CUBE_MAP_SEAMLESS);
-            }
-            context.pixel_store_i32(crate::context::UNPACK_ALIGNMENT, 1);
-            context.pixel_store_i32(crate::context::PACK_ALIGNMENT, 1);
-            // Create one Vertex Array Object which is then reused all the time.
-            context.create_vertex_array()?
-        };
-        Ok(Self {
-            vao,
-            context: Arc::new(context),
-        })
-    }
-}
-
-impl std::ops::Deref for GlContext {
-    type Target = Arc<crate::context::Context>;
-    fn deref(&self) -> &Self::Target {
-        &self.context
-    }
-}
-
-#[doc(hidden)]
-pub use crate::context::HasContext;
-
-#[derive(Clone)]
-pub struct WgpuContext {
-    pub device: Arc<wgpu::Device>,
-    pub queue: Arc<wgpu::Queue>,
-}
-
-impl std::fmt::Debug for WgpuContext {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut d = f.debug_struct("Context");
-        d.finish()
-    }
-}
+#[cfg(feature = "wgpu")]
+mod wgpu_context;
+#[cfg(feature = "wgpu")]
+use wgpu_context::*;
 
 #[derive(Clone)]
 enum ContextKind {
+    #[cfg(feature = "gl")]
     Gl(GlContext),
     #[cfg(feature = "wgpu")]
     Wgpu(WgpuContext),
