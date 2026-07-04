@@ -25,14 +25,14 @@ mod inner {
 
     /// A context used for rendering
     pub struct WindowedContext {
-        pub context: Context,
+        context: Context,
         canvas: HtmlCanvasElement,
     }
 
     impl WindowedContext {
         /// Creates a new context from a [winit] window.
         pub fn from_winit_window(
-            window: Arc<Window>,
+            window: &Window,
             settings: SurfaceSettings,
         ) -> Result<Self, WindowError> {
             let canvas = window.canvas().ok_or(WindowError::CanvasMissing)?;
@@ -99,6 +99,14 @@ mod inner {
             Ok(())
         }
     }
+
+    impl std::ops::Deref for WindowedContext {
+        type Target = Context;
+
+        fn deref(&self) -> &Self::Target {
+            &self.context
+        }
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -110,7 +118,7 @@ mod inner {
     /// A windowed graphics context, ie. a graphics context that is associated with a window.
     ///
     pub struct WindowedContext {
-        pub context: Context,
+        context: Context,
         surface: Surface<WindowSurface>,
         glutin_context: glutin::context::PossiblyCurrentContext,
     }
@@ -119,7 +127,7 @@ mod inner {
         /// Creates a new windowed context from a [winit](https://crates.io/crates/winit) window.
         #[allow(unsafe_code)]
         pub fn from_winit_window(
-            window: Arc<Window>,
+            window: &Window,
             settings: SurfaceSettings,
         ) -> Result<Self, WindowError> {
             use glutin::prelude::*;
@@ -242,6 +250,14 @@ mod inner {
             Ok(self
                 .surface
                 .set_swap_interval(&self.glutin_context, swap_interval)?)
+        }
+    }
+
+    impl std::ops::Deref for WindowedContext {
+        type Target = Context;
+
+        fn deref(&self) -> &Self::Target {
+            &self.context
         }
     }
 }
