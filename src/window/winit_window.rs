@@ -1,7 +1,6 @@
 #![allow(unsafe_code)]
 use crate::core::{CoreError, Viewport, WgpuContext};
 use std::sync::Arc;
-use winit::dpi::PhysicalSize;
 use winit::event::{Event, WindowEvent};
 use winit::event_loop::{ControlFlow, EventLoop};
 use winit::*;
@@ -15,8 +14,15 @@ pub use frame_io::*;
 mod frame_input_generator;
 pub use frame_input_generator::*;
 
+#[cfg(feature = "gl")]
 mod windowed_context;
+#[cfg(feature = "gl")]
 pub use windowed_context::*;
+
+#[cfg(feature = "wgpu")]
+mod wgpu_surface;
+#[cfg(feature = "wgpu")]
+pub use wgpu_surface::*;
 
 use thiserror::Error;
 ///
