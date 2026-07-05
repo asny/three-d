@@ -8,6 +8,8 @@ pub use glow::HasContext;
 pub struct GlowContext {
     context: Arc<glow::Context>,
     pub vao: glow::VertexArray,
+    /// A cache of programs to avoid recompiling a [Program] every frame.
+    pub programs: Arc<RwLock<HashMap<Vec<u8>, Program>>>,
 }
 
 impl GlowContext {
@@ -25,6 +27,7 @@ impl GlowContext {
         Ok(Self {
             vao,
             context: Arc::new(context),
+            programs: Arc::new(RwLock::new(HashMap::new())),
         })
     }
 
