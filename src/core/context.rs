@@ -64,7 +64,6 @@ impl Context {
 impl std::fmt::Debug for Context {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let mut d = f.debug_struct("Context");
-        d.field("programs", &self.programs.read().unwrap().len());
         d.finish()
     }
 }
