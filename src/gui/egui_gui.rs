@@ -23,7 +23,7 @@ impl GUI {
     ///
     pub fn new(context: &Context) -> Self {
         use std::ops::Deref;
-        Self::from_gl_context(context.deref().clone())
+        Self::from_gl_context(context.deref().deref().clone())
     }
 
     ///
