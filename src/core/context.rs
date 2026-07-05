@@ -32,6 +32,7 @@ impl Context {
     /// Since the content in the [context](crate::context) module is just a re-export of [glow](https://crates.io/crates/glow),
     /// you can also call this method with a reference counter to a glow context created using glow and not the re-export in [context](crate::context).
     ///
+    #[cfg(feature = "gl")]
     pub fn from_gl_context(context: crate::context::Context) -> Result<Self, CoreError> {
         Ok(Self::Glow(
             GlowContext::new(context).map_err(CoreError::ContextCreation)?,
