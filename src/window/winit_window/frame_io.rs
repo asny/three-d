@@ -40,19 +40,19 @@ pub struct FrameInput {
     pub context: Context,
 }
 
-// impl FrameInput {
-//     ///
-//     /// Returns the screen render target, which is used for drawing to the screen, for this window.
-//     /// Same as
-//     ///
-//     /// ```notrust
-//     /// RenderTarget::screen(&frame_input.context, frame_input.viewport.width, frame_input.viewport.height)
-//     /// ```
-//     ///
-//     pub fn screen(&self) -> RenderTarget<'_> {
-//         RenderTarget::screen(&self.context, self.viewport.width, self.viewport.height)
-//     }
-// }
+impl FrameInput {
+    ///
+    /// Returns the screen render target, which is used for drawing to the screen, for this window.
+    /// Same as
+    ///
+    /// ```notrust
+    /// RenderTarget::screen(&frame_input.context, frame_input.viewport.width, frame_input.viewport.height)
+    /// ```
+    ///
+    pub fn screen(&self) -> RenderTarget<'_> {
+        RenderTarget::screen(&self.context, self.viewport.width, self.viewport.height)
+    }
+}
 
 ///
 /// Output from the rendering to the default [Window](crate::window::Window) each frame.
