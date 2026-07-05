@@ -1,5 +1,5 @@
 #![allow(unsafe_code)]
-use crate::core::{CoreError, Viewport, WgpuContext};
+use crate::core::*;
 use std::sync::Arc;
 use winit::event::{Event, WindowEvent};
 use winit::event_loop::{ControlFlow, EventLoop};
@@ -65,6 +65,38 @@ pub enum WindowError {
     OESTextureFloatNotSupported(String),
 }
 
+enum Surface {
+    Gl(WindowedContext),
+    #[cfg(feature = "wgpu")]
+    Wgpu(WgpuSurface),
+}
+
+impl Surface {
+    pub fn resize(&mut self, physical_size: winit::dpi::PhysicalSize<u32>) {
+        match self {
+            Self::Gl(surface) => surface.resize(physical_size),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(surface) => surface.resize(physical_size),
+        }
+    }
+
+    pub fn swap_buffers(&mut self) -> Result<(), WindowError> {
+        match self {
+            Self::Gl(surface) => surface.swap_buffers(),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(surface) => surface.swap_buffers(),
+        }
+    }
+
+    pub fn context(&self) -> Context {
+        match self {
+            Self::Gl(surface) => surface.context(),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(surface) => surface.context(),
+        }
+    }
+}
+
 ///
 /// Default window, context and event handling which uses [winit](https://crates.io/crates/winit).
 ///
@@ -75,7 +107,7 @@ pub enum WindowError {
 pub struct Window {
     window: std::sync::Arc<winit::window::Window>,
     event_loop: EventLoop<()>,
-    gl: WgpuSurface,
+    surface: Surface,
 }
 
 impl Window {
@@ -166,6 +198,25 @@ impl Window {
         event_loop: EventLoop<()>,
         mut surface_settings: SurfaceSettings,
     ) -> Result<Self, WindowError> {
+        let mut gl = WindowedContext::from_winit_window(&winit_window, surface_settings);
+        if gl.is_err() {
+            surface_settings.multisamples = 0;
+            gl = WindowedContext::from_winit_window(&winit_window, surface_settings);
+        }
+
+        Ok(Self {
+            window: Arc::new(winit_window),
+            event_loop,
+            surface: Surface::Gl(gl?),
+        })
+    }
+
+    #[cfg(feature = "wgpu")]
+    pub fn wgpu(
+        winit_window: window::Window,
+        event_loop: EventLoop<()>,
+        mut surface_settings: SurfaceSettings,
+    ) -> Result<Self, WindowError> {
         if surface_settings.multisamples > 0 && !surface_settings.multisamples.is_power_of_two() {
             Err(WindowError::InvalidNumberOfMSAASamples)?;
         }
@@ -181,7 +232,7 @@ impl Window {
         Ok(Self {
             window: winit_window,
             event_loop,
-            gl: gl?,
+            surface: Surface::Wgpu(gl?),
         })
     }
 
@@ -200,13 +251,13 @@ impl Window {
                     frame_input_generator.handle_winit_window_event(event);
                     match event {
                         WindowEvent::Resized(physical_size) => {
-                            self.gl.resize(*physical_size);
+                            self.surface.resize(*physical_size);
                         }
                         WindowEvent::RedrawRequested => {
-                            let surface_texture = self.gl.surface_texture();
+                            // let surface_texture = self.surface.surface_texture();
                             // TODO: If surface texture is None, recreate the surface
                             let frame_input =
-                                frame_input_generator.generate(&self.gl.context, surface_texture);
+                                frame_input_generator.generate(self.surface.context());
                             let frame_output = callback(frame_input);
                             if frame_output.exit {
                                 event_loop.exit();
@@ -215,7 +266,7 @@ impl Window {
                                     && option_env!("THREE_D_SCREENSHOT").is_none()
                                 {
                                     self.window.pre_present_notify();
-                                    self.gl.swap_buffers().unwrap();
+                                    self.surface.swap_buffers().unwrap();
                                 }
                                 if frame_output.wait_next_event {
                                     event_loop.set_control_flow(ControlFlow::Wait);
@@ -262,7 +313,7 @@ impl Window {
     ///
     /// Returns the graphics context for this window.
     ///
-    pub fn gl(&self) -> WgpuContext {
-        self.gl.context.clone()
+    pub fn gl(&self) -> Context {
+        self.surface.context()
     }
 }
