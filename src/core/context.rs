@@ -20,7 +20,7 @@ pub use wgpu_context::*;
 #[derive(Clone)]
 pub enum Context {
     #[cfg(feature = "gl")]
-    Gl(GlowContext),
+    Glow(GlowContext),
     #[cfg(feature = "wgpu")]
     Wgpu(WgpuContext),
 }
@@ -33,7 +33,7 @@ impl Context {
     /// you can also call this method with a reference counter to a glow context created using glow and not the re-export in [context](crate::context).
     ///
     pub fn from_gl_context(context: crate::context::Context) -> Result<Self, CoreError> {
-        Ok(Self::Gl(
+        Ok(Self::Glow(
             GlowContext::new(context).map_err(CoreError::ContextCreation)?,
         ))
     }
@@ -45,7 +45,7 @@ impl Context {
 
     #[cfg(feature = "gl")]
     pub fn glow(&self) -> &GlowContext {
-        let Self::Gl(gl_context) = &self else {
+        let Self::Glow(gl_context) = &self else {
             unreachable!()
         };
         gl_context
