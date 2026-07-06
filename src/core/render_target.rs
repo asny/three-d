@@ -345,6 +345,16 @@ impl Drop for RenderTarget<'_> {
     }
 }
 
+impl std::fmt::Debug for RenderTarget<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RenderTarget")
+            .field("id", &self.id)
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .finish()
+    }
+}
+
 fn size_with_mip(size: u32, mip: Option<u32>) -> u32 {
     if let Some(mip) = mip {
         size / 2u32.pow(mip)
