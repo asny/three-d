@@ -95,6 +95,22 @@ impl Surface {
             Self::Wgpu(surface) => surface.context(),
         }
     }
+
+    pub fn start_render_pass(&mut self) {
+        match self {
+            Self::Gl(_) => {}
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(surface) => surface.start_render_pass(),
+        }
+    }
+
+    pub fn end_render_pass(&mut self) {
+        match self {
+            Self::Gl(_) => {}
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(surface) => surface.end_render_pass(),
+        }
+    }
 }
 
 ///
@@ -254,11 +270,13 @@ impl Window {
                             self.surface.resize(*physical_size);
                         }
                         WindowEvent::RedrawRequested => {
-                            // let surface_texture = self.surface.surface_texture();
-                            // TODO: If surface texture is None, recreate the surface
                             let frame_input =
                                 frame_input_generator.generate(self.surface.context());
+
+                            self.surface.start_render_pass();
                             let frame_output = callback(frame_input);
+                            self.surface.end_render_pass();
+
                             if frame_output.exit {
                                 event_loop.exit();
                             } else {

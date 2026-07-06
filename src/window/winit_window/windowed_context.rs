@@ -225,6 +225,13 @@ mod inner {
             self.surface.resize(&self.glutin_context, width, height);
         }
 
+        pub fn screen(&self) -> Option<crate::RenderTarget<'_>> {
+            self.surface
+                .width()
+                .zip(self.surface.height())
+                .map(|(width, height)| crate::RenderTarget::screen(&self.context, width, height))
+        }
+
         /// Make this context current. Needed when using multiple windows (contexts) on native.
         pub fn make_current(&self) -> Result<(), WindowError> {
             Ok(self.glutin_context.make_current(&self.surface)?)

@@ -32,37 +32,7 @@ pub async fn run() {
     window.render_loop(move |frame_input| {
         camera.set_viewport(frame_input.viewport);
 
-        if let Some(surface_texture) = frame_input.surface_texture {
-            let context = frame_input.context;
-
-            // Renders a GREEN screen
-            let mut encoder = context.device.create_command_encoder(&Default::default());
-            // Create the renderpass which will clear the screen.
-            let renderpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: None,
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &surface_texture,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::GREEN),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-
-            // If you wanted to call any drawing commands, they would go here.
-
-            // End the renderpass.
-            drop(renderpass);
-
-            // Submit the command in the queue to execute
-            context.queue.submit([encoder.finish()]);
-        }
+        // If you wanted to call any drawing commands, they would go here.
 
         FrameOutput::default()
     });

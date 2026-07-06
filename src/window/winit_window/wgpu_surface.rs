@@ -14,6 +14,7 @@ pub struct WgpuSurface {
     adapter: Adapter,
     surface: Surface<'static>,
     surface_texture: Option<SurfaceTexture>,
+    render_pass: Option<(CommandEncoder, RenderPass<'static>)>,
 }
 
 impl WgpuSurface {
@@ -48,6 +49,7 @@ impl WgpuSurface {
             instance,
             adapter,
             surface_texture: None,
+            render_pass: None,
         };
 
         windowed_context.resize(window.inner_size());
@@ -75,7 +77,49 @@ impl WgpuSurface {
             .configure(&self.context.device, &surface_config);
     }
 
-    pub fn surface_texture(&mut self) -> Option<TextureView> {
+    pub fn start_render_pass(&mut self) {
+        // Renders a GREEN screen
+        let mut encoder = self
+            .context
+            .device
+            .create_command_encoder(&Default::default());
+
+        // TODO: If surface texture is None, recreate the surface
+        let surface_texture = self.surface_texture().unwrap();
+
+        // Create the renderpass which will clear the screen.
+        let render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &surface_texture,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::GREEN),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        let render_pass = render_pass.forget_lifetime();
+
+        self.render_pass = Some((encoder, render_pass))
+    }
+
+    pub fn end_render_pass(&mut self) {
+        if let Some((encoder, render_pass)) = self.render_pass.take() {
+            // End the renderpass.
+            drop(render_pass);
+
+            // Submit the command in the queue to execute
+            self.context.queue.submit([encoder.finish()]);
+        }
+    }
+
+    fn surface_texture(&mut self) -> Option<TextureView> {
         self.surface_texture = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture) => Some(texture),
             wgpu::CurrentSurfaceTexture::Occluded | wgpu::CurrentSurfaceTexture::Timeout => None,
