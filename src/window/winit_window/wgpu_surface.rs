@@ -9,7 +9,7 @@ use winit::window::Window;
 /// A windowed graphics context, ie. a graphics context that is associated with a window.
 ///
 pub struct WgpuSurface {
-    context: Context,
+    context: WgpuContext,
     instance: Instance,
     adapter: Adapter,
     surface: Surface<'static>,
@@ -43,7 +43,7 @@ impl WgpuSurface {
         };
 
         let windowed_context = Self {
-            context: Context::from_wgpu_context(context)?,
+            context,
             surface,
             instance,
             adapter,
@@ -72,7 +72,7 @@ impl WgpuSurface {
             present_mode: wgpu::PresentMode::AutoVsync,
         };
         self.surface
-            .configure(&self.context.wgpu().device, &surface_config);
+            .configure(&self.context.device, &surface_config);
     }
 
     pub fn surface_texture(&mut self) -> Option<TextureView> {
@@ -115,6 +115,6 @@ impl WgpuSurface {
     }
 
     pub fn context(&self) -> Context {
-        self.context.clone()
+        Context::Wgpu(self.context.clone())
     }
 }
