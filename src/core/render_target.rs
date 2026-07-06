@@ -35,6 +35,7 @@ use crate::context::Framebuffer;
 /// If you only want to perform an operation on either a color texture or depth texture, see [ColorTarget] and [DepthTarget] respectively.
 /// A render target purely adds functionality, so it can be created each time it is needed, the actual data is saved in the textures.
 ///
+#[derive(Clone)]
 pub struct RenderTarget<'a> {
     id: Option<Framebuffer>,
     color: Option<ColorTarget<'a>>,
