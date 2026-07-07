@@ -45,16 +45,16 @@ impl Context {
     }
 
     #[cfg(feature = "gl")]
-    pub fn glow(&self) -> &GlowContext {
-        let Self::Glow(gl_context) = &self else {
+    pub fn glow(self) -> GlowContext {
+        let Self::Glow(gl_context) = self else {
             unreachable!()
         };
         gl_context
     }
 
     #[cfg(feature = "wgpu")]
-    pub fn wgpu(&self) -> &WgpuContext {
-        let Self::Wgpu(wgpu_context) = &self else {
+    pub fn wgpu(self) -> WgpuContext {
+        let Self::Wgpu(wgpu_context) = self else {
             unreachable!()
         };
         wgpu_context
@@ -72,6 +72,9 @@ impl std::fmt::Debug for Context {
 impl std::ops::Deref for Context {
     type Target = GlowContext;
     fn deref(&self) -> &Self::Target {
-        self.glow()
+        let Self::Glow(gl_context) = self else {
+            unreachable!()
+        };
+        gl_context
     }
 }

@@ -185,7 +185,7 @@ impl Window {
 
         let winit_window = event_loop.create_window(window_attributes)?;
         winit_window.focus_window();
-        Self::from_winit_window(winit_window, event_loop, window_settings.surface_settings)
+        Self::wgpu(winit_window, event_loop, window_settings.surface_settings)
     }
 
     ///
@@ -327,7 +327,11 @@ impl Window {
     ///
     /// Returns the graphics context for this window.
     ///
-    pub fn gl(&self) -> Context {
+    pub fn gl(&self) -> GlowContext {
+        self.surface.context().glow()
+    }
+
+    pub fn context(&self) -> Context {
         self.surface.context()
     }
 }

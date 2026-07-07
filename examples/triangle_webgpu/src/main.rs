@@ -17,7 +17,7 @@ pub async fn run() {
     })
     .unwrap();
 
-    let context = window.gl();
+    let context = window.context();
 
     let mut camera = Camera::new_perspective(
         window.viewport(),
