@@ -257,23 +257,21 @@ impl Window {
                             let frame_input =
                                 frame_input_generator.generate(self.surface.context());
 
-                            match &mut self.surface {
-                                Surface::Gl(_) => {}
+                            let frame_output = match &mut self.surface {
+                                Surface::Gl(_) => callback(frame_input),
                                 #[cfg(feature = "wgpu")]
                                 Surface::Wgpu(surface) => {
-                                    // TODO: If surface texture is None, recreate the surface
-                                    let surface_texture = surface.surface_texture().unwrap();
-                                    surface.context().start_render_pass(surface_texture);
+                                    if let Some(surface_texture) = surface.surface_texture() {
+                                        surface.context().start_render_pass(surface_texture);
+                                        let frame_output = callback(frame_input);
+                                        surface.context().end_render_pass();
+                                        frame_output
+                                    } else {
+                                        // TODO: If surface texture is None, recreate the surface
+                                        FrameOutput::default()
+                                    }
                                 }
-                            }
-
-                            let frame_output = callback(frame_input);
-
-                            match &self.surface {
-                                Surface::Gl(_) => {}
-                                #[cfg(feature = "wgpu")]
-                                Surface::Wgpu(surface) => surface.context().end_render_pass(),
-                            }
+                            };
 
                             if frame_output.exit {
                                 event_loop.exit();
