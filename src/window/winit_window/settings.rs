@@ -12,10 +12,18 @@ pub enum HardwareAcceleration {
     Off,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Backend {
+    #[default]
+    Glow,
+    Wgpu,
+}
+
 /// Settings controlling the behavior of the surface on where to draw, to present it on the screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(dead_code)]
 pub struct SurfaceSettings {
+    pub backend: Backend,
     /// Turn on vertical syncing, limiting the FPS to the display refresh rate.
     /// The default is true.
     /// On web this has no effect since vsync is always on.
@@ -45,6 +53,7 @@ pub struct SurfaceSettings {
 impl Default for SurfaceSettings {
     fn default() -> Self {
         Self {
+            backend: Backend::default(),
             vsync: true,
             depth_buffer: 24,
             stencil_buffer: 0,

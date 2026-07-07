@@ -185,7 +185,7 @@ impl Window {
 
         let winit_window = event_loop.create_window(window_attributes)?;
         winit_window.focus_window();
-        Self::wgpu(winit_window, event_loop, window_settings.surface_settings)
+        Self::from_winit_window(winit_window, event_loop, window_settings.surface_settings)
     }
 
     ///
@@ -198,42 +198,51 @@ impl Window {
         event_loop: EventLoop<()>,
         mut surface_settings: SurfaceSettings,
     ) -> Result<Self, WindowError> {
-        let mut gl = WindowedContext::from_winit_window(&winit_window, surface_settings);
-        if gl.is_err() {
-            surface_settings.multisamples = 0;
-            gl = WindowedContext::from_winit_window(&winit_window, surface_settings);
-        }
-
-        Ok(Self {
-            window: Arc::new(winit_window),
-            event_loop,
-            surface: Surface::Gl(gl?),
-        })
-    }
-
-    #[cfg(feature = "wgpu")]
-    pub fn wgpu(
-        winit_window: window::Window,
-        event_loop: EventLoop<()>,
-        mut surface_settings: SurfaceSettings,
-    ) -> Result<Self, WindowError> {
-        if surface_settings.multisamples > 0 && !surface_settings.multisamples.is_power_of_two() {
-            Err(WindowError::InvalidNumberOfMSAASamples)?;
-        }
         let winit_window = Arc::new(winit_window);
-        let mut gl =
-            WgpuSurface::from_winit_window(winit_window.clone(), &event_loop, surface_settings);
-        if gl.is_err() {
+        let mut surface = Self::create_surface(&winit_window, &event_loop, surface_settings);
+        if surface.is_err() {
             surface_settings.multisamples = 0;
-            gl =
-                WgpuSurface::from_winit_window(winit_window.clone(), &event_loop, surface_settings);
+            surface = Self::create_surface(&winit_window, &event_loop, surface_settings);
         }
 
         Ok(Self {
             window: winit_window,
             event_loop,
-            surface: Surface::Wgpu(gl?),
+            surface: surface?,
         })
+    }
+
+    fn create_surface(
+        winit_window: &Arc<window::Window>,
+        event_loop: &EventLoop<()>,
+        surface_settings: SurfaceSettings,
+    ) -> Result<Surface, WindowError> {
+        let surface = match surface_settings.backend {
+            Backend::Glow => {
+                #[cfg(feature = "gl")]
+                {
+                    Surface::Gl(WindowedContext::from_winit_window(
+                        winit_window,
+                        surface_settings,
+                    )?)
+                }
+                #[cfg(not(feature = "gl"))]
+                panic!("The feature 'gl' needs to be enabled to use the glow backend");
+            }
+            Backend::Wgpu => {
+                #[cfg(feature = "wgpu")]
+                {
+                    Surface::Wgpu(WgpuSurface::from_winit_window(
+                        winit_window.clone(),
+                        event_loop,
+                        surface_settings,
+                    )?)
+                }
+                #[cfg(not(feature = "wgpu"))]
+                panic!("The feature 'wgpu' needs to be enabled to use the wgpu backend");
+            }
+        };
+        Ok(surface)
     }
 
     ///
@@ -327,8 +336,8 @@ impl Window {
     ///
     /// Returns the graphics context for this window.
     ///
-    pub fn gl(&self) -> GlowContext {
-        self.surface.context().glow()
+    pub fn gl(&self) -> Context {
+        self.surface.context()
     }
 
     pub fn context(&self) -> Context {
