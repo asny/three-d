@@ -92,23 +92,7 @@ impl Surface {
         match self {
             Self::Gl(surface) => surface.context(),
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(surface) => surface.context(),
-        }
-    }
-
-    pub fn start_render_pass(&mut self) {
-        match self {
-            Self::Gl(_) => {}
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(surface) => surface.start_render_pass(),
-        }
-    }
-
-    pub fn end_render_pass(&mut self) {
-        match self {
-            Self::Gl(_) => {}
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(surface) => surface.end_render_pass(),
+            Self::Wgpu(surface) => Context::Wgpu(surface.context()),
         }
     }
 }
@@ -273,9 +257,23 @@ impl Window {
                             let frame_input =
                                 frame_input_generator.generate(self.surface.context());
 
-                            self.surface.start_render_pass();
+                            match &mut self.surface {
+                                Surface::Gl(_) => {}
+                                #[cfg(feature = "wgpu")]
+                                Surface::Wgpu(surface) => {
+                                    // TODO: If surface texture is None, recreate the surface
+                                    let surface_texture = surface.surface_texture().unwrap();
+                                    surface.context().start_render_pass(surface_texture);
+                                }
+                            }
+
                             let frame_output = callback(frame_input);
-                            self.surface.end_render_pass();
+
+                            match &self.surface {
+                                Surface::Gl(_) => {}
+                                #[cfg(feature = "wgpu")]
+                                Surface::Wgpu(surface) => surface.context().end_render_pass(),
+                            }
 
                             if frame_output.exit {
                                 event_loop.exit();
