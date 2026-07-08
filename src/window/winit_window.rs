@@ -65,38 +65,30 @@ pub enum WindowError {
     OESTextureFloatNotSupported(String),
 }
 
-enum Surface {
-    Gl(WindowedContext),
-    #[cfg(feature = "wgpu")]
-    Wgpu(WgpuSurface),
+pub trait Surface {
+    type C: Context;
+
+    /// Creates a new surface from a [winit] window.
+    fn from_winit_window(
+        winit_window: &Arc<window::Window>,
+        event_loop: &EventLoop<()>,
+        surface_settings: SurfaceSettings,
+    ) -> Result<Self, WindowError>
+    where
+        Self: Sized;
+
+    fn resize(&mut self, physical_size: winit::dpi::PhysicalSize<u32>);
+
+    fn render_pass<F: 'static + FnMut(FrameInput<Self::C>) -> FrameOutput>(
+        &mut self,
+        frame_input: FrameInput<Self::C>,
+        callback: &mut F,
+    ) -> FrameOutput;
+
+    fn swap_buffers(&mut self) -> Result<(), WindowError>;
+
+    fn context(&self) -> Self::C;
 }
-
-impl Surface {
-    pub fn resize(&mut self, physical_size: winit::dpi::PhysicalSize<u32>) {
-        match self {
-            Self::Gl(surface) => surface.resize(physical_size),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(surface) => surface.resize(physical_size),
-        }
-    }
-
-    pub fn swap_buffers(&mut self) -> Result<(), WindowError> {
-        match self {
-            Self::Gl(surface) => surface.swap_buffers(),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(surface) => surface.swap_buffers(),
-        }
-    }
-
-    pub fn context(&self) -> Context {
-        match self {
-            Self::Gl(surface) => surface.context(),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(surface) => Context::Wgpu(surface.context()),
-        }
-    }
-}
-
 ///
 /// Default window, context and event handling which uses [winit](https://crates.io/crates/winit).
 ///
@@ -104,13 +96,13 @@ impl Surface {
 /// To take control over everything, including the context creation and [winit](https://crates.io/crates/winit) event loop,
 /// use [WindowedContext::from_winit_window] and [FrameInputGenerator].
 ///
-pub struct Window {
+pub struct Window<S: Surface> {
     window: std::sync::Arc<winit::window::Window>,
     event_loop: EventLoop<()>,
-    surface: Surface,
+    surface: S,
 }
 
-impl Window {
+impl<S: Surface> Window<S> {
     ///
     /// Constructs a new Window with the given [settings].
     ///
@@ -199,10 +191,10 @@ impl Window {
         mut surface_settings: SurfaceSettings,
     ) -> Result<Self, WindowError> {
         let winit_window = Arc::new(winit_window);
-        let mut surface = Self::create_surface(&winit_window, &event_loop, surface_settings);
+        let mut surface = Surface::from_winit_window(&winit_window, &event_loop, surface_settings);
         if surface.is_err() {
             surface_settings.multisamples = 0;
-            surface = Self::create_surface(&winit_window, &event_loop, surface_settings);
+            surface = Surface::from_winit_window(&winit_window, &event_loop, surface_settings);
         }
 
         Ok(Self {
@@ -212,44 +204,14 @@ impl Window {
         })
     }
 
-    fn create_surface(
-        winit_window: &Arc<window::Window>,
-        event_loop: &EventLoop<()>,
-        surface_settings: SurfaceSettings,
-    ) -> Result<Surface, WindowError> {
-        let surface = match surface_settings.backend {
-            Backend::Glow => {
-                #[cfg(feature = "gl")]
-                {
-                    Surface::Gl(WindowedContext::from_winit_window(
-                        winit_window,
-                        surface_settings,
-                    )?)
-                }
-                #[cfg(not(feature = "gl"))]
-                panic!("The feature 'gl' needs to be enabled to use the glow backend");
-            }
-            Backend::Wgpu => {
-                #[cfg(feature = "wgpu")]
-                {
-                    Surface::Wgpu(WgpuSurface::from_winit_window(
-                        winit_window.clone(),
-                        event_loop,
-                        surface_settings,
-                    )?)
-                }
-                #[cfg(not(feature = "wgpu"))]
-                panic!("The feature 'wgpu' needs to be enabled to use the wgpu backend");
-            }
-        };
-        Ok(surface)
-    }
-
     ///
     /// Start the main render loop which calls the `callback` closure each frame.
     ///
     #[allow(deprecated)] // Uses the closure-based winit event loop for now
-    pub fn render_loop<F: 'static + FnMut(FrameInput) -> FrameOutput>(mut self, mut callback: F) {
+    pub fn render_loop<F: 'static + FnMut(FrameInput<S::C>) -> FrameOutput>(
+        mut self,
+        mut callback: F,
+    ) {
         let mut frame_input_generator = FrameInputGenerator::from_winit_window(&self.window);
         self.event_loop
             .run(move |event, event_loop| match event {
@@ -266,21 +228,7 @@ impl Window {
                             let frame_input =
                                 frame_input_generator.generate(self.surface.context());
 
-                            let frame_output = match &mut self.surface {
-                                Surface::Gl(_) => callback(frame_input),
-                                #[cfg(feature = "wgpu")]
-                                Surface::Wgpu(surface) => {
-                                    if let Some(surface_texture) = surface.surface_texture() {
-                                        surface.context().start_render_pass(surface_texture);
-                                        let frame_output = callback(frame_input);
-                                        surface.context().end_render_pass();
-                                        frame_output
-                                    } else {
-                                        // TODO: If surface texture is None, recreate the surface
-                                        FrameOutput::default()
-                                    }
-                                }
-                            };
+                            let frame_output = self.surface.render_pass(frame_input, &mut callback);
 
                             if frame_output.exit {
                                 event_loop.exit();
@@ -336,11 +284,17 @@ impl Window {
     ///
     /// Returns the graphics context for this window.
     ///
-    pub fn gl(&self) -> Context {
+    pub fn context(&self) -> S::C {
         self.surface.context()
     }
+}
 
-    pub fn context(&self) -> Context {
+#[cfg(feature = "gl")]
+impl Window<WindowedContext> {
+    ///
+    /// Returns the graphics context for this window.
+    ///
+    pub fn gl(&self) -> GlowContext {
         self.surface.context()
     }
 }

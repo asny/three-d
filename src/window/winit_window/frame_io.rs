@@ -1,5 +1,6 @@
 use crate::control::Event;
 use crate::core::{Context, RenderTarget, Viewport};
+use crate::GlowContext;
 
 ///
 /// Input for rendering (and whatever else needs it) each frame.
@@ -11,7 +12,7 @@ use crate::core::{Context, RenderTarget, Viewport};
 /// Use [FrameInputGenerator](crate::window::FrameInputGenerator) to generate it with a custom [winit](https://crates.io/crates/winit) window.
 ///
 #[derive(Clone, Debug)]
-pub struct FrameInput {
+pub struct FrameInput<C: Context> {
     /// A list of [events](crate::Event) which has occurred since last frame.
     pub events: Vec<Event>,
 
@@ -37,10 +38,10 @@ pub struct FrameInput {
     pub first_frame: bool,
 
     /// The graphics context for the window.
-    pub context: Context,
+    pub context: C,
 }
 
-impl FrameInput {
+impl FrameInput<GlowContext> {
     ///
     /// Returns the screen render target, which is used for drawing to the screen, for this window.
     /// Same as
@@ -49,7 +50,7 @@ impl FrameInput {
     /// RenderTarget::screen(&frame_input.context, frame_input.viewport.width, frame_input.viewport.height)
     /// ```
     ///
-    pub fn screen(&self) -> RenderTarget<'_> {
+    pub fn screen(&self) -> RenderTarget<'_, GlowContext> {
         RenderTarget::screen(&self.context, self.viewport.width, self.viewport.height)
     }
 }

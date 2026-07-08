@@ -12,6 +12,26 @@ pub struct GlowContext {
     pub programs: Arc<RwLock<HashMap<Vec<u8>, Program>>>,
 }
 
+impl Context for GlowContext {
+    type Buffer = glow::Buffer;
+
+    fn delete_buffer(&self, buffer: &Self::Buffer) {
+        unsafe {
+            self.context.delete_buffer(*buffer);
+        }
+    }
+}
+
+impl std::fmt::Debug for GlowContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GlowContext")
+            .field("context", &self.context)
+            .field("vao", &self.vao)
+            .field("programs", &self.programs.read().unwrap().len())
+            .finish()
+    }
+}
+
 impl GlowContext {
     pub fn new(context: glow::Context) -> Result<Self, String> {
         let vao = unsafe {
@@ -271,6 +291,114 @@ impl GlowContext {
         }
         Ok(())
     }
+
+    pub fn create_texture(&self) -> crate::context::Texture {
+        unsafe {
+            self.context
+                .create_texture()
+                .expect("Failed creating texture")
+        }
+    }
+
+    pub fn set_parameters(
+        &self,
+        target: u32,
+        min_filter: Interpolation,
+        mag_filter: Interpolation,
+        mipmap: Option<Mipmap>,
+        wrap_s: Wrapping,
+        wrap_t: Wrapping,
+        wrap_r: Option<Wrapping>,
+    ) {
+        unsafe {
+            match mipmap {
+                None => self.context.tex_parameter_i32(
+                    target,
+                    crate::context::TEXTURE_MIN_FILTER,
+                    interpolation_from(min_filter),
+                ),
+                Some(Mipmap {
+                    filter: Interpolation::Nearest,
+                    ..
+                }) => {
+                    if min_filter == Interpolation::Nearest {
+                        self.context.tex_parameter_i32(
+                            target,
+                            crate::context::TEXTURE_MIN_FILTER,
+                            crate::context::NEAREST_MIPMAP_NEAREST as i32,
+                        );
+                    } else {
+                        self.context.tex_parameter_i32(
+                            target,
+                            crate::context::TEXTURE_MIN_FILTER,
+                            crate::context::LINEAR_MIPMAP_NEAREST as i32,
+                        )
+                    }
+                }
+                Some(Mipmap {
+                    filter: Interpolation::Linear,
+                    ..
+                }) => {
+                    if min_filter == Interpolation::Nearest {
+                        self.context.tex_parameter_i32(
+                            target,
+                            crate::context::TEXTURE_MIN_FILTER,
+                            crate::context::NEAREST_MIPMAP_LINEAR as i32,
+                        );
+                    } else {
+                        self.context.tex_parameter_i32(
+                            target,
+                            crate::context::TEXTURE_MIN_FILTER,
+                            crate::context::LINEAR_MIPMAP_LINEAR as i32,
+                        )
+                    }
+                }
+                _ => panic!("Can only sample textures using 'NEAREST' or 'LINEAR' interpolation"),
+            }
+            if let Some(Mipmap { max_ratio, .. }) = mipmap {
+                let extensions = self.context.supported_extensions();
+                // Desktop
+                if extensions.contains("GL_ARB_texture_filter_anisotropic") ||
+                    extensions.contains("GL_EXT_texture_filter_anisotropic") ||
+                    // Web
+                    extensions.contains("EXT_texture_filter_anisotropic")
+                {
+                    let max_ratio = max_ratio.min(
+                        self.context
+                            .get_parameter_i32(crate::context::MAX_TEXTURE_MAX_ANISOTROPY_EXT)
+                            as u32,
+                    );
+                    self.context.tex_parameter_i32(
+                        target,
+                        crate::context::TEXTURE_MAX_ANISOTROPY_EXT,
+                        max_ratio as i32,
+                    );
+                }
+            }
+            self.context.tex_parameter_i32(
+                target,
+                crate::context::TEXTURE_MAG_FILTER,
+                interpolation_from(mag_filter),
+            );
+            self.context.tex_parameter_i32(
+                target,
+                crate::context::TEXTURE_WRAP_S,
+                wrapping_from(wrap_s),
+            );
+            self.context.tex_parameter_i32(
+                target,
+                crate::context::TEXTURE_WRAP_T,
+                wrapping_from(wrap_t),
+            );
+            if let Some(r) = wrap_r {
+                self.context.tex_parameter_i32(
+                    target,
+                    crate::context::TEXTURE_WRAP_R,
+                    wrapping_from(r),
+                );
+            }
+        }
+    }
 }
 
 impl std::ops::Deref for GlowContext {
@@ -278,4 +406,20 @@ impl std::ops::Deref for GlowContext {
     fn deref(&self) -> &Self::Target {
         &self.context
     }
+}
+
+fn wrapping_from(wrapping: Wrapping) -> i32 {
+    (match wrapping {
+        Wrapping::Repeat => crate::context::REPEAT,
+        Wrapping::MirroredRepeat => crate::context::MIRRORED_REPEAT,
+        Wrapping::ClampToEdge => crate::context::CLAMP_TO_EDGE,
+    }) as i32
+}
+
+fn interpolation_from(interpolation: Interpolation) -> i32 {
+    (match interpolation {
+        Interpolation::Nearest => crate::context::NEAREST,
+        Interpolation::Linear => crate::context::LINEAR,
+        _ => panic!("Can only sample textures using 'NEAREST' or 'LINEAR' interpolation"),
+    }) as i32
 }

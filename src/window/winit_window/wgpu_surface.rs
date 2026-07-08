@@ -1,4 +1,4 @@
-use super::{SurfaceSettings, WindowError};
+use super::{FrameInput, FrameOutput, SurfaceSettings, WindowError};
 use crate::WgpuContext;
 use std::sync::Arc;
 use wgpu::*;
@@ -16,11 +16,13 @@ pub struct WgpuSurface {
     surface_texture: Option<SurfaceTexture>,
 }
 
-impl WgpuSurface {
+impl super::Surface for WgpuSurface {
+    type C = WgpuContext;
+
     /// Creates a new windowed context from a [winit](https://crates.io/crates/winit) window.
     #[allow(unsafe_code)]
-    pub fn from_winit_window(
-        window: Arc<Window>,
+    fn from_winit_window(
+        window: &Arc<Window>,
         event_loop: &winit::event_loop::EventLoop<()>,
         settings: SurfaceSettings,
     ) -> Result<Self, WindowError> {
@@ -39,7 +41,7 @@ impl WgpuSurface {
 
         let context = WgpuContext::new(device, queue);
 
-        let windowed_context = Self {
+        let mut windowed_context = Self {
             context,
             surface,
             instance,
@@ -53,7 +55,7 @@ impl WgpuSurface {
     }
 
     /// Resizes the context
-    pub fn resize(&self, physical_size: PhysicalSize<u32>) {
+    fn resize(&mut self, physical_size: PhysicalSize<u32>) {
         let width = physical_size.width.max(1);
         let height = physical_size.height.max(1);
         let surface_format = self.surface_format();
@@ -72,7 +74,37 @@ impl WgpuSurface {
             .configure(&self.context.device, &surface_config);
     }
 
-    pub fn surface_texture(&mut self) -> Option<TextureView> {
+    fn render_pass<F: 'static + FnMut(FrameInput<Self::C>) -> FrameOutput>(
+        &mut self,
+        frame_input: FrameInput<Self::C>,
+        callback: &mut F,
+    ) -> FrameOutput {
+        if let Some(surface_texture) = self.surface_texture() {
+            self.context.start_render_pass(surface_texture);
+            let frame_output = callback(frame_input);
+            self.context.end_render_pass();
+            frame_output
+        } else {
+            // TODO: If surface texture is None, recreate the surface
+            FrameOutput::default()
+        }
+    }
+
+    /// Present the current surface texture - should always be called after rendering.
+    fn swap_buffers(&mut self) -> Result<(), WindowError> {
+        if let Some(surface_texture) = self.surface_texture.take() {
+            surface_texture.present();
+        }
+        Ok(())
+    }
+
+    fn context(&self) -> WgpuContext {
+        self.context.clone()
+    }
+}
+
+impl WgpuSurface {
+    fn surface_texture(&mut self) -> Option<TextureView> {
         self.surface_texture = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture) => Some(texture),
             wgpu::CurrentSurfaceTexture::Occluded | wgpu::CurrentSurfaceTexture::Timeout => None,
@@ -99,19 +131,7 @@ impl WgpuSurface {
         })
     }
 
-    /// Present the current surface texture - should always be called after rendering.
-    pub fn swap_buffers(&mut self) -> Result<(), WindowError> {
-        if let Some(surface_texture) = self.surface_texture.take() {
-            surface_texture.present();
-        }
-        Ok(())
-    }
-
     fn surface_format(&self) -> TextureFormat {
         self.surface.get_capabilities(&self.adapter).formats[0]
-    }
-
-    pub fn context(&self) -> WgpuContext {
-        self.context.clone()
     }
 }

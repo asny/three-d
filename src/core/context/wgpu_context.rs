@@ -1,3 +1,4 @@
+use super::Context;
 use std::sync::{Arc, RwLock};
 use wgpu::*;
 
@@ -11,6 +12,23 @@ pub struct WgpuContext {
     pub device: Arc<Device>,
     pub queue: Arc<Queue>,
     pass: Arc<RwLock<Option<Pass>>>,
+}
+
+impl Context for WgpuContext {
+    type Buffer = wgpu::Buffer;
+
+    fn delete_buffer(&self, buffer: &Self::Buffer) {
+        unsafe { todo!() }
+    }
+}
+
+impl std::fmt::Debug for WgpuContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WgpuContext")
+            .field("device", &self.device)
+            .field("queue", &self.queue)
+            .finish()
+    }
 }
 
 impl WgpuContext {
