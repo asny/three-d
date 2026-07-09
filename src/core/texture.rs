@@ -274,105 +274,6 @@ use crate::core::*;
 
 // COMMON TEXTURE FUNCTIONS
 
-fn generate(context: &Context) -> crate::context::Texture {
-    unsafe { context.create_texture().expect("Failed creating texture") }
-}
-
-fn set_parameters(
-    context: &Context,
-    target: u32,
-    min_filter: Interpolation,
-    mag_filter: Interpolation,
-    mipmap: Option<Mipmap>,
-    wrap_s: Wrapping,
-    wrap_t: Wrapping,
-    wrap_r: Option<Wrapping>,
-) {
-    unsafe {
-        match mipmap {
-            None => context.tex_parameter_i32(
-                target,
-                crate::context::TEXTURE_MIN_FILTER,
-                interpolation_from(min_filter),
-            ),
-            Some(Mipmap {
-                filter: Interpolation::Nearest,
-                ..
-            }) => {
-                if min_filter == Interpolation::Nearest {
-                    context.tex_parameter_i32(
-                        target,
-                        crate::context::TEXTURE_MIN_FILTER,
-                        crate::context::NEAREST_MIPMAP_NEAREST as i32,
-                    );
-                } else {
-                    context.tex_parameter_i32(
-                        target,
-                        crate::context::TEXTURE_MIN_FILTER,
-                        crate::context::LINEAR_MIPMAP_NEAREST as i32,
-                    )
-                }
-            }
-            Some(Mipmap {
-                filter: Interpolation::Linear,
-                ..
-            }) => {
-                if min_filter == Interpolation::Nearest {
-                    context.tex_parameter_i32(
-                        target,
-                        crate::context::TEXTURE_MIN_FILTER,
-                        crate::context::NEAREST_MIPMAP_LINEAR as i32,
-                    );
-                } else {
-                    context.tex_parameter_i32(
-                        target,
-                        crate::context::TEXTURE_MIN_FILTER,
-                        crate::context::LINEAR_MIPMAP_LINEAR as i32,
-                    )
-                }
-            }
-            _ => panic!("Can only sample textures using 'NEAREST' or 'LINEAR' interpolation"),
-        }
-        if let Some(Mipmap { max_ratio, .. }) = mipmap {
-            let extensions = context.supported_extensions();
-            // Desktop
-            if extensions.contains("GL_ARB_texture_filter_anisotropic") ||
-                extensions.contains("GL_EXT_texture_filter_anisotropic") ||
-                // Web
-                extensions.contains("EXT_texture_filter_anisotropic")
-            {
-                let max_ratio = max_ratio.min(
-                    context.get_parameter_i32(crate::context::MAX_TEXTURE_MAX_ANISOTROPY_EXT)
-                        as u32,
-                );
-                context.tex_parameter_i32(
-                    target,
-                    crate::context::TEXTURE_MAX_ANISOTROPY_EXT,
-                    max_ratio as i32,
-                );
-            }
-        }
-        context.tex_parameter_i32(
-            target,
-            crate::context::TEXTURE_MAG_FILTER,
-            interpolation_from(mag_filter),
-        );
-        context.tex_parameter_i32(
-            target,
-            crate::context::TEXTURE_WRAP_S,
-            wrapping_from(wrap_s),
-        );
-        context.tex_parameter_i32(
-            target,
-            crate::context::TEXTURE_WRAP_T,
-            wrapping_from(wrap_t),
-        );
-        if let Some(r) = wrap_r {
-            context.tex_parameter_i32(target, crate::context::TEXTURE_WRAP_R, wrapping_from(r));
-        }
-    }
-}
-
 fn calculate_number_of_mip_maps<T: TextureDataType>(
     mipmap: Option<Mipmap>,
     width: u32,
@@ -397,22 +298,6 @@ fn calculate_number_of_mip_maps<T: TextureDataType>(
     } else {
         1
     }
-}
-
-fn wrapping_from(wrapping: Wrapping) -> i32 {
-    (match wrapping {
-        Wrapping::Repeat => crate::context::REPEAT,
-        Wrapping::MirroredRepeat => crate::context::MIRRORED_REPEAT,
-        Wrapping::ClampToEdge => crate::context::CLAMP_TO_EDGE,
-    }) as i32
-}
-
-fn interpolation_from(interpolation: Interpolation) -> i32 {
-    (match interpolation {
-        Interpolation::Nearest => crate::context::NEAREST,
-        Interpolation::Linear => crate::context::LINEAR,
-        _ => panic!("Can only sample textures using 'NEAREST' or 'LINEAR' interpolation"),
-    }) as i32
 }
 
 fn check_data_length<T: TextureDataType>(
