@@ -7,17 +7,17 @@ use super::BaseMesh;
 ///
 /// Similar to [Mesh], except it is possible to render many instances of the same mesh efficiently.
 ///
-pub struct InstancedMesh {
-    context: Context,
-    base_mesh: BaseMesh,
+pub struct InstancedMesh<C: Context> {
+    context: C,
+    base_mesh: BaseMesh<C>,
     transform: RwLock<(
-        InstanceBuffer<Vec4>,
-        InstanceBuffer<Vec4>,
-        InstanceBuffer<Vec4>,
+        InstanceBuffer<Vec4, C>,
+        InstanceBuffer<Vec4, C>,
+        InstanceBuffer<Vec4, C>,
     )>,
     indices: RwLock<Vec<usize>>,
-    tex_transform: RwLock<Option<(InstanceBuffer<Vec3>, InstanceBuffer<Vec3>)>>,
-    instance_color: RwLock<Option<InstanceBuffer<Vec4>>>,
+    tex_transform: RwLock<Option<(InstanceBuffer<Vec3, C>, InstanceBuffer<Vec3, C>)>>,
+    instance_color: RwLock<Option<InstanceBuffer<Vec4, C>>>,
     last_camera_position: RwLock<Option<Vec3>>,
     aabb: AxisAlignedBoundingBox, // The AABB for the base mesh without transformations applied
     instance_aabb: AxisAlignedBoundingBox, // The AABB for all the instances without the local to world transformation applied
@@ -27,13 +27,13 @@ pub struct InstancedMesh {
     instances: Instances,
 }
 
-impl InstancedMesh {
+impl<C: Context> InstancedMesh<C> {
     ///
     /// Creates a new instanced 3D mesh from the given [CpuMesh].
     /// All data in the [CpuMesh] is transfered to the GPU, so make sure to remove all unnecessary data from the [CpuMesh] before calling this method.
     /// The model is rendered in as many instances as there are attributes in [Instances] given as input.
     ///
-    pub fn new(context: &Context, instances: &Instances, cpu_mesh: &CpuMesh) -> Self {
+    pub fn new(context: &C, instances: &Instances, cpu_mesh: &CpuMesh) -> Self {
         #[cfg(debug_assertions)]
         instances.validate().expect("invalid instances");
 
@@ -42,9 +42,9 @@ impl InstancedMesh {
             context: context.clone(),
             base_mesh: BaseMesh::new(context, cpu_mesh),
             transform: RwLock::new((
-                InstanceBuffer::<Vec4>::new(context),
-                InstanceBuffer::<Vec4>::new(context),
-                InstanceBuffer::<Vec4>::new(context),
+                InstanceBuffer::<Vec4, C>::new(context),
+                InstanceBuffer::<Vec4, C>::new(context),
+                InstanceBuffer::<Vec4, C>::new(context),
             )),
             tex_transform: RwLock::new(None),
             instance_color: RwLock::new(None),
@@ -173,17 +173,17 @@ impl InstancedMesh {
     }
 }
 
-impl<'a> IntoIterator for &'a InstancedMesh {
-    type Item = &'a dyn Geometry;
-    type IntoIter = std::iter::Once<&'a dyn Geometry>;
+impl<'a, C: Context> IntoIterator for &'a InstancedMesh<C> {
+    type Item = &'a dyn Geometry<C>;
+    type IntoIter = std::iter::Once<&'a dyn Geometry<C>>;
 
     fn into_iter(self) -> Self::IntoIter {
         std::iter::once(self)
     }
 }
 
-impl Geometry for InstancedMesh {
-    fn draw(&self, viewer: &dyn Viewer, program: &Program, render_states: RenderStates) {
+impl<C: Context> Geometry<C> for InstancedMesh<C> {
+    fn draw(&self, viewer: &dyn Viewer, program: &Program<C>, render_states: RenderStates) {
         // Check if we need a reorder the instance draw order. This only applies to transparent materials.
         if render_states.blend != Blend::Disabled
             && self
@@ -281,9 +281,9 @@ impl Geometry for InstancedMesh {
 
     fn render_with_material(
         &self,
-        material: &dyn Material,
+        material: &dyn Material<C>,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light],
+        lights: &[&dyn Light<C>],
     ) {
         if let Err(e) = render_with_material(&self.context, viewer, self, material, lights) {
             panic!("{}", e.to_string());
@@ -292,11 +292,11 @@ impl Geometry for InstancedMesh {
 
     fn render_with_effect(
         &self,
-        material: &dyn Effect,
+        material: &dyn Effect<C>,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light],
-        color_texture: Option<ColorTexture>,
-        depth_texture: Option<DepthTexture>,
+        lights: &[&dyn Light<C>],
+        color_texture: Option<ColorTexture<C>>,
+        depth_texture: Option<DepthTexture<C>>,
     ) {
         if let Err(e) = render_with_effect(
             &self.context,

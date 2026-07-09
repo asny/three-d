@@ -2,9 +2,9 @@ use crate::core::texture::*;
 ///
 /// A 3D color texture.
 ///
-pub struct Texture3D {
-    context: Context,
-    id: crate::context::Texture,
+pub struct Texture3D<C: Context> {
+    context: C,
+    id: C::Texture,
     width: u32,
     height: u32,
     depth: u32,
@@ -12,13 +12,13 @@ pub struct Texture3D {
     data_byte_size: usize,
 }
 
-impl Texture3D {
+impl<C: Context> Texture3D<C> {
     ///
     /// Construcs a new 3D texture with the given data.
     ///
     /// **Note:** Mip maps will not be generated for RGB16F and RGB32F format, even if `mip_map_filter` is specified.
     ///
-    pub fn new(context: &Context, cpu_texture: &CpuTexture3D) -> Self {
+    pub fn new(context: &C, cpu_texture: &CpuTexture3D) -> Self {
         match cpu_texture.data {
             TextureData::RU8(ref data) => Self::new_with_data(context, cpu_texture, data),
             TextureData::RgU8(ref data) => Self::new_with_data(context, cpu_texture, data),
@@ -36,7 +36,7 @@ impl Texture3D {
     }
 
     fn new_with_data<T: TextureDataType>(
-        context: &Context,
+        context: &C,
         cpu_texture: &CpuTexture3D,
         data: &[T],
     ) -> Self {
@@ -62,7 +62,7 @@ impl Texture3D {
     /// **Note:** Mip maps will not be generated for RGB16F and RGB32F format, even if `mip_map_filter` is specified.
     ///
     pub fn new_empty<T: TextureDataType>(
-        context: &Context,
+        context: &C,
         width: u32,
         height: u32,
         depth: u32,
@@ -127,7 +127,7 @@ impl Texture3D {
                 self.depth as i32,
                 format_from_data_type::<T>(),
                 T::data_type(),
-                crate::context::PixelUnpackData::Slice(Some(to_byte_slice(data))),
+                to_byte_slice(data),
             );
         }
         self.generate_mip_maps();
@@ -164,7 +164,7 @@ impl Texture3D {
     pub(in crate::core) fn bind(&self) {
         unsafe {
             self.context
-                .bind_texture(crate::context::TEXTURE_3D, Some(self.id));
+                .bind_texture(crate::context::TEXTURE_3D, Some(&self.id));
         }
     }
 
@@ -179,7 +179,7 @@ impl Texture3D {
     /// for example when you have an uncommon source of data or the data is in a special format like sRGB.
     ///
     pub unsafe fn new_unchecked<T: TextureDataType>(
-        context: &Context,
+        context: &C,
         width: u32,
         height: u32,
         depth: u32,
@@ -191,7 +191,7 @@ impl Texture3D {
         wrap_r: Wrapping,
         callback: impl FnOnce(&Self),
     ) -> Self {
-        let id = generate(context);
+        let id = context.create_texture();
         let number_of_mip_maps =
             calculate_number_of_mip_maps::<T>(mipmap, width, height, Some(depth));
         let texture = Self {
@@ -204,8 +204,7 @@ impl Texture3D {
             data_byte_size: std::mem::size_of::<T>(),
         };
         texture.bind();
-        set_parameters(
-            context,
+        context.set_parameters(
             crate::context::TEXTURE_3D,
             min_filter,
             mag_filter,
@@ -224,10 +223,8 @@ impl Texture3D {
     }
 }
 
-impl Drop for Texture3D {
+impl<C: Context> Drop for Texture3D<C> {
     fn drop(&mut self) {
-        unsafe {
-            self.context.delete_texture(self.id);
-        }
+        self.context.delete_texture(&self.id);
     }
 }

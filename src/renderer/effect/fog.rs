@@ -26,12 +26,12 @@ impl Default for FogEffect {
     }
 }
 
-impl Effect for FogEffect {
+impl<C: Context> Effect<C> for FogEffect {
     fn fragment_shader_source(
         &self,
-        _lights: &[&dyn Light],
-        color_texture: Option<ColorTexture>,
-        depth_texture: Option<DepthTexture>,
+        _lights: &[&dyn Light<C>],
+        color_texture: Option<ColorTexture<C>>,
+        depth_texture: Option<DepthTexture<C>>,
     ) -> String {
         format!(
             "{}\n{}\n{}\n{}\n{}\n{}",
@@ -50,8 +50,8 @@ impl Effect for FogEffect {
 
     fn id(
         &self,
-        color_texture: Option<ColorTexture>,
-        depth_texture: Option<DepthTexture>,
+        color_texture: Option<ColorTexture<C>>,
+        depth_texture: Option<DepthTexture<C>>,
     ) -> EffectMaterialId {
         EffectMaterialId::FogEffect(
             color_texture.expect("Must supply a color texture to apply a fog effect"),
@@ -61,11 +61,11 @@ impl Effect for FogEffect {
 
     fn use_uniforms(
         &self,
-        program: &Program,
+        program: &Program<C>,
         viewer: &dyn Viewer,
-        _lights: &[&dyn Light],
-        color_texture: Option<ColorTexture>,
-        depth_texture: Option<DepthTexture>,
+        _lights: &[&dyn Light<C>],
+        color_texture: Option<ColorTexture<C>>,
+        depth_texture: Option<DepthTexture<C>>,
     ) {
         viewer.tone_mapping().use_uniforms(program);
         viewer.color_mapping().use_uniforms(program);

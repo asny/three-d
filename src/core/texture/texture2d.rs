@@ -5,7 +5,7 @@ use crate::core::texture::*;
 ///
 pub struct Texture2D<C: Context> {
     context: C,
-    id: crate::context::Texture,
+    id: C::Texture,
     width: u32,
     height: u32,
     number_of_mip_maps: u32,
@@ -116,7 +116,7 @@ impl<C: Context> Texture2D<C> {
                 self.height as i32,
                 format_from_data_type::<T>(),
                 T::data_type(),
-                crate::context::PixelUnpackData::Slice(Some(to_byte_slice(&data))),
+                to_byte_slice(&data),
             );
         }
         self.generate_mip_maps();
@@ -130,7 +130,7 @@ impl<C: Context> Texture2D<C> {
     ///
     /// **Note:** [DepthTest] is disabled if not also writing to a depth texture.
     ///
-    pub fn as_color_target(&self, mip_level: Option<u32>) -> ColorTarget<'_> {
+    pub fn as_color_target(&self, mip_level: Option<u32>) -> ColorTarget<'_, C> {
         ColorTarget::new_texture2d(&self.context, self, mip_level)
     }
 
@@ -164,7 +164,7 @@ impl<C: Context> Texture2D<C> {
                 crate::context::FRAMEBUFFER,
                 crate::context::COLOR_ATTACHMENT0 + channel,
                 crate::context::TEXTURE_2D,
-                Some(self.id),
+                Some(&self.id),
                 mip_level as i32,
             );
         }
@@ -172,7 +172,7 @@ impl<C: Context> Texture2D<C> {
     pub(in crate::core) fn bind(&self) {
         unsafe {
             self.context
-                .bind_texture(crate::context::TEXTURE_2D, Some(self.id));
+                .bind_texture(crate::context::TEXTURE_2D, Some(&self.id));
         }
     }
 
@@ -229,8 +229,6 @@ impl<C: Context> Texture2D<C> {
 
 impl<C: Context> Drop for Texture2D<C> {
     fn drop(&mut self) {
-        unsafe {
-            self.context.delete_texture(self.id);
-        }
+        self.context.delete_texture(&self.id);
     }
 }

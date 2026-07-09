@@ -5,19 +5,19 @@ use std::sync::Arc;
 ///
 /// An illusion of a sky.
 ///
-pub struct Skybox {
-    context: Context,
-    vertex_buffer: VertexBuffer<Vec3>,
-    material: SkyboxMaterial,
+pub struct Skybox<C: Context> {
+    context: C,
+    vertex_buffer: VertexBuffer<Vec3, C>,
+    material: SkyboxMaterial<C>,
 }
 
-impl Skybox {
+impl<C: Context> Skybox<C> {
     ///
     /// Creates a new skybox with the given [CpuTexture]s placed at the indicated sides of the skybox.
     /// All of the cpu textures must contain data with the same [TextureDataType].
     ///
     pub fn new(
-        context: &Context,
+        context: &C,
         right: &CpuTexture,
         left: &CpuTexture,
         top: &CpuTexture,
@@ -50,7 +50,7 @@ impl Skybox {
     ///
     /// Creates a new skybox with a cube texture generated from the equirectangular texture given as input.
     ///
-    pub fn new_from_equirectangular(context: &Context, cpu_texture: &CpuTexture) -> Self {
+    pub fn new_from_equirectangular(context: &C, cpu_texture: &CpuTexture) -> Self {
         let texture = match cpu_texture.data {
             TextureData::RgbaU8(_) | TextureData::RgbU8(_) => {
                 let mut cpu_texture = cpu_texture.clone();
@@ -81,7 +81,7 @@ impl Skybox {
     /// Creates a new skybox with the given [TextureCubeMap].
     /// The colors are assumed to be in linear sRGB (`RgbU8`), linear sRGB with an alpha channel (`RgbaU8`) or HDR color space.
     ///
-    pub fn new_with_texture(context: &Context, texture: Arc<TextureCubeMap>) -> Self {
+    pub fn new_with_texture(context: &C, texture: Arc<TextureCubeMap<C>>) -> Self {
         let vertex_buffer = VertexBuffer::new_with_data(
             context,
             &[
@@ -134,22 +134,22 @@ impl Skybox {
     ///
     /// Returns a reference to the cube map texture
     ///
-    pub fn texture(&self) -> &Arc<TextureCubeMap> {
+    pub fn texture(&self) -> &Arc<TextureCubeMap<C>> {
         &self.material.texture
     }
 }
 
-impl<'a> IntoIterator for &'a Skybox {
-    type Item = &'a dyn Object;
-    type IntoIter = std::iter::Once<&'a dyn Object>;
+impl<'a, C: Context> IntoIterator for &'a Skybox<C> {
+    type Item = &'a dyn Object<C>;
+    type IntoIter = std::iter::Once<&'a dyn Object<C>>;
 
     fn into_iter(self) -> Self::IntoIter {
-        std::iter::once(self)
+        std::iter::once(self as &dyn Object<C>)
     }
 }
 
-impl Geometry for Skybox {
-    fn draw(&self, viewer: &dyn Viewer, program: &Program, render_states: RenderStates) {
+impl<C: Context> Geometry<C> for Skybox<C> {
+    fn draw(&self, viewer: &dyn Viewer, program: &Program<C>, render_states: RenderStates) {
         program.use_uniform("view", viewer.view());
         program.use_uniform("projection", viewer.projection());
         program.use_vertex_attribute("position", &self.vertex_buffer);
@@ -170,9 +170,9 @@ impl Geometry for Skybox {
 
     fn render_with_material(
         &self,
-        material: &dyn Material,
+        material: &dyn Material<C>,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light],
+        lights: &[&dyn Light<C>],
     ) {
         if let Err(e) = render_with_material(&self.context, viewer, &self, material, lights) {
             panic!("{}", e.to_string());
@@ -181,11 +181,11 @@ impl Geometry for Skybox {
 
     fn render_with_effect(
         &self,
-        material: &dyn Effect,
+        material: &dyn Effect<C>,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light],
-        color_texture: Option<ColorTexture>,
-        depth_texture: Option<DepthTexture>,
+        lights: &[&dyn Light<C>],
+        color_texture: Option<ColorTexture<C>>,
+        depth_texture: Option<DepthTexture<C>>,
     ) {
         if let Err(e) = render_with_effect(
             &self.context,
@@ -201,8 +201,8 @@ impl Geometry for Skybox {
     }
 }
 
-impl Object for Skybox {
-    fn render(&self, viewer: &dyn Viewer, lights: &[&dyn Light]) {
+impl<C: Context> Object<C> for Skybox<C> {
+    fn render(&self, viewer: &dyn Viewer, lights: &[&dyn Light<C>]) {
         if let Err(e) = render_with_material(&self.context, viewer, self, &self.material, lights) {
             panic!("{}", e.to_string());
         }

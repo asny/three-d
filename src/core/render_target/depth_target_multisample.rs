@@ -8,18 +8,18 @@ use crate::core::*;
 ///
 /// Also see [RenderTargetMultisample] and [ColorTargetMultisample].
 ///
-pub struct DepthTargetMultisample<D: DepthTextureDataType> {
-    pub(crate) context: Context,
-    depth: DepthTexture2DMultisample,
+pub struct DepthTargetMultisample<Ctx: Context, D: DepthTextureDataType> {
+    pub(crate) context: Ctx,
+    depth: DepthTexture2DMultisample<Ctx>,
     _d: std::marker::PhantomData<D>,
 }
 
-impl<D: DepthTextureDataType> DepthTargetMultisample<D> {
+impl<Ctx: Context, D: DepthTextureDataType> DepthTargetMultisample<Ctx, D> {
     ///
     /// Constructs a new multisample depth target with the given dimensions and number of samples.
     /// The number of samples must be larger than 0, less than or equal to the maximum number of samples supported by the hardware and power of two.
     ///
-    pub fn new(context: &Context, width: u32, height: u32, number_of_samples: u32) -> Self {
+    pub fn new(context: &Ctx, width: u32, height: u32, number_of_samples: u32) -> Self {
         #[cfg(debug_assertions)]
         super::multisample_sanity_check(context, number_of_samples);
         Self {
@@ -88,7 +88,7 @@ impl<D: DepthTextureDataType> DepthTargetMultisample<D> {
         self.depth.number_of_samples()
     }
 
-    fn as_render_target(&self) -> RenderTarget<'_> {
+    fn as_render_target(&self) -> RenderTarget<'_, Ctx> {
         DepthTarget::new_texture_2d_multisample(&self.context, &self.depth).as_render_target()
     }
 
@@ -96,7 +96,7 @@ impl<D: DepthTextureDataType> DepthTargetMultisample<D> {
     /// Resolves the multisample depth target into the given non-multisample depth target.
     /// The target must have the same width, height and [DepthTextureDataType] as this target.
     ///
-    pub fn resolve_to(&self, target: &DepthTarget<'_>) {
+    pub fn resolve_to(&self, target: &DepthTarget<'_, Ctx>) {
         self.as_render_target().blit_to(&target.as_render_target());
     }
 
@@ -104,7 +104,7 @@ impl<D: DepthTextureDataType> DepthTargetMultisample<D> {
     /// Resolves the multisample depth target to a default non-multisample [DepthTexture2D].
     /// Use [DepthTargetMultisample::resolve_to] to resolve to a custom non-multisample texture.
     ///
-    pub fn resolve(&self) -> DepthTexture2D {
+    pub fn resolve(&self) -> DepthTexture2D<Ctx> {
         let depth_texture = DepthTexture2D::new::<D>(
             &self.context,
             self.width(),

@@ -104,16 +104,16 @@ impl CubeMapSide {
 ///
 /// A texture that covers all 6 sides of a cube.
 ///
-pub struct TextureCubeMap {
-    context: Context,
-    id: crate::context::Texture,
+pub struct TextureCubeMap<C: Context> {
+    context: C,
+    id: C::Texture,
     width: u32,
     height: u32,
     number_of_mip_maps: u32,
     data_byte_size: usize,
 }
 
-impl TextureCubeMap {
+impl<C: Context> TextureCubeMap<C> {
     ///
     /// Creates a new cube map texture from the given [CpuTexture]s.
     /// All of the cpu textures must contain data with the same [TextureDataType].
@@ -121,7 +121,7 @@ impl TextureCubeMap {
     /// **Note:** Mip maps will not be generated for RGB16F and RGB32F format, even if `mip_map_filter` is specified.
     ///
     pub fn new(
-        context: &Context,
+        context: &C,
         right: &CpuTexture,
         left: &CpuTexture,
         top: &CpuTexture,
@@ -266,7 +266,7 @@ impl TextureCubeMap {
     }
 
     fn new_with_data<T: TextureDataType>(
-        context: &Context,
+        context: &C,
         cpu_texture: &CpuTexture,
         wrap_r: Wrapping,
         right_data: &[T],
@@ -304,7 +304,7 @@ impl TextureCubeMap {
     /// **Note:** Mip maps will not be generated for RGB16F and RGB32F format, even if `mip_map_filter` is specified.
     ///
     pub fn new_empty<T: TextureDataType>(
-        context: &Context,
+        context: &C,
         width: u32,
         height: u32,
         min_filter: Interpolation,
@@ -417,7 +417,7 @@ impl TextureCubeMap {
                     self.height as i32,
                     format_from_data_type::<T>(),
                     T::data_type(),
-                    crate::context::PixelUnpackData::Slice(Some(to_byte_slice(data))),
+                    to_byte_slice(data),
                 );
             }
         }
@@ -428,7 +428,7 @@ impl TextureCubeMap {
     /// Creates a new cube texture generated from the equirectangular texture given as input.
     ///
     pub fn new_from_equirectangular<T: PrimitiveDataType + TextureDataType>(
-        context: &Context,
+        context: &C,
         cpu_texture: &CpuTexture,
     ) -> Self {
         let texture_size = cpu_texture.width / 4;
@@ -500,7 +500,7 @@ impl TextureCubeMap {
         &'a self,
         sides: &'a [CubeMapSide],
         mip_level: Option<u32>,
-    ) -> ColorTarget<'a> {
+    ) -> ColorTarget<'a, C> {
         ColorTarget::new_texture_cube_map(&self.context, self, sides, mip_level)
     }
 
@@ -540,7 +540,7 @@ impl TextureCubeMap {
                 crate::context::DRAW_FRAMEBUFFER,
                 crate::context::COLOR_ATTACHMENT0 + channel,
                 side.to_const(),
-                Some(self.id),
+                Some(&self.id),
                 mip_level as i32,
             );
         }
@@ -549,7 +549,7 @@ impl TextureCubeMap {
     pub(in crate::core) fn bind(&self) {
         unsafe {
             self.context
-                .bind_texture(crate::context::TEXTURE_CUBE_MAP, Some(self.id));
+                .bind_texture(crate::context::TEXTURE_CUBE_MAP, Some(&self.id));
         }
     }
 
@@ -564,7 +564,7 @@ impl TextureCubeMap {
     /// for example when you have an uncommon source of data or the data is in a special format like sRGB.
     ///
     pub unsafe fn new_unchecked<T: TextureDataType>(
-        context: &Context,
+        context: &C,
         width: u32,
         height: u32,
         min_filter: Interpolation,
@@ -575,7 +575,7 @@ impl TextureCubeMap {
         wrap_r: Wrapping,
         callback: impl FnOnce(&Self),
     ) -> Self {
-        let id = generate(context);
+        let id = context.create_texture();
         let number_of_mip_maps = calculate_number_of_mip_maps::<T>(mipmap, width, height, None);
         let texture = Self {
             context: context.clone(),
@@ -586,8 +586,7 @@ impl TextureCubeMap {
             data_byte_size: std::mem::size_of::<T>(),
         };
         texture.bind();
-        set_parameters(
-            context,
+        context.set_parameters(
             crate::context::TEXTURE_CUBE_MAP,
             min_filter,
             mag_filter,
@@ -606,10 +605,8 @@ impl TextureCubeMap {
     }
 }
 
-impl Drop for TextureCubeMap {
+impl<C: Context> Drop for TextureCubeMap<C> {
     fn drop(&mut self) {
-        unsafe {
-            self.context.delete_texture(self.id);
-        }
+        self.context.delete_texture(&self.id);
     }
 }

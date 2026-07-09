@@ -7,14 +7,14 @@ use super::*;
 /// A depth target purely adds functionality, so it can be created each time it is needed, the actual data is saved in the texture.
 ///
 #[derive(Clone)]
-pub struct DepthTarget<'a> {
-    pub(crate) context: Context,
-    target: Option<DepthTexture<'a>>,
-    multisample_target: Option<&'a DepthTexture2DMultisample>,
+pub struct DepthTarget<'a, C: Context> {
+    pub(crate) context: C,
+    target: Option<DepthTexture<'a, C>>,
+    multisample_target: Option<&'a DepthTexture2DMultisample<C>>,
 }
 
-impl<'a> DepthTarget<'a> {
-    pub(in crate::core) fn new_texture2d(context: &Context, texture: &'a DepthTexture2D) -> Self {
+impl<'a, C: Context> DepthTarget<'a, C> {
+    pub(in crate::core) fn new_texture2d(context: &C, texture: &'a DepthTexture2D<C>) -> Self {
         Self {
             context: context.clone(),
             target: Some(DepthTexture::Single(texture)),
@@ -23,8 +23,8 @@ impl<'a> DepthTarget<'a> {
     }
 
     pub(in crate::core) fn new_texture_cube_map(
-        context: &Context,
-        texture: &'a DepthTextureCubeMap,
+        context: &C,
+        texture: &'a DepthTextureCubeMap<C>,
         side: CubeMapSide,
     ) -> Self {
         Self {
@@ -35,8 +35,8 @@ impl<'a> DepthTarget<'a> {
     }
 
     pub(in crate::core) fn new_texture_2d_array(
-        context: &Context,
-        texture: &'a DepthTexture2DArray,
+        context: &C,
+        texture: &'a DepthTexture2DArray<C>,
         layer: u32,
     ) -> Self {
         Self {
@@ -47,8 +47,8 @@ impl<'a> DepthTarget<'a> {
     }
 
     pub(in crate::core) fn new_texture_2d_multisample(
-        context: &Context,
-        texture: &'a DepthTexture2DMultisample,
+        context: &C,
+        texture: &'a DepthTexture2DMultisample<C>,
     ) -> Self {
         Self {
             context: context.clone(),
@@ -117,7 +117,7 @@ impl<'a> DepthTarget<'a> {
         self.as_render_target().read_depth_partially(scissor_box)
     }
 
-    pub(super) fn as_render_target(&self) -> RenderTarget<'a> {
+    pub(super) fn as_render_target(&self) -> RenderTarget<'a, C> {
         RenderTarget::new_depth(self.clone())
     }
 

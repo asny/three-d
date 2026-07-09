@@ -226,7 +226,8 @@ mod inner {
 
                         gl_display.get_proc_address(&s)
                     })
-                })?,
+                })
+                .map_err(crate::core::CoreError::ContextCreation)?,
                 glutin_context: gl_context,
                 surface: gl_surface,
             })
@@ -256,7 +257,7 @@ mod inner {
     }
 
     impl WindowedContext {
-        pub fn screen(&self) -> Option<crate::RenderTarget<'_>> {
+        pub fn screen(&self) -> Option<crate::RenderTarget<'_, GlowContext>> {
             self.surface
                 .width()
                 .zip(self.surface.height())

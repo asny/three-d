@@ -17,8 +17,8 @@ pub struct PointLight {
 
 impl PointLight {
     /// Constructs a new point light.
-    pub fn new(
-        _context: &Context,
+    pub fn new<C: Context>(
+        _context: &C,
         intensity: f32,
         color: Srgba,
         position: Vec3,
@@ -33,7 +33,7 @@ impl PointLight {
     }
 }
 
-impl Light for PointLight {
+impl<C: Context> Light<C> for PointLight {
     fn shader_source(&self, i: u32) -> String {
         format!(
         "
@@ -53,7 +53,7 @@ impl Light for PointLight {
         
         ", i, i, i, i, i, i, i)
     }
-    fn use_uniforms(&self, program: &Program, i: u32) {
+    fn use_uniforms(&self, program: &Program<C>, i: u32) {
         program.use_uniform(
             &format!("color{}", i),
             self.color.to_linear_srgb().truncate() * self.intensity,

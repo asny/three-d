@@ -21,9 +21,8 @@ impl GUI {
     ///
     /// Creates a new GUI from a mid-level [Context].
     ///
-    pub fn new(context: &Context) -> Self {
-        use std::ops::Deref;
-        Self::from_gl_context(context.deref().deref().clone())
+    pub fn new(context: &GlowContext) -> Self {
+        Self::from_gl_context(context.glow_context())
     }
 
     ///

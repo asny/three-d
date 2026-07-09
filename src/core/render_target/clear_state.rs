@@ -71,7 +71,7 @@ impl ClearState {
         }
     }
 
-    pub(in crate::core) fn apply(&self, context: &Context) {
+    pub(in crate::core) fn apply<C: Context>(&self, context: &C) {
         context.set_write_mask(WriteMask {
             red: self.red.is_some(),
             green: self.green.is_some(),

@@ -6,26 +6,26 @@ use crate::renderer::*;
 /// Occlusion is red, roughness green and metallic blue.
 ///
 #[derive(Clone)]
-pub struct ORMMaterial {
+pub struct ORMMaterial<C: Context> {
     /// A value in the range `[0..1]` specifying how metallic the material is.
     pub metallic: f32,
     /// A value in the range `[0..1]` specifying how rough the material surface is.
     pub roughness: f32,
     /// Texture containing the metallic and roughness parameters which are multiplied with the [Self::metallic] and [Self::roughness] values in the shader.
     /// The metallic values are sampled from the blue channel and the roughness from the green channel.
-    pub metallic_roughness_texture: Option<Texture2DRef>,
+    pub metallic_roughness_texture: Option<Texture2DRef<C>>,
     /// A scalar multiplier controlling the amount of occlusion applied from the [Self::occlusion_texture]. A value of 0.0 means no occlusion. A value of 1.0 means full occlusion.
     pub occlusion_strength: f32,
     /// An occlusion map. Higher values indicate areas that should receive full indirect lighting and lower values indicate no indirect lighting.
     /// The occlusion values are sampled from the red channel.
-    pub occlusion_texture: Option<Texture2DRef>,
+    pub occlusion_texture: Option<Texture2DRef<C>>,
     /// Render states.
     pub render_states: RenderStates,
 }
 
-impl ORMMaterial {
+impl<C: Context> ORMMaterial<C> {
     /// Constructs a new ORM material from a [CpuMaterial] where only relevant information is used.
-    pub fn new(context: &Context, cpu_material: &CpuMaterial) -> Self {
+    pub fn new(context: &C, cpu_material: &CpuMaterial) -> Self {
         let metallic_roughness_texture =
             if let Some(ref cpu_texture) = cpu_material.occlusion_metallic_roughness_texture {
                 Some(Texture2DRef::from_cpu_texture(context, cpu_texture))
@@ -54,7 +54,7 @@ impl ORMMaterial {
     }
 
     /// Creates a ORM material from a [PhysicalMaterial].
-    pub fn from_physical_material(physical_material: &PhysicalMaterial) -> Self {
+    pub fn from_physical_material(physical_material: &PhysicalMaterial<C>) -> Self {
         Self {
             metallic: physical_material.metallic,
             roughness: physical_material.roughness,
@@ -70,13 +70,13 @@ impl ORMMaterial {
     }
 }
 
-impl FromCpuMaterial for ORMMaterial {
-    fn from_cpu_material(context: &Context, cpu_material: &CpuMaterial) -> Self {
+impl<C: Context> FromCpuMaterial<C> for ORMMaterial<C> {
+    fn from_cpu_material(context: &C, cpu_material: &CpuMaterial) -> Self {
         Self::new(context, cpu_material)
     }
 }
 
-impl Material for ORMMaterial {
+impl<C: Context> Material<C> for ORMMaterial<C> {
     fn id(&self) -> EffectMaterialId {
         EffectMaterialId::ORMMaterial(
             self.metallic_roughness_texture.is_some(),
@@ -84,7 +84,7 @@ impl Material for ORMMaterial {
         )
     }
 
-    fn fragment_shader_source(&self, _lights: &[&dyn Light]) -> String {
+    fn fragment_shader_source(&self, _lights: &[&dyn Light<C>]) -> String {
         let mut source = String::new();
         if self.metallic_roughness_texture.is_some() || self.occlusion_texture.is_some() {
             source.push_str("in vec2 uvs;\n");
@@ -99,7 +99,7 @@ impl Material for ORMMaterial {
         source
     }
 
-    fn use_uniforms(&self, program: &Program, _viewer: &dyn Viewer, _lights: &[&dyn Light]) {
+    fn use_uniforms(&self, program: &Program<C>, _viewer: &dyn Viewer, _lights: &[&dyn Light<C>]) {
         program.use_uniform("metallic", self.metallic);
         program.use_uniform("roughness", self.roughness);
         if let Some(ref texture) = self.metallic_roughness_texture {
@@ -122,7 +122,7 @@ impl Material for ORMMaterial {
     }
 }
 
-impl Default for ORMMaterial {
+impl<C: Context> Default for ORMMaterial<C> {
     fn default() -> Self {
         Self {
             metallic: 0.0,

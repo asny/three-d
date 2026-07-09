@@ -104,7 +104,7 @@ impl<T: BufferDataType, C: Context> Buffer<T, C> {
     pub fn bind(&self) {
         unsafe {
             self.context
-                .bind_buffer(crate::context::ARRAY_BUFFER, Some(self.id));
+                .bind_buffer(crate::context::ARRAY_BUFFER, Some(&self.id));
         }
     }
 }

@@ -4,21 +4,21 @@ use crate::core::*;
 /// A buffer for transferring a set of uniform variables to the shader program
 /// (see also [use_uniform_block](crate::core::Program::use_uniform_block)).
 ///
-pub struct UniformBuffer {
-    context: Context,
-    id: crate::context::Buffer,
+pub struct UniformBuffer<C: Context> {
+    context: C,
+    id: C::Buffer,
     offsets: Vec<usize>,
     data: Vec<f32>,
 }
 
-impl UniformBuffer {
+impl<C: Context> UniformBuffer<C> {
     ///
     /// Creates a new uniform buffer with room for a set of variables of varying length defined by the `sizes` argument.
     /// So for example if you create a uniform buffer with `&[3, 1, 4, 16]` as the `sizes` argument, you will have a uniform buffer that has four variables:
     /// The first with 3 elements (a [Vec3]), the second with 1 element (a `f32`), the third with four elements (a [Vec4]) and the last with 16 elements (a [Mat4]).
     /// The variables are initialized to 0.
     ///
-    pub fn new(context: &Context, sizes: &[u32]) -> UniformBuffer {
+    pub fn new(context: &C, sizes: &[u32]) -> UniformBuffer<C> {
         let id = unsafe { context.create_buffer().expect("Failed creating buffer") };
 
         let mut offsets = Vec::new();
@@ -40,7 +40,7 @@ impl UniformBuffer {
     pub(crate) fn bind(&self, id: u32) {
         unsafe {
             self.context
-                .bind_buffer_base(crate::context::UNIFORM_BUFFER, id, Some(self.id))
+                .bind_buffer_base(crate::context::UNIFORM_BUFFER, id, Some(&self.id))
         };
     }
 
@@ -99,7 +99,7 @@ impl UniformBuffer {
     fn send(&self) {
         unsafe {
             self.context
-                .bind_buffer(crate::context::UNIFORM_BUFFER, Some(self.id));
+                .bind_buffer(crate::context::UNIFORM_BUFFER, Some(&self.id));
             self.context.buffer_data_u8_slice(
                 crate::context::UNIFORM_BUFFER,
                 to_byte_slice(&self.data),
@@ -111,10 +111,8 @@ impl UniformBuffer {
     }
 }
 
-impl Drop for UniformBuffer {
+impl<C: Context> Drop for UniformBuffer<C> {
     fn drop(&mut self) {
-        unsafe {
-            self.context.delete_buffer(self.id);
-        }
+        self.context.delete_buffer(&self.id);
     }
 }

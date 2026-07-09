@@ -11,22 +11,22 @@ pub struct PositionMaterial {
     pub render_states: RenderStates,
 }
 
-impl FromCpuMaterial for PositionMaterial {
-    fn from_cpu_material(_context: &Context, _cpu_material: &CpuMaterial) -> Self {
+impl<C: Context> FromCpuMaterial<C> for PositionMaterial {
+    fn from_cpu_material(_context: &C, _cpu_material: &CpuMaterial) -> Self {
         Self::default()
     }
 }
 
-impl Material for PositionMaterial {
+impl<C: Context> Material<C> for PositionMaterial {
     fn id(&self) -> EffectMaterialId {
         EffectMaterialId::PositionMaterial
     }
 
-    fn fragment_shader_source(&self, _lights: &[&dyn Light]) -> String {
+    fn fragment_shader_source(&self, _lights: &[&dyn Light<C>]) -> String {
         include_str!("shaders/position_material.frag").to_string()
     }
 
-    fn use_uniforms(&self, _program: &Program, _viewer: &dyn Viewer, _lights: &[&dyn Light]) {}
+    fn use_uniforms(&self, _program: &Program<C>, _viewer: &dyn Viewer, _lights: &[&dyn Light<C>]) {}
 
     fn render_states(&self) -> RenderStates {
         self.render_states

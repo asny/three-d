@@ -2,12 +2,12 @@ use crate::renderer::*;
 
 pub struct LightingPassEffect {}
 
-impl Effect for LightingPassEffect {
+impl<C: Context> Effect<C> for LightingPassEffect {
     fn fragment_shader_source(
         &self,
-        lights: &[&dyn Light],
-        color_texture: Option<ColorTexture>,
-        depth_texture: Option<DepthTexture>,
+        lights: &[&dyn Light<C>],
+        color_texture: Option<ColorTexture<C>>,
+        depth_texture: Option<DepthTexture<C>>,
     ) -> String {
         let mut fragment_shader = lights_shader_source(lights);
         fragment_shader.push_str(&color_texture.unwrap().fragment_shader_source());
@@ -20,19 +20,19 @@ impl Effect for LightingPassEffect {
 
     fn id(
         &self,
-        color_texture: Option<ColorTexture>,
-        depth_texture: Option<DepthTexture>,
+        color_texture: Option<ColorTexture<C>>,
+        depth_texture: Option<DepthTexture<C>>,
     ) -> EffectMaterialId {
         EffectMaterialId::LightingPassEffect(color_texture.unwrap(), depth_texture.unwrap())
     }
 
     fn use_uniforms(
         &self,
-        program: &Program,
+        program: &Program<C>,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light],
-        color_texture: Option<ColorTexture>,
-        depth_texture: Option<DepthTexture>,
+        lights: &[&dyn Light<C>],
+        color_texture: Option<ColorTexture<C>>,
+        depth_texture: Option<DepthTexture<C>>,
     ) {
         program.use_uniform_if_required(
             "lightingModel",

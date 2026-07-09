@@ -17,26 +17,26 @@ const VERTICES_PER_SIDE: usize = 33;
 ///
 /// A terrain geometry based on a height map and with an applied material.
 ///
-pub struct Terrain<M: Material> {
-    context: Context,
+pub struct Terrain<C: Context, M: Material<C>> {
+    context: C,
     center: (i32, i32),
-    patches: Vec<Gm<TerrainPatch, M>>,
-    index_buffer1: Arc<ElementBuffer<u32>>,
-    index_buffer4: Arc<ElementBuffer<u32>>,
-    index_buffer16: Arc<ElementBuffer<u32>>,
+    patches: Vec<Gm<TerrainPatch<C>, M>>,
+    index_buffer1: Arc<ElementBuffer<u32, C>>,
+    index_buffer4: Arc<ElementBuffer<u32, C>>,
+    index_buffer16: Arc<ElementBuffer<u32, C>>,
     material: M,
     lod: Arc<dyn Fn(f32) -> Lod + Send + Sync>,
     height_map: Arc<dyn Fn(f32, f32) -> f32 + Send + Sync>,
     side_length: f32,
     vertex_distance: f32,
 }
-impl<M: Material + Clone> Terrain<M> {
+impl<C: Context, M: Material<C> + Clone> Terrain<C, M> {
     ///
     /// Creates a new [Terrain].
     /// The height map is a function of the (x, z) coordinates which returns the height of the terrain y.
     ///
     pub fn new(
-        context: &Context,
+        context: &C,
         material: M,
         height_map: Arc<dyn Fn(f32, f32) -> f32 + Send + Sync>,
         side_length: f32,
@@ -183,7 +183,7 @@ impl<M: Material + Clone> Terrain<M> {
         })
     }
 
-    fn indices(context: &Context, resolution: u32) -> Arc<ElementBuffer<u32>> {
+    fn indices(context: &C, resolution: u32) -> Arc<ElementBuffer<u32, C>> {
         let mut indices: Vec<u32> = Vec::new();
         let stride = VERTICES_PER_SIDE as u32;
         let max = (stride - 1) / resolution;
@@ -201,14 +201,14 @@ impl<M: Material + Clone> Terrain<M> {
     }
 }
 
-impl<'a, M: Material> IntoIterator for &'a Terrain<M> {
-    type Item = &'a dyn Object;
-    type IntoIter = std::vec::IntoIter<&'a dyn Object>;
+impl<'a, C: Context, M: Material<C>> IntoIterator for &'a Terrain<C, M> {
+    type Item = &'a dyn Object<C>;
+    type IntoIter = std::vec::IntoIter<&'a dyn Object<C>>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.patches
             .iter()
-            .map(|m| m as &dyn Object)
+            .map(|m| m as &dyn Object<C>)
             .collect::<Vec<_>>()
             .into_iter()
     }
@@ -232,22 +232,22 @@ fn pos2patch(vertex_distance: f32, position: Vec2) -> (i32, i32) {
     )
 }
 
-struct TerrainPatch {
-    context: Context,
+struct TerrainPatch<C: Context> {
+    context: C,
     index: (i32, i32),
-    positions_buffer: VertexBuffer<Vec3>,
-    normals_buffer: VertexBuffer<Vec3>,
+    positions_buffer: VertexBuffer<Vec3, C>,
+    normals_buffer: VertexBuffer<Vec3, C>,
     center: Vec2,
     aabb: AxisAlignedBoundingBox,
-    pub index_buffer: Arc<ElementBuffer<u32>>,
+    pub index_buffer: Arc<ElementBuffer<u32, C>>,
 }
 
-impl TerrainPatch {
+impl<C: Context> TerrainPatch<C> {
     pub fn new(
-        context: &Context,
+        context: &C,
         height_map: impl Fn(f32, f32) -> f32 + Clone,
         index: (i32, i32),
-        index_buffer: Arc<ElementBuffer<u32>>,
+        index_buffer: Arc<ElementBuffer<u32, C>>,
         vertex_distance: f32,
     ) -> Self {
         let patch_size = patch_size(vertex_distance);
@@ -336,12 +336,12 @@ impl TerrainPatch {
     }
 }
 
-impl Geometry for TerrainPatch {
+impl<C: Context> Geometry<C> for TerrainPatch<C> {
     fn vertex_shader_source(&self) -> String {
         include_str!("shaders/terrain.vert").to_owned()
     }
 
-    fn draw(&self, viewer: &dyn Viewer, program: &Program, render_states: RenderStates) {
+    fn draw(&self, viewer: &dyn Viewer, program: &Program<C>, render_states: RenderStates) {
         program.use_uniform("viewProjectionMatrix", viewer.projection() * viewer.view());
         program.use_vertex_attribute("position", &self.positions_buffer);
         if program.requires_attribute("normal") {
@@ -356,9 +356,9 @@ impl Geometry for TerrainPatch {
 
     fn render_with_material(
         &self,
-        material: &dyn Material,
+        material: &dyn Material<C>,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light],
+        lights: &[&dyn Light<C>],
     ) {
         if let Err(e) = render_with_material(&self.context, viewer, &self, material, lights) {
             panic!("{}", e.to_string());
@@ -367,11 +367,11 @@ impl Geometry for TerrainPatch {
 
     fn render_with_effect(
         &self,
-        material: &dyn Effect,
+        material: &dyn Effect<C>,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light],
-        color_texture: Option<ColorTexture>,
-        depth_texture: Option<DepthTexture>,
+        lights: &[&dyn Light<C>],
+        color_texture: Option<ColorTexture<C>>,
+        depth_texture: Option<DepthTexture<C>>,
     ) {
         if let Err(e) = render_with_effect(
             &self.context,

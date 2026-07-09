@@ -3,19 +3,19 @@ use crate::renderer::*;
 ///
 /// A rectangle 2D geometry which can be rendered using a camera created by [Camera::new_2d].
 ///
-pub struct Line {
-    mesh: Mesh,
+pub struct Line<C: Context> {
+    mesh: Mesh<C>,
     pixel0: PhysicalPoint,
     pixel1: PhysicalPoint,
     thickness: f32,
 }
 
-impl Line {
+impl<C: Context> Line<C> {
     ///
     /// Constructs a new line geometry.
     ///
     pub fn new(
-        context: &Context,
+        context: &C,
         pixel0: impl Into<PhysicalPoint>,
         pixel1: impl Into<PhysicalPoint>,
         thickness: f32,
@@ -79,9 +79,9 @@ impl Line {
     }
 }
 
-impl<'a> IntoIterator for &'a Line {
-    type Item = &'a dyn Geometry;
-    type IntoIter = std::iter::Once<&'a dyn Geometry>;
+impl<'a, C: Context> IntoIterator for &'a Line<C> {
+    type Item = &'a dyn Geometry<C>;
+    type IntoIter = std::iter::Once<&'a dyn Geometry<C>>;
 
     fn into_iter(self) -> Self::IntoIter {
         std::iter::once(self)
@@ -89,20 +89,20 @@ impl<'a> IntoIterator for &'a Line {
 }
 
 use std::ops::Deref;
-impl Deref for Line {
-    type Target = Mesh;
+impl<C: Context> Deref for Line<C> {
+    type Target = Mesh<C>;
     fn deref(&self) -> &Self::Target {
         &self.mesh
     }
 }
 
-impl std::ops::DerefMut for Line {
+impl<C: Context> std::ops::DerefMut for Line<C> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.mesh
     }
 }
 
-impl Geometry for Line {
+impl<C: Context> Geometry<C> for Line<C> {
     impl_geometry_body!(deref);
 
     fn animate(&mut self, time: f32) {

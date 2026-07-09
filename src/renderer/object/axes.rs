@@ -4,15 +4,15 @@ use crate::renderer::*;
 /// Three arrows indicating the three main axes; the x-axis (red), the y-axis (green) and the z-axis (blue).
 /// Used for easily debugging where objects are placed in the 3D world.
 ///
-pub struct Axes {
-    model: Gm<InstancedMesh, ColorMaterial>,
+pub struct Axes<C: Context> {
+    model: Gm<InstancedMesh<C>, ColorMaterial<C>>,
 }
 
-impl Axes {
+impl<C: Context> Axes<C> {
     ///
     /// Creates a new axes object consisting of three arrows with the given radius and length.
     ///
-    pub fn new(context: &Context, radius: f32, length: f32) -> Self {
+    pub fn new(context: &C, radius: f32, length: f32) -> Self {
         let mut cpu_mesh = CpuMesh::arrow(0.9, 0.6, 16);
         cpu_mesh
             .transform(Mat4::from_nonuniform_scale(length, radius, radius))
@@ -37,30 +37,30 @@ impl Axes {
     }
 }
 
-impl<'a> IntoIterator for &'a Axes {
-    type Item = &'a dyn Object;
-    type IntoIter = std::iter::Once<&'a dyn Object>;
+impl<'a, C: Context> IntoIterator for &'a Axes<C> {
+    type Item = &'a dyn Object<C>;
+    type IntoIter = std::iter::Once<&'a dyn Object<C>>;
 
     fn into_iter(self) -> Self::IntoIter {
-        std::iter::once(self)
+        std::iter::once(self as &dyn Object<C>)
     }
 }
 
 use std::ops::Deref;
-impl Deref for Axes {
-    type Target = Gm<InstancedMesh, ColorMaterial>;
+impl<C: Context> Deref for Axes<C> {
+    type Target = Gm<InstancedMesh<C>, ColorMaterial<C>>;
     fn deref(&self) -> &Self::Target {
         &self.model
     }
 }
 
-impl std::ops::DerefMut for Axes {
+impl<C: Context> std::ops::DerefMut for Axes<C> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.model
     }
 }
 
-impl Geometry for Axes {
+impl<C: Context> Geometry<C> for Axes<C> {
     impl_geometry_body!(deref);
 
     fn animate(&mut self, time: f32) {
@@ -68,6 +68,6 @@ impl Geometry for Axes {
     }
 }
 
-impl Object for Axes {
+impl<C: Context> Object<C> for Axes<C> {
     impl_object_body!(deref);
 }

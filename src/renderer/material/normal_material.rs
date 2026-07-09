@@ -7,18 +7,18 @@ use crate::renderer::*;
 /// The same mapping is applied from y value to green channel and z value to blue channel.
 ///
 #[derive(Clone)]
-pub struct NormalMaterial {
+pub struct NormalMaterial<C: Context> {
     /// A scalar multiplier applied to each normal vector of the [Self::normal_texture].
     pub normal_scale: f32,
     /// A tangent space normal map, also known as bump map.
-    pub normal_texture: Option<Texture2DRef>,
+    pub normal_texture: Option<Texture2DRef<C>>,
     /// Render states.
     pub render_states: RenderStates,
 }
 
-impl NormalMaterial {
+impl<C: Context> NormalMaterial<C> {
     /// Constructs a new normal material from a [CpuMaterial] where only relevant information is used.
-    pub fn new(context: &Context, cpu_material: &CpuMaterial) -> Self {
+    pub fn new(context: &C, cpu_material: &CpuMaterial) -> Self {
         let normal_texture = cpu_material
             .normal_texture
             .as_ref()
@@ -31,7 +31,7 @@ impl NormalMaterial {
     }
 
     /// Creates a normal material from a [PhysicalMaterial].
-    pub fn from_physical_material(physical_material: &PhysicalMaterial) -> Self {
+    pub fn from_physical_material(physical_material: &PhysicalMaterial<C>) -> Self {
         Self {
             normal_scale: physical_material.normal_scale,
             normal_texture: physical_material.normal_texture.clone(),
@@ -44,18 +44,18 @@ impl NormalMaterial {
     }
 }
 
-impl FromCpuMaterial for NormalMaterial {
-    fn from_cpu_material(context: &Context, cpu_material: &CpuMaterial) -> Self {
+impl<C: Context> FromCpuMaterial<C> for NormalMaterial<C> {
+    fn from_cpu_material(context: &C, cpu_material: &CpuMaterial) -> Self {
         Self::new(context, cpu_material)
     }
 }
 
-impl Material for NormalMaterial {
+impl<C: Context> Material<C> for NormalMaterial<C> {
     fn id(&self) -> EffectMaterialId {
         EffectMaterialId::NormalMaterial(self.normal_texture.is_some())
     }
 
-    fn fragment_shader_source(&self, _lights: &[&dyn Light]) -> String {
+    fn fragment_shader_source(&self, _lights: &[&dyn Light<C>]) -> String {
         let mut source = String::new();
         if self.normal_texture.is_some() {
             source.push_str("#define USE_TEXTURE\nin vec2 uvs;\nin vec3 tang;\nin vec3 bitang;\n");
@@ -64,7 +64,7 @@ impl Material for NormalMaterial {
         source
     }
 
-    fn use_uniforms(&self, program: &Program, _viewer: &dyn Viewer, _lights: &[&dyn Light]) {
+    fn use_uniforms(&self, program: &Program<C>, _viewer: &dyn Viewer, _lights: &[&dyn Light<C>]) {
         if let Some(ref tex) = self.normal_texture {
             program.use_uniform("normalScale", self.normal_scale);
             program.use_uniform("textureTransformation", tex.transformation);
@@ -79,7 +79,7 @@ impl Material for NormalMaterial {
     }
 }
 
-impl Default for NormalMaterial {
+impl<C: Context> Default for NormalMaterial<C> {
     fn default() -> Self {
         Self {
             normal_texture: None,

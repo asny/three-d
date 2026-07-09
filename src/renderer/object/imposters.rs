@@ -10,22 +10,22 @@ const NO_VIEW_ANGLES: u32 = 8;
 /// A set of objects are rendered from different angles into a set of textures and the textures are then
 /// rendered continuously instead of the expensive objects.
 ///
-pub struct Imposters {
-    context: Context,
-    sprites: Sprites,
-    material: ImpostersMaterial,
+pub struct Imposters<C: Context> {
+    context: C,
+    sprites: Sprites<C>,
+    material: ImpostersMaterial<C>,
 }
 
-impl Imposters {
+impl<C: Context> Imposters<C> {
     ///
     /// Constructs a new [Imposters] and render the imposter texture from the given objects with the given lights.
     /// The imposters are placed at the given positions.
     ///
     pub fn new(
-        context: &Context,
+        context: &C,
         positions: &[Vec3],
-        objects: impl IntoIterator<Item = impl Object> + Clone,
-        lights: &[&dyn Light],
+        objects: impl IntoIterator<Item = impl Object<C>> + Clone,
+        lights: &[&dyn Light<C>],
         max_texture_size: u32,
     ) -> Self {
         let mut aabb = AxisAlignedBoundingBox::EMPTY;
@@ -55,8 +55,8 @@ impl Imposters {
     ///
     pub fn update_texture(
         &mut self,
-        objects: impl IntoIterator<Item = impl Object> + Clone,
-        lights: &[&dyn Light],
+        objects: impl IntoIterator<Item = impl Object<C>> + Clone,
+        lights: &[&dyn Light<C>],
         max_texture_size: u32,
     ) {
         let mut aabb = AxisAlignedBoundingBox::EMPTY;
@@ -82,35 +82,35 @@ fn get_sprite_transform(aabb: AxisAlignedBoundingBox) -> Mat4 {
     }
 }
 
-impl<'a> IntoIterator for &'a Imposters {
-    type Item = &'a dyn Object;
-    type IntoIter = std::iter::Once<&'a dyn Object>;
+impl<'a, C: Context> IntoIterator for &'a Imposters<C> {
+    type Item = &'a dyn Object<C>;
+    type IntoIter = std::iter::Once<&'a dyn Object<C>>;
 
     fn into_iter(self) -> Self::IntoIter {
-        std::iter::once(self)
+        std::iter::once(self as &dyn Object<C>)
     }
 }
 
 use std::ops::Deref;
-impl Deref for Imposters {
-    type Target = Sprites;
+impl<C: Context> Deref for Imposters<C> {
+    type Target = Sprites<C>;
     fn deref(&self) -> &Self::Target {
         &self.sprites
     }
 }
 
-impl std::ops::DerefMut for Imposters {
+impl<C: Context> std::ops::DerefMut for Imposters<C> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.sprites
     }
 }
 
-impl Geometry for Imposters {
+impl<C: Context> Geometry<C> for Imposters<C> {
     impl_geometry_body!(deref);
 }
 
-impl Object for Imposters {
-    fn render(&self, viewer: &dyn Viewer, lights: &[&dyn Light]) {
+impl<C: Context> Object<C> for Imposters<C> {
+    fn render(&self, viewer: &dyn Viewer, lights: &[&dyn Light<C>]) {
         if let Err(e) = render_with_material(&self.context, viewer, &self, &self.material, lights) {
             panic!("{}", e.to_string());
         }
@@ -121,17 +121,17 @@ impl Object for Imposters {
     }
 }
 
-struct ImpostersMaterial {
-    context: Context,
-    texture: Texture2DArray,
+struct ImpostersMaterial<C: Context> {
+    context: C,
+    texture: Texture2DArray<C>,
 }
 
-impl ImpostersMaterial {
+impl<C: Context> ImpostersMaterial<C> {
     pub fn new(
-        context: &Context,
+        context: &C,
         aabb: AxisAlignedBoundingBox,
-        objects: impl IntoIterator<Item = impl Object> + Clone,
-        lights: &[&dyn Light],
+        objects: impl IntoIterator<Item = impl Object<C>> + Clone,
+        lights: &[&dyn Light<C>],
         max_texture_size: u32,
     ) -> Self {
         let mut m = Self {
@@ -154,8 +154,8 @@ impl ImpostersMaterial {
     pub fn update(
         &mut self,
         aabb: AxisAlignedBoundingBox,
-        objects: impl IntoIterator<Item = impl Object> + Clone,
-        lights: &[&dyn Light],
+        objects: impl IntoIterator<Item = impl Object<C>> + Clone,
+        lights: &[&dyn Light<C>],
         max_texture_size: u32,
     ) {
         if !aabb.is_empty() {
@@ -213,12 +213,12 @@ impl ImpostersMaterial {
     }
 }
 
-impl Material for ImpostersMaterial {
+impl<C: Context> Material<C> for ImpostersMaterial<C> {
     fn id(&self) -> EffectMaterialId {
         EffectMaterialId::ImpostersMaterial
     }
 
-    fn fragment_shader_source(&self, _lights: &[&dyn Light]) -> String {
+    fn fragment_shader_source(&self, _lights: &[&dyn Light<C>]) -> String {
         format!(
             "{}{}{}{}",
             ToneMapping::fragment_shader_source(),
@@ -228,7 +228,7 @@ impl Material for ImpostersMaterial {
         )
     }
 
-    fn use_uniforms(&self, program: &Program, viewer: &dyn Viewer, _lights: &[&dyn Light]) {
+    fn use_uniforms(&self, program: &Program<C>, viewer: &dyn Viewer, _lights: &[&dyn Light<C>]) {
         viewer.tone_mapping().use_uniforms(program);
         viewer.color_mapping().use_uniforms(program);
         program.use_uniform("no_views", NO_VIEW_ANGLES as i32);

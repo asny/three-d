@@ -6,9 +6,9 @@ use crate::core::texture::*;
 /// **Note:** [DepthTest] is disabled if not also writing to a [DepthTarget].
 /// Use a [RenderTarget] to write to both color and depth.
 ///
-pub struct Texture2DArray {
-    context: Context,
-    id: crate::context::Texture,
+pub struct Texture2DArray<C: Context> {
+    context: C,
+    id: C::Texture,
     width: u32,
     height: u32,
     depth: u32,
@@ -16,14 +16,14 @@ pub struct Texture2DArray {
     data_byte_size: usize,
 }
 
-impl Texture2DArray {
+impl<C: Context> Texture2DArray<C> {
     ///
     /// Creates a new texture array from the given [CpuTexture]s.
     /// All of the cpu textures must contain data with the same [TextureDataType] and the same width and height.
     ///
     /// **Note:** Mip maps will not be generated for RGB16F and RGB32F format, even if `mip_map_filter` is specified.
     ///
-    pub fn new(context: &Context, cpu_textures: &[&CpuTexture]) -> Self {
+    pub fn new(context: &C, cpu_textures: &[&CpuTexture]) -> Self {
         let cpu_texture = cpu_textures
             .first()
             .expect("Expect at least one texture in a texture array");
@@ -125,7 +125,7 @@ impl Texture2DArray {
     }
 
     fn new_with_data<T: TextureDataType>(
-        context: &Context,
+        context: &C,
         cpu_texture: &CpuTexture,
         data: &[&[T]],
     ) -> Self {
@@ -150,7 +150,7 @@ impl Texture2DArray {
     /// **Note:** Mip maps will not be generated for RGB16F and RGB32F format, even if `mip_map_filter` is specified.
     ///
     pub fn new_empty<T: TextureDataType>(
-        context: &Context,
+        context: &C,
         width: u32,
         height: u32,
         depth: u32,
@@ -228,7 +228,7 @@ impl Texture2DArray {
                 1,
                 format_from_data_type::<T>(),
                 T::data_type(),
-                crate::context::PixelUnpackData::Slice(Some(to_byte_slice(&data))),
+                to_byte_slice(&data),
             );
         }
         self.generate_mip_maps();
@@ -246,7 +246,7 @@ impl Texture2DArray {
         &'a self,
         layers: &'a [u32],
         mip_level: Option<u32>,
-    ) -> ColorTarget<'a> {
+    ) -> ColorTarget<'a, C> {
         ColorTarget::new_texture_2d_array(&self.context, self, layers, mip_level)
     }
 
@@ -285,7 +285,7 @@ impl Texture2DArray {
             self.context.framebuffer_texture_layer(
                 crate::context::DRAW_FRAMEBUFFER,
                 crate::context::COLOR_ATTACHMENT0 + channel,
-                Some(self.id),
+                Some(&self.id),
                 mip_level as i32,
                 layer as i32,
             );
@@ -295,7 +295,7 @@ impl Texture2DArray {
     pub(in crate::core) fn bind(&self) {
         unsafe {
             self.context
-                .bind_texture(crate::context::TEXTURE_2D_ARRAY, Some(self.id));
+                .bind_texture(crate::context::TEXTURE_2D_ARRAY, Some(&self.id));
         }
     }
 
@@ -310,7 +310,7 @@ impl Texture2DArray {
     /// for example when you have an uncommon source of data or the data is in a special format like sRGB.
     ///
     pub unsafe fn new_unchecked<T: TextureDataType>(
-        context: &Context,
+        context: &C,
         width: u32,
         height: u32,
         depth: u32,
@@ -321,7 +321,7 @@ impl Texture2DArray {
         wrap_t: Wrapping,
         callback: impl FnOnce(&Self),
     ) -> Self {
-        let id = generate(context);
+        let id = context.create_texture();
         let number_of_mip_maps = calculate_number_of_mip_maps::<T>(mipmap, width, height, None);
         let texture = Self {
             context: context.clone(),
@@ -333,8 +333,7 @@ impl Texture2DArray {
             data_byte_size: std::mem::size_of::<T>(),
         };
         texture.bind();
-        set_parameters(
-            context,
+        context.set_parameters(
             crate::context::TEXTURE_2D_ARRAY,
             min_filter,
             mag_filter,
@@ -353,10 +352,8 @@ impl Texture2DArray {
     }
 }
 
-impl Drop for Texture2DArray {
+impl<C: Context> Drop for Texture2DArray<C> {
     fn drop(&mut self) {
-        unsafe {
-            self.context.delete_texture(self.id);
-        }
+        self.context.delete_texture(&self.id);
     }
 }

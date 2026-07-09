@@ -3,12 +3,12 @@ use crate::renderer::*;
 ///
 /// Part of an [InstancedModel] consisting of a [InstancedMesh], some type of [material] and a set of possible animations.
 ///
-pub struct InstancedModelPart<M: Material> {
-    gm: Gm<InstancedMesh, M>,
+pub struct InstancedModelPart<C: Context, M: Material<C>> {
+    gm: Gm<InstancedMesh<C>, M>,
     animations: Vec<KeyFrameAnimation>,
 }
 
-impl<M: Material> InstancedModelPart<M> {
+impl<C: Context, M: Material<C>> InstancedModelPart<C, M> {
     ///
     /// Returns a list of unique names for the animations for this model part. Use these names as input to [Self::choose_animation].
     ///
@@ -34,30 +34,30 @@ impl<M: Material> InstancedModelPart<M> {
     }
 }
 
-impl<'a, M: Material> IntoIterator for &'a InstancedModelPart<M> {
-    type Item = &'a dyn Object;
-    type IntoIter = std::iter::Once<&'a dyn Object>;
+impl<'a, C: Context, M: Material<C>> IntoIterator for &'a InstancedModelPart<C, M> {
+    type Item = &'a dyn Object<C>;
+    type IntoIter = std::iter::Once<&'a dyn Object<C>>;
 
     fn into_iter(self) -> Self::IntoIter {
-        self.gm.into_iter()
+        std::iter::once(&self.gm as &dyn Object<C>)
     }
 }
 
 use std::ops::Deref;
-impl<M: Material> Deref for InstancedModelPart<M> {
-    type Target = Gm<InstancedMesh, M>;
+impl<C: Context, M: Material<C>> Deref for InstancedModelPart<C, M> {
+    type Target = Gm<InstancedMesh<C>, M>;
     fn deref(&self) -> &Self::Target {
         &self.gm
     }
 }
 
-impl<M: Material> std::ops::DerefMut for InstancedModelPart<M> {
+impl<C: Context, M: Material<C>> std::ops::DerefMut for InstancedModelPart<C, M> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.gm
     }
 }
 
-impl<M: Material> Geometry for InstancedModelPart<M> {
+impl<C: Context, M: Material<C>> Geometry<C> for InstancedModelPart<C, M> {
     impl_geometry_body!(deref);
 
     fn animate(&mut self, time: f32) {
@@ -65,34 +65,34 @@ impl<M: Material> Geometry for InstancedModelPart<M> {
     }
 }
 
-impl<M: Material> Object for InstancedModelPart<M> {
+impl<C: Context, M: Material<C>> Object<C> for InstancedModelPart<C, M> {
     impl_object_body!(deref);
 }
 
 ///
 /// Similar to [Model], except it is possible to render many instances of the same model efficiently.
 ///
-pub struct InstancedModel<M: Material>(Vec<InstancedModelPart<M>>);
+pub struct InstancedModel<C: Context, M: Material<C>>(Vec<InstancedModelPart<C, M>>);
 
-impl<'a, M: Material> IntoIterator for &'a InstancedModel<M> {
-    type Item = &'a dyn Object;
-    type IntoIter = std::vec::IntoIter<&'a dyn Object>;
+impl<'a, C: Context, M: Material<C>> IntoIterator for &'a InstancedModel<C, M> {
+    type Item = &'a dyn Object<C>;
+    type IntoIter = std::vec::IntoIter<&'a dyn Object<C>>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.iter()
-            .map(|m| m as &dyn Object)
+            .map(|m| m as &dyn Object<C>)
             .collect::<Vec<_>>()
             .into_iter()
     }
 }
 
-impl<M: Material + FromCpuMaterial + Clone + Default> InstancedModel<M> {
+impl<C: Context, M: Material<C> + FromCpuMaterial<C> + Clone + Default> InstancedModel<C, M> {
     ///
     /// Constructs an [InstancedModel] from a [CpuModel] and the given [Instances] attributes, ie. constructs a list of [Gm]s with a [InstancedMesh] as geometry (constructed from the [CpuMesh]es in the [CpuModel]) and
     /// a [material] type specified by the generic parameter which implement [FromCpuMaterial] (constructed from the [CpuMaterial]s in the [CpuModel]).
     ///
     pub fn new(
-        context: &Context,
+        context: &C,
         instances: &Instances,
         cpu_model: &CpuModel,
     ) -> Result<Self, RendererError> {
@@ -163,14 +163,14 @@ impl<M: Material + FromCpuMaterial + Clone + Default> InstancedModel<M> {
     }
 }
 
-impl<M: Material> std::ops::Deref for InstancedModel<M> {
-    type Target = Vec<InstancedModelPart<M>>;
+impl<C: Context, M: Material<C>> std::ops::Deref for InstancedModel<C, M> {
+    type Target = Vec<InstancedModelPart<C, M>>;
     fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
 
-impl<M: Material> std::ops::DerefMut for InstancedModel<M> {
+impl<C: Context, M: Material<C>> std::ops::DerefMut for InstancedModel<C, M> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.0
     }

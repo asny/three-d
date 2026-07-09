@@ -38,12 +38,12 @@ impl Default for WaveParameters {
 ///
 /// A water geometry with an applied material.
 ///
-pub struct Water<M: Material> {
-    patches: Vec<WaterPatch>,
+pub struct Water<C: Context, M: Material<C>> {
+    patches: Vec<WaterPatch<C>>,
     vertex_distance: f32,
     material: M,
 }
-impl<M: Material> Water<M> {
+impl<C: Context, M: Material<C>> Water<C, M> {
     ///
     /// Constructs a new [Water] object with the given material and at the given height.
     ///
@@ -52,7 +52,7 @@ impl<M: Material> Water<M> {
     /// The `vertex_distance` is the distance between vertices.
     ///
     pub fn new(
-        context: &Context,
+        context: &C,
         material: M,
         height: f32,
         center: Vec2,
@@ -135,7 +135,7 @@ impl<M: Material> Water<M> {
         self.patches.iter_mut().for_each(|m| m.animate(time));
     }
 
-    fn indices(context: &Context) -> Arc<ElementBuffer<u32>> {
+    fn indices(context: &C) -> Arc<ElementBuffer<u32, C>> {
         let mut indices: Vec<u32> = Vec::new();
         let stride = VERTICES_PER_SIDE as u32;
         let max = stride - 1;
@@ -152,7 +152,7 @@ impl<M: Material> Water<M> {
         Arc::new(ElementBuffer::new_with_data(context, &indices))
     }
 
-    fn positions(context: &Context, vertex_distance: f32) -> Arc<VertexBuffer<Vec3>> {
+    fn positions(context: &C, vertex_distance: f32) -> Arc<VertexBuffer<Vec3, C>> {
         let mut data = vec![vec3(0.0, 0.0, 0.0); VERTICES_PER_SIDE * VERTICES_PER_SIDE];
         for r in 0..VERTICES_PER_SIDE {
             for c in 0..VERTICES_PER_SIDE {
@@ -166,37 +166,37 @@ impl<M: Material> Water<M> {
     }
 }
 
-impl<'a, M: Material> IntoIterator for &'a Water<M> {
-    type Item = Gm<&'a dyn Geometry, &'a M>;
-    type IntoIter = std::vec::IntoIter<Gm<&'a dyn Geometry, &'a M>>;
+impl<'a, C: Context, M: Material<C>> IntoIterator for &'a Water<C, M> {
+    type Item = Gm<&'a dyn Geometry<C>, &'a M>;
+    type IntoIter = std::vec::IntoIter<Gm<&'a dyn Geometry<C>, &'a M>>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.patches
             .iter()
-            .map(|m| Gm::new(m as &dyn Geometry, &self.material))
+            .map(|m| Gm::new(m as &dyn Geometry<C>, &self.material))
             .collect::<Vec<_>>()
             .into_iter()
     }
 }
 
-struct WaterPatch {
-    context: Context,
+struct WaterPatch<C: Context> {
+    context: C,
     time: f32,
     center: Vec3,
     parameters: [WaveParameters; MAX_WAVE_COUNT],
     offset: Vec2,
     size: Vec2,
-    position_buffer: Arc<VertexBuffer<Vec3>>,
-    index_buffer: Arc<ElementBuffer<u32>>,
+    position_buffer: Arc<VertexBuffer<Vec3, C>>,
+    index_buffer: Arc<ElementBuffer<u32, C>>,
 }
 
-impl WaterPatch {
+impl<C: Context> WaterPatch<C> {
     pub fn new(
-        context: &Context,
+        context: &C,
         offset: Vec2,
         size: Vec2,
-        position_buffer: Arc<VertexBuffer<Vec3>>,
-        index_buffer: Arc<ElementBuffer<u32>>,
+        position_buffer: Arc<VertexBuffer<Vec3, C>>,
+        index_buffer: Arc<ElementBuffer<u32, C>>,
     ) -> Self {
         Self {
             context: context.clone(),
@@ -211,8 +211,8 @@ impl WaterPatch {
     }
 }
 
-impl Geometry for WaterPatch {
-    fn draw(&self, viewer: &dyn Viewer, program: &Program, render_states: RenderStates) {
+impl<C: Context> Geometry<C> for WaterPatch<C> {
+    fn draw(&self, viewer: &dyn Viewer, program: &Program<C>, render_states: RenderStates) {
         program.use_uniform(
             "offset",
             self.center + vec3(self.offset.x, 0.0, self.offset.y),
@@ -250,9 +250,9 @@ impl Geometry for WaterPatch {
 
     fn render_with_material(
         &self,
-        material: &dyn Material,
+        material: &dyn Material<C>,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light],
+        lights: &[&dyn Light<C>],
     ) {
         if let Err(e) = render_with_material(&self.context, viewer, &self, material, lights) {
             panic!("{}", e.to_string());
@@ -261,11 +261,11 @@ impl Geometry for WaterPatch {
 
     fn render_with_effect(
         &self,
-        material: &dyn Effect,
+        material: &dyn Effect<C>,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light],
-        color_texture: Option<ColorTexture>,
-        depth_texture: Option<DepthTexture>,
+        lights: &[&dyn Light<C>],
+        color_texture: Option<ColorTexture<C>>,
+        depth_texture: Option<DepthTexture<C>>,
     ) {
         if let Err(e) = render_with_effect(
             &self.context,

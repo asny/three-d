@@ -3,17 +3,17 @@ use crate::renderer::*;
 ///
 /// A circle 2D geometry which can be rendered using a camera created by [Camera::new_2d].
 ///
-pub struct Circle {
-    mesh: Mesh,
+pub struct Circle<C: Context> {
+    mesh: Mesh<C>,
     radius: f32,
     center: PhysicalPoint,
 }
 
-impl Circle {
+impl<C: Context> Circle<C> {
     ///
     /// Constructs a new circle geometry.
     ///
-    pub fn new(context: &Context, center: impl Into<PhysicalPoint>, radius: f32) -> Self {
+    pub fn new(context: &C, center: impl Into<PhysicalPoint>, radius: f32) -> Self {
         let mesh = CpuMesh::circle(64);
         let mut circle = Self {
             mesh: Mesh::new(context, &mesh),
@@ -53,9 +53,9 @@ impl Circle {
     }
 }
 
-impl<'a> IntoIterator for &'a Circle {
-    type Item = &'a dyn Geometry;
-    type IntoIter = std::iter::Once<&'a dyn Geometry>;
+impl<'a, C: Context> IntoIterator for &'a Circle<C> {
+    type Item = &'a dyn Geometry<C>;
+    type IntoIter = std::iter::Once<&'a dyn Geometry<C>>;
 
     fn into_iter(self) -> Self::IntoIter {
         std::iter::once(self)
@@ -63,20 +63,20 @@ impl<'a> IntoIterator for &'a Circle {
 }
 
 use std::ops::Deref;
-impl Deref for Circle {
-    type Target = Mesh;
+impl<C: Context> Deref for Circle<C> {
+    type Target = Mesh<C>;
     fn deref(&self) -> &Self::Target {
         &self.mesh
     }
 }
 
-impl std::ops::DerefMut for Circle {
+impl<C: Context> std::ops::DerefMut for Circle<C> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.mesh
     }
 }
 
-impl Geometry for Circle {
+impl<C: Context> Geometry<C> for Circle<C> {
     impl_geometry_body!(deref);
 
     fn animate(&mut self, time: f32) {

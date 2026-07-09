@@ -12,50 +12,50 @@ use crate::renderer::*;
 /// Then call the [DeferredPhysicalMaterial::lighting_pass] method with these textures to render to the screen.
 ///
 #[derive(Clone)]
-pub struct DeferredPhysicalMaterial {
+pub struct DeferredPhysicalMaterial<C: Context> {
     /// Name.
     pub name: String,
     /// Albedo base color, also called diffuse color.
     pub albedo: Srgba,
     /// Texture with albedo base colors, also called diffuse color.
     /// The colors are assumed to be in linear sRGB (`RgbU8`), linear sRGB with an alpha channel (`RgbaU8`) or HDR color space.
-    pub albedo_texture: Option<Texture2DRef>,
+    pub albedo_texture: Option<Texture2DRef<C>>,
     /// A value in the range `[0..1]` specifying how metallic the material is.
     pub metallic: f32,
     /// A value in the range `[0..1]` specifying how rough the material surface is.
     pub roughness: f32,
     /// Texture containing the metallic and roughness parameters which are multiplied with the [Self::metallic] and [Self::roughness] values in the shader.
     /// The metallic values are sampled from the blue channel and the roughness from the green channel.
-    pub metallic_roughness_texture: Option<Texture2DRef>,
+    pub metallic_roughness_texture: Option<Texture2DRef<C>>,
     /// A scalar multiplier controlling the amount of occlusion applied from the [Self::occlusion_texture]. A value of 0.0 means no occlusion. A value of 1.0 means full occlusion.
     pub occlusion_strength: f32,
     /// An occlusion map. Higher values indicate areas that should receive full indirect lighting and lower values indicate no indirect lighting.
     /// The occlusion values are sampled from the red channel.
-    pub occlusion_texture: Option<Texture2DRef>,
+    pub occlusion_texture: Option<Texture2DRef<C>>,
     /// A scalar multiplier applied to each normal vector of the [Self::normal_texture].
     pub normal_scale: f32,
     /// A tangent space normal map, also known as bump map.
-    pub normal_texture: Option<Texture2DRef>,
+    pub normal_texture: Option<Texture2DRef<C>>,
     /// Render states
     pub render_states: RenderStates,
     /// Color of light shining from an object.
     pub emissive: Srgba,
     /// Texture with color of light shining from an object.
     /// The colors are assumed to be in linear sRGB (`RgbU8`), linear sRGB with an alpha channel (`RgbaU8`) or HDR color space.
-    pub emissive_texture: Option<Texture2DRef>,
+    pub emissive_texture: Option<Texture2DRef<C>>,
     /// A threshold on the alpha value of the color as a workaround for transparency.
     /// If the alpha value of a pixel touched by an object with this material is less than the threshold, then that object is not contributing to the color of that pixel.
     /// On the other hand, if the alpha value is more than the threshold, then it is contributing fully to that pixel and thereby blocks out everything behind.
     pub alpha_cutout: Option<f32>,
 }
 
-impl DeferredPhysicalMaterial {
+impl<C: Context> DeferredPhysicalMaterial<C> {
     ///
     /// Constructs a new deferred physical material from a [CpuMaterial].
     /// If the input contains an [CpuMaterial::occlusion_metallic_roughness_texture], this texture is used for both
     /// [DeferredPhysicalMaterial::metallic_roughness_texture] and [DeferredPhysicalMaterial::occlusion_texture] while any [CpuMaterial::metallic_roughness_texture] or [CpuMaterial::occlusion_texture] are ignored.
     ///
-    pub fn new(context: &Context, cpu_material: &CpuMaterial) -> Self {
+    pub fn new(context: &C, cpu_material: &CpuMaterial) -> Self {
         let albedo_texture =
             cpu_material
                 .albedo_texture
@@ -122,7 +122,7 @@ impl DeferredPhysicalMaterial {
     ///
     /// Constructs a deferred physical material from a physical material.
     ///
-    pub fn from_physical_material(physical_material: &PhysicalMaterial) -> Self {
+    pub fn from_physical_material(physical_material: &PhysicalMaterial<C>) -> Self {
         Self {
             name: physical_material.name.clone(),
             albedo: physical_material.albedo,
@@ -154,11 +154,11 @@ impl DeferredPhysicalMaterial {
     /// See [DeferredPhysicalMaterial] for more information.
     ///
     pub fn lighting_pass(
-        context: &Context,
+        context: &C,
         viewer: &dyn Viewer,
-        geometry_pass_color_texture: ColorTexture,
-        geometry_pass_depth_texture: DepthTexture,
-        lights: &[&dyn Light],
+        geometry_pass_color_texture: ColorTexture<C>,
+        geometry_pass_depth_texture: DepthTexture<C>,
+        lights: &[&dyn Light<C>],
     ) {
         apply_screen_effect(
             context,
@@ -171,13 +171,13 @@ impl DeferredPhysicalMaterial {
     }
 }
 
-impl FromCpuMaterial for DeferredPhysicalMaterial {
-    fn from_cpu_material(context: &Context, cpu_material: &CpuMaterial) -> Self {
+impl<C: Context> FromCpuMaterial<C> for DeferredPhysicalMaterial<C> {
+    fn from_cpu_material(context: &C, cpu_material: &CpuMaterial) -> Self {
         Self::new(context, cpu_material)
     }
 }
 
-impl Material for DeferredPhysicalMaterial {
+impl<C: Context> Material<C> for DeferredPhysicalMaterial<C> {
     fn id(&self) -> EffectMaterialId {
         EffectMaterialId::DeferredPhysicalMaterial(
             self.albedo_texture.is_some(),
@@ -189,7 +189,7 @@ impl Material for DeferredPhysicalMaterial {
         )
     }
 
-    fn fragment_shader_source(&self, _lights: &[&dyn Light]) -> String {
+    fn fragment_shader_source(&self, _lights: &[&dyn Light<C>]) -> String {
         let mut output = include_str!("../../core/shared.frag").to_string();
         if self.albedo_texture.is_some()
             || self.metallic_roughness_texture.is_some()
@@ -224,7 +224,7 @@ impl Material for DeferredPhysicalMaterial {
         output
     }
 
-    fn use_uniforms(&self, program: &Program, _viewer: &dyn Viewer, _lights: &[&dyn Light]) {
+    fn use_uniforms(&self, program: &Program<C>, _viewer: &dyn Viewer, _lights: &[&dyn Light<C>]) {
         program.use_uniform("metallic", self.metallic);
         program.use_uniform("roughness", self.roughness);
         program.use_uniform("albedo", self.albedo.to_linear_srgb());
@@ -264,7 +264,7 @@ impl Material for DeferredPhysicalMaterial {
     }
 }
 
-impl Default for DeferredPhysicalMaterial {
+impl<C: Context> Default for DeferredPhysicalMaterial<C> {
     fn default() -> Self {
         Self {
             name: "default".to_string(),

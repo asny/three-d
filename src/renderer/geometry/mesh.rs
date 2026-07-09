@@ -6,21 +6,21 @@ use super::BaseMesh;
 ///
 /// A triangle mesh [Geometry].
 ///
-pub struct Mesh {
-    base_mesh: BaseMesh,
-    context: Context,
+pub struct Mesh<C: Context> {
+    base_mesh: BaseMesh<C>,
+    context: C,
     aabb: AxisAlignedBoundingBox,
     transformation: Mat4,
     animation_transformation: Mat4,
     animation: Option<Box<dyn Fn(f32) -> Mat4 + Send + Sync>>,
 }
 
-impl Mesh {
+impl<C: Context> Mesh<C> {
     ///
     /// Creates a new triangle mesh from the given [CpuMesh].
     /// All data in the [CpuMesh] is transfered to the GPU, so make sure to remove all unnecessary data from the [CpuMesh] before calling this method.
     ///
-    pub fn new(context: &Context, cpu_mesh: &CpuMesh) -> Self {
+    pub fn new(context: &C, cpu_mesh: &CpuMesh) -> Self {
         let aabb = cpu_mesh.compute_aabb();
         Self {
             context: context.clone(),
@@ -89,7 +89,7 @@ impl Mesh {
     /// Used for editing the triangle definition in the [TriangleBuffer] for this mesh.
     /// Note: Changing this will possibly ruin the mesh.
     ///
-    pub fn indices_mut(&mut self) -> &mut TriangleBuffer {
+    pub fn indices_mut(&mut self) -> &mut TriangleBuffer<C> {
         &mut self.base_mesh.indices
     }
 
@@ -136,7 +136,7 @@ impl Mesh {
     /// Note: Changing this will possibly ruin the mesh.
     ///
     #[deprecated = "use set_positions and set_positions_partially instead"]
-    pub fn positions_mut(&mut self) -> &mut VertexBuffer<Vec3> {
+    pub fn positions_mut(&mut self) -> &mut VertexBuffer<Vec3, C> {
         &mut self.base_mesh.positions
     }
 
@@ -192,7 +192,7 @@ impl Mesh {
     /// Note: Changing this will possibly ruin the mesh.
     ///
     #[deprecated = "use set_normals and set_normals_partially instead"]
-    pub fn normals_mut(&mut self) -> &mut Option<VertexBuffer<Vec3>> {
+    pub fn normals_mut(&mut self) -> &mut Option<VertexBuffer<Vec3, C>> {
         &mut self.base_mesh.normals
     }
 
@@ -244,7 +244,7 @@ impl Mesh {
     /// Note: Changing this will possibly ruin the mesh.
     ///
     #[deprecated = "use set_uvs and set_uvs_partially instead"]
-    pub fn uvs_mut(&mut self) -> &mut Option<VertexBuffer<Vec2>> {
+    pub fn uvs_mut(&mut self) -> &mut Option<VertexBuffer<Vec2, C>> {
         &mut self.base_mesh.uvs
     }
 
@@ -300,7 +300,7 @@ impl Mesh {
     /// Note: Changing this will possibly ruin the mesh.
     ///
     #[deprecated = "use set_tangents and set_tangents_partially instead"]
-    pub fn tangents_mut(&mut self) -> &mut Option<VertexBuffer<Vec4>> {
+    pub fn tangents_mut(&mut self) -> &mut Option<VertexBuffer<Vec4, C>> {
         &mut self.base_mesh.tangents
     }
 
@@ -356,21 +356,21 @@ impl Mesh {
     /// Note: Changing this will possibly ruin the mesh.
     ///
     #[deprecated = "use set_colors and set_colors_partially instead"]
-    pub fn colors_mut(&mut self) -> &mut Option<VertexBuffer<Vec4>> {
+    pub fn colors_mut(&mut self) -> &mut Option<VertexBuffer<Vec4, C>> {
         &mut self.base_mesh.colors
     }
 }
 
-impl<'a> IntoIterator for &'a Mesh {
-    type Item = &'a dyn Geometry;
-    type IntoIter = std::iter::Once<&'a dyn Geometry>;
+impl<'a, C: Context> IntoIterator for &'a Mesh<C> {
+    type Item = &'a dyn Geometry<C>;
+    type IntoIter = std::iter::Once<&'a dyn Geometry<C>>;
 
     fn into_iter(self) -> Self::IntoIter {
         std::iter::once(self)
     }
 }
 
-impl Geometry for Mesh {
+impl<C: Context> Geometry<C> for Mesh<C> {
     fn aabb(&self) -> AxisAlignedBoundingBox {
         self.aabb
             .transformed(self.transformation * self.animation_transformation)
@@ -382,7 +382,7 @@ impl Geometry for Mesh {
         }
     }
 
-    fn draw(&self, viewer: &dyn Viewer, program: &Program, render_states: RenderStates) {
+    fn draw(&self, viewer: &dyn Viewer, program: &Program<C>, render_states: RenderStates) {
         let local2world = self.transformation * self.animation_transformation;
         if let Some(inverse) = local2world.invert() {
             program.use_uniform_if_required("normalMatrix", inverse.transpose());
@@ -412,9 +412,9 @@ impl Geometry for Mesh {
 
     fn render_with_material(
         &self,
-        material: &dyn Material,
+        material: &dyn Material<C>,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light],
+        lights: &[&dyn Light<C>],
     ) {
         if let Err(e) = render_with_material(&self.context, viewer, &self, material, lights) {
             panic!("{}", e.to_string());
@@ -423,11 +423,11 @@ impl Geometry for Mesh {
 
     fn render_with_effect(
         &self,
-        material: &dyn Effect,
+        material: &dyn Effect<C>,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light],
-        color_texture: Option<ColorTexture>,
-        depth_texture: Option<DepthTexture>,
+        lights: &[&dyn Light<C>],
+        color_texture: Option<ColorTexture<C>>,
+        depth_texture: Option<DepthTexture<C>>,
     ) {
         if let Err(e) = render_with_effect(
             &self.context,

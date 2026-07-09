@@ -9,17 +9,17 @@ use super::*;
 /// **Note:** [DepthTest] is disabled if not also writing to a [DepthTarget].
 ///
 #[derive(Clone)]
-pub struct ColorTarget<'a> {
-    pub(crate) context: Context,
+pub struct ColorTarget<'a, C: Context> {
+    pub(crate) context: C,
     mip_level: Option<u32>,
-    target: Option<ColorTexture<'a>>,
-    multisample_target: Option<&'a Texture2DMultisample>,
+    target: Option<ColorTexture<'a, C>>,
+    multisample_target: Option<&'a Texture2DMultisample<C>>,
 }
 
-impl<'a> ColorTarget<'a> {
+impl<'a, C: Context> ColorTarget<'a, C> {
     pub(in crate::core) fn new_texture2d(
-        context: &Context,
-        texture: &'a Texture2D,
+        context: &C,
+        texture: &'a Texture2D<C>,
         mip_level: Option<u32>,
     ) -> Self {
         ColorTarget {
@@ -31,8 +31,8 @@ impl<'a> ColorTarget<'a> {
     }
 
     pub(in crate::core) fn new_texture_cube_map(
-        context: &Context,
-        texture: &'a TextureCubeMap,
+        context: &C,
+        texture: &'a TextureCubeMap<C>,
         sides: &'a [CubeMapSide],
         mip_level: Option<u32>,
     ) -> Self {
@@ -45,8 +45,8 @@ impl<'a> ColorTarget<'a> {
     }
 
     pub(in crate::core) fn new_texture_2d_array(
-        context: &Context,
-        texture: &'a Texture2DArray,
+        context: &C,
+        texture: &'a Texture2DArray<C>,
         layers: &'a [u32],
         mip_level: Option<u32>,
     ) -> Self {
@@ -59,8 +59,8 @@ impl<'a> ColorTarget<'a> {
     }
 
     pub(in crate::core) fn new_texture_2d_multisample(
-        context: &Context,
-        texture: &'a Texture2DMultisample,
+        context: &C,
+        texture: &'a Texture2DMultisample<C>,
     ) -> Self {
         ColorTarget {
             context: context.clone(),
@@ -186,7 +186,7 @@ impl<'a> ColorTarget<'a> {
         }
     }
 
-    pub(super) fn as_render_target(&self) -> RenderTarget<'a> {
+    pub(super) fn as_render_target(&self) -> RenderTarget<'a, C> {
         RenderTarget::new_color(self.clone())
     }
 
@@ -212,7 +212,7 @@ impl<'a> ColorTarget<'a> {
         }
     }
 
-    pub(super) fn bind(&self, context: &Context) {
+    pub(super) fn bind(&self, context: &C) {
         if let Some(target) = self.target {
             match target {
                 ColorTexture::Single(texture) => unsafe {

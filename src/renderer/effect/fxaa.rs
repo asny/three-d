@@ -7,12 +7,12 @@ use crate::renderer::*;
 #[derive(Clone, Default, Debug)]
 pub struct FxaaEffect {}
 
-impl Effect for FxaaEffect {
+impl<C: Context> Effect<C> for FxaaEffect {
     fn fragment_shader_source(
         &self,
-        _lights: &[&dyn Light],
-        color_texture: Option<ColorTexture>,
-        _depth_texture: Option<DepthTexture>,
+        _lights: &[&dyn Light<C>],
+        color_texture: Option<ColorTexture<C>>,
+        _depth_texture: Option<DepthTexture<C>>,
     ) -> String {
         let color_texture =
             color_texture.expect("Must supply a color texture to apply a fxaa effect");
@@ -25,8 +25,8 @@ impl Effect for FxaaEffect {
 
     fn id(
         &self,
-        color_texture: Option<ColorTexture>,
-        _depth_texture: Option<DepthTexture>,
+        color_texture: Option<ColorTexture<C>>,
+        _depth_texture: Option<DepthTexture<C>>,
     ) -> EffectMaterialId {
         EffectMaterialId::FxaaEffect(
             color_texture.expect("Must supply a color texture to apply a fxaa effect"),
@@ -35,11 +35,11 @@ impl Effect for FxaaEffect {
 
     fn use_uniforms(
         &self,
-        program: &Program,
+        program: &Program<C>,
         _viewer: &dyn Viewer,
-        _lights: &[&dyn Light],
-        color_texture: Option<ColorTexture>,
-        _depth_texture: Option<DepthTexture>,
+        _lights: &[&dyn Light<C>],
+        color_texture: Option<ColorTexture<C>>,
+        _depth_texture: Option<DepthTexture<C>>,
     ) {
         let color_texture =
             color_texture.expect("Must supply a color texture to apply a fxaa effect");

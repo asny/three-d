@@ -7,7 +7,7 @@
 
 macro_rules! impl_geometry_body {
     ($inner:ident) => {
-        fn draw(&self, viewer: &dyn Viewer, program: &Program, render_states: RenderStates) {
+        fn draw(&self, viewer: &dyn Viewer, program: &Program<C>, render_states: RenderStates) {
             self.$inner().draw(viewer, program, render_states)
         }
 
@@ -21,20 +21,20 @@ macro_rules! impl_geometry_body {
 
         fn render_with_material(
             &self,
-            material: &dyn Material,
+            material: &dyn Material<C>,
             viewer: &dyn Viewer,
-            lights: &[&dyn Light],
+            lights: &[&dyn Light<C>],
         ) {
             self.$inner().render_with_material(material, viewer, lights)
         }
 
         fn render_with_effect(
             &self,
-            material: &dyn Effect,
+            material: &dyn Effect<C>,
             viewer: &dyn Viewer,
-            lights: &[&dyn Light],
-            color_texture: Option<ColorTexture>,
-            depth_texture: Option<DepthTexture>,
+            lights: &[&dyn Light<C>],
+            color_texture: Option<ColorTexture<C>>,
+            depth_texture: Option<DepthTexture<C>>,
         ) {
             self.$inner()
                 .render_with_effect(material, viewer, lights, color_texture, depth_texture)
@@ -102,11 +102,11 @@ pub use three_d_asset::{
 /// In addition, for the geometry to be pickable using the [pick] or [ray_intersect] methods (ie. combined with the [IntersectionMaterial]),
 /// it needs to support `flat out int instance_id;`. Simply set it to the built-in glsl variable: `gl_InstanceID`.
 ///
-pub trait Geometry {
+pub trait Geometry<C: Context> {
     ///
     /// Draw this geometry.
     ///
-    fn draw(&self, viewer: &dyn Viewer, program: &Program, render_states: RenderStates);
+    fn draw(&self, viewer: &dyn Viewer, program: &Program<C>, render_states: RenderStates);
 
     ///
     /// Returns the vertex shader source for this geometry given that the fragment shader needs the given vertex attributes.
@@ -128,9 +128,9 @@ pub trait Geometry {
     ///
     fn render_with_material(
         &self,
-        material: &dyn Material,
+        material: &dyn Material<C>,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light],
+        lights: &[&dyn Light<C>],
     );
 
     ///
@@ -140,11 +140,11 @@ pub trait Geometry {
     ///
     fn render_with_effect(
         &self,
-        material: &dyn Effect,
+        material: &dyn Effect<C>,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light],
-        color_texture: Option<ColorTexture>,
-        depth_texture: Option<DepthTexture>,
+        lights: &[&dyn Light<C>],
+        color_texture: Option<ColorTexture<C>>,
+        depth_texture: Option<DepthTexture<C>>,
     );
 
     ///
@@ -160,11 +160,11 @@ pub trait Geometry {
 }
 
 use std::ops::Deref;
-impl<T: Geometry + ?Sized> Geometry for &T {
+impl<C: Context, T: Geometry<C> + ?Sized> Geometry<C> for &T {
     impl_geometry_body!(deref);
 }
 
-impl<T: Geometry + ?Sized> Geometry for &mut T {
+impl<C: Context, T: Geometry<C> + ?Sized> Geometry<C> for &mut T {
     impl_geometry_body!(deref);
 
     fn animate(&mut self, time: f32) {
@@ -172,19 +172,19 @@ impl<T: Geometry + ?Sized> Geometry for &mut T {
     }
 }
 
-impl<T: Geometry> Geometry for Box<T> {
+impl<C: Context, T: Geometry<C>> Geometry<C> for Box<T> {
     impl_geometry_body!(as_ref);
 }
 
-impl<T: Geometry> Geometry for std::rc::Rc<T> {
+impl<C: Context, T: Geometry<C>> Geometry<C> for std::rc::Rc<T> {
     impl_geometry_body!(as_ref);
 }
 
-impl<T: Geometry> Geometry for std::sync::Arc<T> {
+impl<C: Context, T: Geometry<C>> Geometry<C> for std::sync::Arc<T> {
     impl_geometry_body!(as_ref);
 }
 
-impl<T: Geometry> Geometry for std::cell::RefCell<T> {
+impl<C: Context, T: Geometry<C>> Geometry<C> for std::cell::RefCell<T> {
     impl_geometry_body!(borrow);
 
     fn animate(&mut self, time: f32) {
@@ -192,8 +192,8 @@ impl<T: Geometry> Geometry for std::cell::RefCell<T> {
     }
 }
 
-impl<T: Geometry> Geometry for std::sync::RwLock<T> {
-    fn draw(&self, viewer: &dyn Viewer, program: &Program, render_states: RenderStates) {
+impl<C: Context, T: Geometry<C>> Geometry<C> for std::sync::RwLock<T> {
+    fn draw(&self, viewer: &dyn Viewer, program: &Program<C>, render_states: RenderStates) {
         self.read().unwrap().draw(viewer, program, render_states)
     }
 
@@ -207,9 +207,9 @@ impl<T: Geometry> Geometry for std::sync::RwLock<T> {
 
     fn render_with_material(
         &self,
-        material: &dyn Material,
+        material: &dyn Material<C>,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light],
+        lights: &[&dyn Light<C>],
     ) {
         self.read()
             .unwrap()
@@ -218,11 +218,11 @@ impl<T: Geometry> Geometry for std::sync::RwLock<T> {
 
     fn render_with_effect(
         &self,
-        material: &dyn Effect,
+        material: &dyn Effect<C>,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light],
-        color_texture: Option<ColorTexture>,
-        depth_texture: Option<DepthTexture>,
+        lights: &[&dyn Light<C>],
+        color_texture: Option<ColorTexture<C>>,
+        depth_texture: Option<DepthTexture<C>>,
     ) {
         self.read().unwrap().render_with_effect(
             material,
@@ -245,7 +245,7 @@ impl<T: Geometry> Geometry for std::sync::RwLock<T> {
 ///
 /// Buffer that defines the three vertices for each triangle in a mesh.
 ///
-pub enum TriangleBuffer {
+pub enum TriangleBuffer<C: Context> {
     /// Each triangle is defined by three consequitive elements in the [VertexBuffer]s.
     /// All elements in the [VertexBuffer]s are used exactly once.
     Unindexed {
@@ -255,20 +255,20 @@ pub enum TriangleBuffer {
     /// Use an index buffer, with indices defined in `u8` format, to index into the [VertexBuffer]s.
     /// Each triangle is defined by three consequitive indices in the [ElementBuffer].
     /// Elements in the [VertexBuffer]s can be used multiple times.
-    IndexedU8(ElementBuffer<u8>),
+    IndexedU8(ElementBuffer<u8, C>),
     /// Use an index buffer, with indices defined in `u16` format, to index into the [VertexBuffer]s.
     /// Each triangle is defined by three consequitive indices in the [ElementBuffer].
     /// Elements in the [VertexBuffer]s can be used multiple times.
-    IndexedU16(ElementBuffer<u16>),
+    IndexedU16(ElementBuffer<u16, C>),
     /// Use an index buffer, with indices defined in `u32` format, to index into the [VertexBuffer]s.
     /// Each triangle is defined by three consequitive indices in the [ElementBuffer].
     /// Elements in the [VertexBuffer]s can be used multiple times.
-    IndexedU32(ElementBuffer<u32>),
+    IndexedU32(ElementBuffer<u32, C>),
 }
 
-impl TriangleBuffer {
+impl<C: Context> TriangleBuffer<C> {
     /// Create a new triangle buffer from a [CpuMesh].
-    pub fn new(context: &Context, cpu_mesh: &CpuMesh) -> Self {
+    pub fn new(context: &C, cpu_mesh: &CpuMesh) -> Self {
         match &cpu_mesh.indices {
             Indices::U8(ind) => Self::IndexedU8(ElementBuffer::new_with_data(context, ind)),
             Indices::U16(ind) => Self::IndexedU16(ElementBuffer::new_with_data(context, ind)),
@@ -280,7 +280,7 @@ impl TriangleBuffer {
     }
 
     /// Draw the triangles defined by this buffer.
-    pub fn draw(&self, program: &Program, render_states: RenderStates, viewer: &dyn Viewer) {
+    pub fn draw(&self, program: &Program<C>, render_states: RenderStates, viewer: &dyn Viewer) {
         match self {
             Self::Unindexed { number_of_vertices } => {
                 program.draw_arrays(render_states, viewer.viewport(), *number_of_vertices)
@@ -300,7 +300,7 @@ impl TriangleBuffer {
     /// Draw multiple instances of the triangles defined by this buffer.
     pub fn draw_instanced(
         &self,
-        program: &Program,
+        program: &Program<C>,
         render_states: RenderStates,
         viewer: &dyn Viewer,
         instance_count: u32,
@@ -349,17 +349,17 @@ impl TriangleBuffer {
     }
 }
 
-struct BaseMesh {
-    indices: TriangleBuffer,
-    positions: VertexBuffer<Vec3>,
-    normals: Option<VertexBuffer<Vec3>>,
-    tangents: Option<VertexBuffer<Vec4>>,
-    uvs: Option<VertexBuffer<Vec2>>,
-    colors: Option<VertexBuffer<Vec4>>,
+struct BaseMesh<C: Context> {
+    indices: TriangleBuffer<C>,
+    positions: VertexBuffer<Vec3, C>,
+    normals: Option<VertexBuffer<Vec3, C>>,
+    tangents: Option<VertexBuffer<Vec4, C>>,
+    uvs: Option<VertexBuffer<Vec2, C>>,
+    colors: Option<VertexBuffer<Vec4, C>>,
 }
 
-impl BaseMesh {
-    pub fn new(context: &Context, cpu_mesh: &CpuMesh) -> Self {
+impl<C: Context> BaseMesh<C> {
+    pub fn new(context: &C, cpu_mesh: &CpuMesh) -> Self {
         #[cfg(debug_assertions)]
         cpu_mesh.validate().expect("invalid cpu mesh");
 
@@ -392,14 +392,14 @@ impl BaseMesh {
         }
     }
 
-    pub fn draw(&self, program: &Program, render_states: RenderStates, viewer: &dyn Viewer) {
+    pub fn draw(&self, program: &Program<C>, render_states: RenderStates, viewer: &dyn Viewer) {
         self.use_attributes(program);
         self.indices.draw(program, render_states, viewer);
     }
 
     pub fn draw_instanced(
         &self,
-        program: &Program,
+        program: &Program<C>,
         render_states: RenderStates,
         viewer: &dyn Viewer,
         instance_count: u32,
@@ -409,7 +409,7 @@ impl BaseMesh {
             .draw_instanced(program, render_states, viewer, instance_count);
     }
 
-    fn use_attributes(&self, program: &Program) {
+    fn use_attributes(&self, program: &Program<C>) {
         program.use_vertex_attribute("position", &self.positions);
 
         if program.requires_attribute("normal") {

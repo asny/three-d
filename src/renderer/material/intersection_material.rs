@@ -22,22 +22,22 @@ pub struct IntersectionMaterial {
     pub geometry_id: u32,
 }
 
-impl FromCpuMaterial for IntersectionMaterial {
-    fn from_cpu_material(_context: &Context, _cpu_material: &CpuMaterial) -> Self {
+impl<C: Context> FromCpuMaterial<C> for IntersectionMaterial {
+    fn from_cpu_material(_context: &C, _cpu_material: &CpuMaterial) -> Self {
         Self::default()
     }
 }
 
-impl Material for IntersectionMaterial {
+impl<C: Context> Material<C> for IntersectionMaterial {
     fn id(&self) -> EffectMaterialId {
         EffectMaterialId::IntersectionMaterial
     }
 
-    fn fragment_shader_source(&self, _lights: &[&dyn Light]) -> String {
+    fn fragment_shader_source(&self, _lights: &[&dyn Light<C>]) -> String {
         include_str!("shaders/intersection_material.frag").to_string()
     }
 
-    fn use_uniforms(&self, program: &Program, viewer: &dyn Viewer, _lights: &[&dyn Light]) {
+    fn use_uniforms(&self, program: &Program<C>, viewer: &dyn Viewer, _lights: &[&dyn Light<C>]) {
         program.use_uniform(
             "minDistance",
             self.min_distance.unwrap_or_else(|| viewer.z_near()),

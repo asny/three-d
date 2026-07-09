@@ -65,13 +65,13 @@ pub enum CoreError {
     ShaderCompilerError,
 }
 
-pub(crate) fn full_screen_draw(
-    context: &Context,
-    program: &Program,
+pub(crate) fn full_screen_draw<C: Context>(
+    context: &C,
+    program: &Program<C>,
     render_states: RenderStates,
     viewport: Viewport,
 ) {
-    unsafe { context.bind_vertex_array(Some(context.vao)) };
+    unsafe { context.bind_vertex_array(Some(&context.vao())) };
     program.draw_arrays(render_states, viewport, 3);
 }
 

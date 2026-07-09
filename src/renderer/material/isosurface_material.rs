@@ -7,9 +7,9 @@ use crate::renderer::*;
 /// This material should be applied to a cube with center in origo, for example [CpuMesh::cube].
 ///
 #[derive(Clone)]
-pub struct IsosurfaceMaterial {
+pub struct IsosurfaceMaterial<C: Context> {
     /// The voxel data that defines the isosurface.
-    pub voxels: std::sync::Arc<Texture3D>,
+    pub voxels: std::sync::Arc<Texture3D<C>>,
     /// Threshold (in the range [0..1]) that defines the surface in the voxel data.
     pub threshold: f32,
     /// Base surface color.
@@ -24,12 +24,12 @@ pub struct IsosurfaceMaterial {
     pub lighting_model: LightingModel,
 }
 
-impl Material for IsosurfaceMaterial {
+impl<C: Context> Material<C> for IsosurfaceMaterial<C> {
     fn id(&self) -> EffectMaterialId {
         EffectMaterialId::IsosurfaceMaterial
     }
 
-    fn fragment_shader_source(&self, lights: &[&dyn Light]) -> String {
+    fn fragment_shader_source(&self, lights: &[&dyn Light<C>]) -> String {
         let mut source = lights_shader_source(lights);
         source.push_str(ToneMapping::fragment_shader_source());
         source.push_str(ColorMapping::fragment_shader_source());
@@ -37,7 +37,7 @@ impl Material for IsosurfaceMaterial {
         source
     }
 
-    fn use_uniforms(&self, program: &Program, viewer: &dyn Viewer, lights: &[&dyn Light]) {
+    fn use_uniforms(&self, program: &Program<C>, viewer: &dyn Viewer, lights: &[&dyn Light<C>]) {
         program.use_uniform_if_required("lightingModel", lighting_model_to_id(self.lighting_model));
         viewer.tone_mapping().use_uniforms(program);
         viewer.color_mapping().use_uniforms(program);
@@ -71,8 +71,8 @@ impl Material for IsosurfaceMaterial {
     }
 }
 
-impl FromCpuVoxelGrid for IsosurfaceMaterial {
-    fn from_cpu_voxel_grid(context: &Context, cpu_voxel_grid: &CpuVoxelGrid) -> Self {
+impl<C: Context> FromCpuVoxelGrid<C> for IsosurfaceMaterial<C> {
+    fn from_cpu_voxel_grid(context: &C, cpu_voxel_grid: &CpuVoxelGrid) -> Self {
         Self {
             voxels: std::sync::Arc::new(Texture3D::new(context, &cpu_voxel_grid.voxels)),
             lighting_model: LightingModel::Blinn,

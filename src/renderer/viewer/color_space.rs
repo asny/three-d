@@ -40,7 +40,7 @@ impl ColorMapping {
     ///
     /// Sends the uniform data needed to apply this color space mapping to the fragment shader.
     ///
-    pub fn use_uniforms(&self, program: &Program) {
+    pub fn use_uniforms<C: Context>(&self, program: &Program<C>) {
         program.use_uniform("ColorMappingType", *self as u32);
     }
 }

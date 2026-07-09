@@ -54,7 +54,7 @@ impl ToneMapping {
     ///
     /// Sends the uniform data needed to apply this tone mapping to the fragment shader.
     ///
-    pub fn use_uniforms(&self, program: &Program) {
+    pub fn use_uniforms<C: Context>(&self, program: &Program<C>) {
         program.use_uniform("toneMappingType", *self as u32);
     }
 }

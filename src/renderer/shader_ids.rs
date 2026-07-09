@@ -5,6 +5,7 @@
 //! The allocation of internal use IDs should be considered unstable.
 //!
 
+use crate::core::Context;
 use crate::texture::{ColorTexture, DepthTexture};
 
 use open_enum::open_enum;
@@ -53,7 +54,7 @@ macro_rules! enum_effectfield {
         // Effect field function taking optional effects, which default to zero if unset
         #[allow(non_snake_case)]
         #[inline]
-        pub(crate) fn $name($($texture: Option<$textureType>),*) -> Self {
+        pub(crate) fn $name<C: Context>($($texture: Option<$textureType>),*) -> Self {
             Self(
                 Self::$base_name.0
                 $(  | $texture.map(|t| t.id()).unwrap_or(0))*
@@ -63,14 +64,14 @@ macro_rules! enum_effectfield {
 
     ($base_name:ident, $name:ident(Option<...Default>)) => {
         // Default for effect field is to accept both color and depth options
-        enum_effectfield!($base_name, $name(color_texture: Option<ColorTexture>, depth_texture: Option<DepthTexture>));
+        enum_effectfield!($base_name, $name(color_texture: Option<ColorTexture<'_, C>>, depth_texture: Option<DepthTexture<'_, C>>));
     };
 
     ($base_name:ident, $name:ident($($texture:ident: $textureType:ty),+ $(,)?)) => {
         // Effect field function taking non-optional effects, which have no default
         #[allow(non_snake_case)]
         #[inline]
-        pub(crate) fn $name($($texture: $textureType),*) -> Self {
+        pub(crate) fn $name<C: Context>($($texture: $textureType),*) -> Self {
             Self(
                 Self::$base_name.0
                 $(  | $texture.id())*
@@ -80,7 +81,7 @@ macro_rules! enum_effectfield {
 
     ($base_name:ident, $name:ident(...Default)) => {
         // Default for effect field is to accept both color and depth options
-        enum_effectfield!($base_name, $name(color_texture: ColorTexture, depth_texture: DepthTexture));
+        enum_effectfield!($base_name, $name(color_texture: ColorTexture<'_, C>, depth_texture: DepthTexture<'_, C>));
     };
 }
 
@@ -154,7 +155,7 @@ impl EffectMaterialId {
     enum_effectfield!(CopyEffectBase, CopyEffect(Option<...Default>));
     enum_effectfield!(ScreenEffectBase, ScreenEffect(Option<...Default>));
     enum_effectfield!(FogEffectBase, FogEffect(...Default));
-    enum_effectfield!(FxaaEffectBase, FxaaEffect(color_texture: ColorTexture));
+    enum_effectfield!(FxaaEffectBase, FxaaEffect(color_texture: ColorTexture<'_, C>));
 
     enum_bitfield!(ColorMaterialBase, ColorMaterial(texture));
     enum_bitfield!(NormalMaterialBase, NormalMaterial(normal_texture));

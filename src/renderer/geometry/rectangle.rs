@@ -3,20 +3,20 @@ use crate::renderer::*;
 ///
 /// A rectangle 2D geometry which can be rendered using a camera created by [Camera::new_2d].
 ///
-pub struct Rectangle {
-    mesh: Mesh,
+pub struct Rectangle<C: Context> {
+    mesh: Mesh<C>,
     width: f32,
     height: f32,
     center: PhysicalPoint,
     rotation: Radians,
 }
 
-impl Rectangle {
+impl<C: Context> Rectangle<C> {
     ///
     /// Constructs a new rectangle geometry.
     ///
     pub fn new(
-        context: &Context,
+        context: &C,
         center: impl Into<PhysicalPoint>,
         rotation: impl Into<Radians>,
         width: f32,
@@ -78,9 +78,9 @@ impl Rectangle {
     }
 }
 
-impl<'a> IntoIterator for &'a Rectangle {
-    type Item = &'a dyn Geometry;
-    type IntoIter = std::iter::Once<&'a dyn Geometry>;
+impl<'a, C: Context> IntoIterator for &'a Rectangle<C> {
+    type Item = &'a dyn Geometry<C>;
+    type IntoIter = std::iter::Once<&'a dyn Geometry<C>>;
 
     fn into_iter(self) -> Self::IntoIter {
         std::iter::once(self)
@@ -88,20 +88,20 @@ impl<'a> IntoIterator for &'a Rectangle {
 }
 
 use std::ops::Deref;
-impl Deref for Rectangle {
-    type Target = Mesh;
+impl<C: Context> Deref for Rectangle<C> {
+    type Target = Mesh<C>;
     fn deref(&self) -> &Self::Target {
         &self.mesh
     }
 }
 
-impl std::ops::DerefMut for Rectangle {
+impl<C: Context> std::ops::DerefMut for Rectangle<C> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.mesh
     }
 }
 
-impl Geometry for Rectangle {
+impl<C: Context> Geometry<C> for Rectangle<C> {
     impl_geometry_body!(deref);
 
     fn animate(&mut self, time: f32) {

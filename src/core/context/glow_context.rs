@@ -1,5 +1,7 @@
 use super::*;
+use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::RwLock;
 
 #[doc(hidden)]
 pub use glow::HasContext;
@@ -7,292 +9,60 @@ pub use glow::HasContext;
 #[derive(Clone)]
 pub struct GlowContext {
     context: Arc<glow::Context>,
-    pub vao: glow::VertexArray,
+    vao: glow::VertexArray,
     /// A cache of programs to avoid recompiling a [Program] every frame.
-    pub programs: Arc<RwLock<HashMap<Vec<u8>, Program>>>,
+    programs: Arc<RwLock<HashMap<Vec<u8>, Program<GlowContext>>>>,
 }
 
 impl Context for GlowContext {
     type Buffer = glow::Buffer;
+    type Texture = glow::Texture;
+    type Renderbuffer = glow::Renderbuffer;
+    type Framebuffer = glow::Framebuffer;
+    type Shader = glow::Shader;
+    type Program = glow::Program;
+    type VertexArray = glow::VertexArray;
+    type UniformLocation = glow::UniformLocation;
+
+    fn program_cache(&self) -> &RwLock<HashMap<Vec<u8>, Program<Self>>> {
+        &self.programs
+    }
+
+    fn vao(&self) -> Self::VertexArray {
+        self.vao
+    }
+
+    fn is_embedded(&self) -> bool {
+        self.context.version().is_embedded
+    }
+
+    unsafe fn create_buffer(&self) -> Result<Self::Buffer, String> {
+        self.context.create_buffer()
+    }
 
     fn delete_buffer(&self, buffer: &Self::Buffer) {
         unsafe {
             self.context.delete_buffer(*buffer);
         }
     }
-}
 
-impl std::fmt::Debug for GlowContext {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("GlowContext")
-            .field("context", &self.context)
-            .field("vao", &self.vao)
-            .field("programs", &self.programs.read().unwrap().len())
-            .finish()
-    }
-}
-
-impl GlowContext {
-    pub fn new(context: glow::Context) -> Result<Self, String> {
-        let vao = unsafe {
-            if !context.version().is_embedded {
-                // Enable seamless cube map textures - not available on OpenGL ES and WebGL
-                context.enable(glow::TEXTURE_CUBE_MAP_SEAMLESS);
-            }
-            context.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
-            context.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
-            // Create one Vertex Array Object which is then reused all the time.
-            context.create_vertex_array()?
-        };
-        Ok(Self {
-            vao,
-            context: Arc::new(context),
-            programs: Arc::new(RwLock::new(HashMap::new())),
-        })
+    unsafe fn bind_buffer(&self, target: u32, buffer: Option<&Self::Buffer>) {
+        self.context.bind_buffer(target, buffer.copied());
     }
 
-    ///
-    /// Set the scissor test for this context (see [ScissorBox]).
-    ///
-    pub fn set_scissor(&self, scissor_box: ScissorBox) {
-        unsafe {
-            if scissor_box.width > 0 && scissor_box.height > 0 {
-                self.enable(glow::SCISSOR_TEST);
-                self.scissor(
-                    scissor_box.x,
-                    scissor_box.y,
-                    scissor_box.width as i32,
-                    scissor_box.height as i32,
-                );
-            } else {
-                self.disable(glow::SCISSOR_TEST);
-            }
-        }
+    unsafe fn bind_buffer_base(&self, target: u32, index: u32, buffer: Option<&Self::Buffer>) {
+        self.context.bind_buffer_base(target, index, buffer.copied());
     }
 
-    ///
-    /// Set the viewport for this context (See [Viewport]).
-    ///
-    pub fn set_viewport(&self, viewport: Viewport) {
-        unsafe {
-            self.viewport(
-                viewport.x,
-                viewport.y,
-                viewport.width as i32,
-                viewport.height as i32,
-            );
-        }
+    unsafe fn buffer_data_u8_slice(&self, target: u32, data: &[u8], usage: u32) {
+        self.context.buffer_data_u8_slice(target, data, usage);
     }
 
-    ///
-    /// Set the face culling for this context (see [Cull]).
-    ///
-    pub fn set_cull(&self, cull: Cull) {
-        unsafe {
-            match cull {
-                Cull::None => {
-                    self.disable(glow::CULL_FACE);
-                }
-                Cull::Back => {
-                    self.enable(glow::CULL_FACE);
-                    self.cull_face(glow::BACK);
-                }
-                Cull::Front => {
-                    self.enable(glow::CULL_FACE);
-                    self.cull_face(glow::FRONT);
-                }
-                Cull::FrontAndBack => {
-                    self.enable(glow::CULL_FACE);
-                    self.cull_face(glow::FRONT_AND_BACK);
-                }
-            }
-        }
+    unsafe fn buffer_sub_data_u8_slice(&self, target: u32, offset: i32, src_data: &[u8]) {
+        self.context.buffer_sub_data_u8_slice(target, offset, src_data);
     }
 
-    ///
-    /// Set the write mask for this context (see [WriteMask]).
-    ///
-    pub fn set_write_mask(&self, write_mask: WriteMask) {
-        unsafe {
-            self.color_mask(
-                write_mask.red,
-                write_mask.green,
-                write_mask.blue,
-                write_mask.alpha,
-            );
-            self.depth_mask(write_mask.depth);
-        }
-    }
-
-    ///
-    /// Set the depth test for this context (see [DepthTest]).
-    ///
-    pub fn set_depth_test(&self, depth_test: DepthTest) {
-        unsafe {
-            self.enable(glow::DEPTH_TEST);
-            match depth_test {
-                DepthTest::Never => {
-                    self.depth_func(glow::NEVER);
-                }
-                DepthTest::Less => {
-                    self.depth_func(glow::LESS);
-                }
-                DepthTest::Equal => {
-                    self.depth_func(glow::EQUAL);
-                }
-                DepthTest::LessOrEqual => {
-                    self.depth_func(glow::LEQUAL);
-                }
-                DepthTest::Greater => {
-                    self.depth_func(glow::GREATER);
-                }
-                DepthTest::NotEqual => {
-                    self.depth_func(glow::NOTEQUAL);
-                }
-                DepthTest::GreaterOrEqual => {
-                    self.depth_func(glow::GEQUAL);
-                }
-                DepthTest::Always => {
-                    self.depth_func(glow::ALWAYS);
-                }
-            }
-        }
-    }
-
-    ///
-    /// Set the blend state for this context (see [Blend]).
-    ///
-    pub fn set_blend(&self, blend: Blend) {
-        unsafe {
-            if let Blend::Enabled {
-                source_rgb_multiplier,
-                source_alpha_multiplier,
-                destination_rgb_multiplier,
-                destination_alpha_multiplier,
-                rgb_equation,
-                alpha_equation,
-            } = blend
-            {
-                self.enable(glow::BLEND);
-                self.blend_func_separate(
-                    Self::blend_const_from_multiplier(source_rgb_multiplier),
-                    Self::blend_const_from_multiplier(destination_rgb_multiplier),
-                    Self::blend_const_from_multiplier(source_alpha_multiplier),
-                    Self::blend_const_from_multiplier(destination_alpha_multiplier),
-                );
-                self.blend_equation_separate(
-                    Self::blend_const_from_equation(rgb_equation),
-                    Self::blend_const_from_equation(alpha_equation),
-                );
-            } else {
-                self.disable(glow::BLEND);
-            }
-        }
-    }
-
-    fn blend_const_from_multiplier(multiplier: BlendMultiplierType) -> u32 {
-        match multiplier {
-            BlendMultiplierType::Zero => glow::ZERO,
-            BlendMultiplierType::One => glow::ONE,
-            BlendMultiplierType::SrcColor => glow::SRC_COLOR,
-            BlendMultiplierType::OneMinusSrcColor => glow::ONE_MINUS_SRC_COLOR,
-            BlendMultiplierType::DstColor => glow::DST_COLOR,
-            BlendMultiplierType::OneMinusDstColor => glow::ONE_MINUS_DST_COLOR,
-            BlendMultiplierType::SrcAlpha => glow::SRC_ALPHA,
-            BlendMultiplierType::OneMinusSrcAlpha => glow::ONE_MINUS_SRC_ALPHA,
-            BlendMultiplierType::DstAlpha => glow::DST_ALPHA,
-            BlendMultiplierType::OneMinusDstAlpha => glow::ONE_MINUS_DST_ALPHA,
-            BlendMultiplierType::SrcAlphaSaturate => glow::SRC_ALPHA_SATURATE,
-        }
-    }
-    fn blend_const_from_equation(equation: BlendEquationType) -> u32 {
-        match equation {
-            BlendEquationType::Add => glow::FUNC_ADD,
-            BlendEquationType::Subtract => glow::FUNC_SUBTRACT,
-            BlendEquationType::ReverseSubtract => glow::FUNC_REVERSE_SUBTRACT,
-            BlendEquationType::Min => glow::MIN,
-            BlendEquationType::Max => glow::MAX,
-        }
-    }
-
-    ///
-    /// Set the render states for this context (see [RenderStates]).
-    ///
-    pub fn set_render_states(&self, render_states: RenderStates) {
-        self.set_cull(render_states.cull);
-        self.set_write_mask(render_states.write_mask);
-        if !render_states.write_mask.depth && render_states.depth_test == DepthTest::Always {
-            unsafe { self.disable(glow::DEPTH_TEST) }
-        } else {
-            self.set_depth_test(render_states.depth_test);
-        }
-        self.set_blend(render_states.blend);
-    }
-
-    ///
-    /// Returns an error if an GPU-side error has happened while rendering which can be used to check for errors while developing.
-    /// Can also be used in production to handle unexpected rendering errors, but do not call it too often to avoid performance problems.
-    ///
-    pub fn error_check(&self) -> Result<(), CoreError> {
-        self.framebuffer_check()?;
-        unsafe {
-            let e = self.get_error();
-            if e != glow::NO_ERROR {
-                Err(CoreError::ContextError(
-                    match e {
-                        glow::INVALID_ENUM => "Invalid enum",
-                        glow::INVALID_VALUE => "Invalid value",
-                        glow::INVALID_OPERATION => "Invalid operation",
-                        glow::INVALID_FRAMEBUFFER_OPERATION => "Invalid framebuffer operation",
-                        glow::OUT_OF_MEMORY => "Out of memory",
-                        glow::STACK_OVERFLOW => "Stack overflow",
-                        glow::STACK_UNDERFLOW => "Stack underflow",
-                        _ => "Unknown",
-                    }
-                    .to_string(),
-                ))?;
-            }
-        }
-        Ok(())
-    }
-
-    fn framebuffer_check(&self) -> Result<(), CoreError> {
-        unsafe {
-            match self.check_framebuffer_status(glow::FRAMEBUFFER) {
-                glow::FRAMEBUFFER_COMPLETE => Ok(()),
-                glow::FRAMEBUFFER_INCOMPLETE_ATTACHMENT => Err(CoreError::ContextError(
-                    "FRAMEBUFFER_INCOMPLETE_ATTACHMENT".to_string(),
-                )),
-                glow::FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER => Err(CoreError::ContextError(
-                    "FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER".to_string(),
-                )),
-                glow::FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT => Err(CoreError::ContextError(
-                    "FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT".to_string(),
-                )),
-                glow::FRAMEBUFFER_UNSUPPORTED => Err(CoreError::ContextError(
-                    "FRAMEBUFFER_UNSUPPORTED".to_string(),
-                )),
-                glow::FRAMEBUFFER_UNDEFINED => {
-                    Err(CoreError::ContextError("FRAMEBUFFER_UNDEFINED".to_string()))
-                }
-                glow::FRAMEBUFFER_INCOMPLETE_READ_BUFFER => Err(CoreError::ContextError(
-                    "FRAMEBUFFER_INCOMPLETE_READ_BUFFER".to_string(),
-                )),
-                glow::FRAMEBUFFER_INCOMPLETE_MULTISAMPLE => Err(CoreError::ContextError(
-                    "FRAMEBUFFER_INCOMPLETE_MULTISAMPLE".to_string(),
-                )),
-                glow::FRAMEBUFFER_INCOMPLETE_LAYER_TARGETS => Err(CoreError::ContextError(
-                    "FRAMEBUFFER_INCOMPLETE_LAYER_TARGETS".to_string(),
-                )),
-                _ => Err(CoreError::ContextError(
-                    "Unknown framebuffer error".to_string(),
-                )),
-            }?;
-        }
-        Ok(())
-    }
-
-    pub fn create_texture(&self) -> crate::context::Texture {
+    fn create_texture(&self) -> Self::Texture {
         unsafe {
             self.context
                 .create_texture()
@@ -300,7 +70,21 @@ impl GlowContext {
         }
     }
 
-    pub fn set_parameters(
+    fn delete_texture(&self, texture: &Self::Texture) {
+        unsafe {
+            self.context.delete_texture(*texture);
+        }
+    }
+
+    unsafe fn bind_texture(&self, target: u32, texture: Option<&Self::Texture>) {
+        self.context.bind_texture(target, texture.copied());
+    }
+
+    unsafe fn active_texture(&self, unit: u32) {
+        self.context.active_texture(unit);
+    }
+
+    fn set_parameters(
         &self,
         target: u32,
         min_filter: Interpolation,
@@ -398,6 +182,734 @@ impl GlowContext {
                 );
             }
         }
+    }
+
+    unsafe fn tex_storage_2d(
+        &self,
+        target: u32,
+        levels: i32,
+        internal_format: u32,
+        width: i32,
+        height: i32,
+    ) {
+        self.context
+            .tex_storage_2d(target, levels, internal_format, width, height);
+    }
+
+    unsafe fn tex_storage_3d(
+        &self,
+        target: u32,
+        levels: i32,
+        internal_format: u32,
+        width: i32,
+        height: i32,
+        depth: i32,
+    ) {
+        self.context
+            .tex_storage_3d(target, levels, internal_format, width, height, depth);
+    }
+
+    unsafe fn tex_sub_image_2d(
+        &self,
+        target: u32,
+        level: i32,
+        x_offset: i32,
+        y_offset: i32,
+        width: i32,
+        height: i32,
+        format: u32,
+        ty: u32,
+        pixels: &[u8],
+    ) {
+        self.context.tex_sub_image_2d(
+            target,
+            level,
+            x_offset,
+            y_offset,
+            width,
+            height,
+            format,
+            ty,
+            glow::PixelUnpackData::Slice(Some(pixels)),
+        );
+    }
+
+    unsafe fn tex_sub_image_3d(
+        &self,
+        target: u32,
+        level: i32,
+        x_offset: i32,
+        y_offset: i32,
+        z_offset: i32,
+        width: i32,
+        height: i32,
+        depth: i32,
+        format: u32,
+        ty: u32,
+        pixels: &[u8],
+    ) {
+        self.context.tex_sub_image_3d(
+            target,
+            level,
+            x_offset,
+            y_offset,
+            z_offset,
+            width,
+            height,
+            depth,
+            format,
+            ty,
+            glow::PixelUnpackData::Slice(Some(pixels)),
+        );
+    }
+
+    unsafe fn generate_mipmap(&self, target: u32) {
+        self.context.generate_mipmap(target);
+    }
+
+    unsafe fn create_renderbuffer(&self) -> Result<Self::Renderbuffer, String> {
+        self.context.create_renderbuffer()
+    }
+
+    fn delete_renderbuffer(&self, renderbuffer: &Self::Renderbuffer) {
+        unsafe {
+            self.context.delete_renderbuffer(*renderbuffer);
+        }
+    }
+
+    unsafe fn bind_renderbuffer(&self, target: u32, renderbuffer: Option<&Self::Renderbuffer>) {
+        self.context.bind_renderbuffer(target, renderbuffer.copied());
+    }
+
+    unsafe fn renderbuffer_storage_multisample(
+        &self,
+        target: u32,
+        samples: i32,
+        internal_format: u32,
+        width: i32,
+        height: i32,
+    ) {
+        self.context
+            .renderbuffer_storage_multisample(target, samples, internal_format, width, height);
+    }
+
+    unsafe fn create_framebuffer(&self) -> Result<Self::Framebuffer, String> {
+        self.context.create_framebuffer()
+    }
+
+    fn delete_framebuffer(&self, framebuffer: &Self::Framebuffer) {
+        unsafe {
+            self.context.delete_framebuffer(*framebuffer);
+        }
+    }
+
+    unsafe fn bind_framebuffer(&self, target: u32, framebuffer: Option<&Self::Framebuffer>) {
+        self.context.bind_framebuffer(target, framebuffer.copied());
+    }
+
+    unsafe fn draw_buffers(&self, buffers: &[u32]) {
+        self.context.draw_buffers(buffers);
+    }
+
+    unsafe fn framebuffer_texture_2d(
+        &self,
+        target: u32,
+        attachment: u32,
+        texture_target: u32,
+        texture: Option<&Self::Texture>,
+        level: i32,
+    ) {
+        self.context.framebuffer_texture_2d(
+            target,
+            attachment,
+            texture_target,
+            texture.copied(),
+            level,
+        );
+    }
+
+    unsafe fn framebuffer_texture_layer(
+        &self,
+        target: u32,
+        attachment: u32,
+        texture: Option<&Self::Texture>,
+        level: i32,
+        layer: i32,
+    ) {
+        self.context
+            .framebuffer_texture_layer(target, attachment, texture.copied(), level, layer);
+    }
+
+    unsafe fn framebuffer_renderbuffer(
+        &self,
+        target: u32,
+        attachment: u32,
+        renderbuffer_target: u32,
+        renderbuffer: Option<&Self::Renderbuffer>,
+    ) {
+        self.context.framebuffer_renderbuffer(
+            target,
+            attachment,
+            renderbuffer_target,
+            renderbuffer.copied(),
+        );
+    }
+
+    unsafe fn read_pixels(
+        &self,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+        format: u32,
+        gltype: u32,
+        pixels: &mut [u8],
+    ) {
+        self.context.read_pixels(
+            x,
+            y,
+            width,
+            height,
+            format,
+            gltype,
+            glow::PixelPackData::Slice(Some(pixels)),
+        );
+    }
+
+    unsafe fn blit_framebuffer(
+        &self,
+        src_x0: i32,
+        src_y0: i32,
+        src_x1: i32,
+        src_y1: i32,
+        dst_x0: i32,
+        dst_y0: i32,
+        dst_x1: i32,
+        dst_y1: i32,
+        mask: u32,
+        filter: u32,
+    ) {
+        self.context.blit_framebuffer(
+            src_x0, src_y0, src_x1, src_y1, dst_x0, dst_y0, dst_x1, dst_y1, mask, filter,
+        );
+    }
+
+    unsafe fn create_shader(&self, shader_type: u32) -> Result<Self::Shader, String> {
+        self.context.create_shader(shader_type)
+    }
+
+    fn delete_shader(&self, shader: &Self::Shader) {
+        unsafe {
+            self.context.delete_shader(*shader);
+        }
+    }
+
+    unsafe fn shader_source(&self, shader: &Self::Shader, source: &str) {
+        self.context.shader_source(*shader, source);
+    }
+
+    unsafe fn compile_shader(&self, shader: &Self::Shader) {
+        self.context.compile_shader(*shader);
+    }
+
+    unsafe fn get_shader_info_log(&self, shader: &Self::Shader) -> String {
+        self.context.get_shader_info_log(*shader)
+    }
+
+    unsafe fn create_program(&self) -> Result<Self::Program, String> {
+        self.context.create_program()
+    }
+
+    fn delete_program(&self, program: &Self::Program) {
+        unsafe {
+            self.context.delete_program(*program);
+        }
+    }
+
+    unsafe fn attach_shader(&self, program: &Self::Program, shader: &Self::Shader) {
+        self.context.attach_shader(*program, *shader);
+    }
+
+    unsafe fn detach_shader(&self, program: &Self::Program, shader: &Self::Shader) {
+        self.context.detach_shader(*program, *shader);
+    }
+
+    unsafe fn link_program(&self, program: &Self::Program) {
+        self.context.link_program(*program);
+    }
+
+    unsafe fn get_program_link_status(&self, program: &Self::Program) -> bool {
+        self.context.get_program_link_status(*program)
+    }
+
+    unsafe fn get_program_info_log(&self, program: &Self::Program) -> String {
+        self.context.get_program_info_log(*program)
+    }
+
+    unsafe fn use_program(&self, program: Option<&Self::Program>) {
+        self.context.use_program(program.copied());
+    }
+
+    unsafe fn get_active_attributes(&self, program: &Self::Program) -> u32 {
+        self.context.get_active_attributes(*program)
+    }
+
+    unsafe fn get_active_attribute_name(
+        &self,
+        program: &Self::Program,
+        index: u32,
+    ) -> Option<String> {
+        self.context
+            .get_active_attribute(*program, index)
+            .map(|a| a.name)
+    }
+
+    unsafe fn get_active_uniforms(&self, program: &Self::Program) -> u32 {
+        self.context.get_active_uniforms(*program)
+    }
+
+    unsafe fn get_active_uniform_name(
+        &self,
+        program: &Self::Program,
+        index: u32,
+    ) -> Option<String> {
+        self.context
+            .get_active_uniform(*program, index)
+            .map(|u| u.name)
+    }
+
+    unsafe fn get_attrib_location(&self, program: &Self::Program, name: &str) -> Option<u32> {
+        self.context.get_attrib_location(*program, name)
+    }
+
+    unsafe fn get_uniform_location(
+        &self,
+        program: &Self::Program,
+        name: &str,
+    ) -> Option<Self::UniformLocation> {
+        self.context.get_uniform_location(*program, name)
+    }
+
+    unsafe fn get_uniform_block_index(&self, program: &Self::Program, name: &str) -> Option<u32> {
+        self.context.get_uniform_block_index(*program, name)
+    }
+
+    unsafe fn uniform_block_binding(&self, program: &Self::Program, index: u32, binding: u32) {
+        self.context.uniform_block_binding(*program, index, binding);
+    }
+
+    unsafe fn bind_vertex_array(&self, vertex_array: Option<&Self::VertexArray>) {
+        self.context.bind_vertex_array(vertex_array.copied());
+    }
+
+    unsafe fn enable_vertex_attrib_array(&self, index: u32) {
+        self.context.enable_vertex_attrib_array(index);
+    }
+
+    unsafe fn disable_vertex_attrib_array(&self, index: u32) {
+        self.context.disable_vertex_attrib_array(index);
+    }
+
+    unsafe fn vertex_attrib_pointer_i32(
+        &self,
+        index: u32,
+        size: i32,
+        data_type: u32,
+        stride: i32,
+        offset: i32,
+    ) {
+        self.context
+            .vertex_attrib_pointer_i32(index, size, data_type, stride, offset);
+    }
+
+    unsafe fn vertex_attrib_pointer_f32(
+        &self,
+        index: u32,
+        size: i32,
+        data_type: u32,
+        normalized: bool,
+        stride: i32,
+        offset: i32,
+    ) {
+        self.context
+            .vertex_attrib_pointer_f32(index, size, data_type, normalized, stride, offset);
+    }
+
+    unsafe fn vertex_attrib_divisor(&self, index: u32, divisor: u32) {
+        self.context.vertex_attrib_divisor(index, divisor);
+    }
+
+    unsafe fn draw_arrays(&self, mode: u32, first: i32, count: i32) {
+        self.context.draw_arrays(mode, first, count);
+    }
+
+    unsafe fn draw_arrays_instanced(
+        &self,
+        mode: u32,
+        first: i32,
+        count: i32,
+        instance_count: i32,
+    ) {
+        self.context
+            .draw_arrays_instanced(mode, first, count, instance_count);
+    }
+
+    unsafe fn draw_elements(&self, mode: u32, count: i32, element_type: u32, offset: i32) {
+        self.context.draw_elements(mode, count, element_type, offset);
+    }
+
+    unsafe fn draw_elements_instanced(
+        &self,
+        mode: u32,
+        count: i32,
+        element_type: u32,
+        offset: i32,
+        instance_count: i32,
+    ) {
+        self.context
+            .draw_elements_instanced(mode, count, element_type, offset, instance_count);
+    }
+
+    unsafe fn uniform_1_u32_slice(&self, location: Option<&Self::UniformLocation>, v: &[u32]) {
+        self.context.uniform_1_u32_slice(location, v);
+    }
+    unsafe fn uniform_2_u32_slice(&self, location: Option<&Self::UniformLocation>, v: &[u32]) {
+        self.context.uniform_2_u32_slice(location, v);
+    }
+    unsafe fn uniform_3_u32_slice(&self, location: Option<&Self::UniformLocation>, v: &[u32]) {
+        self.context.uniform_3_u32_slice(location, v);
+    }
+    unsafe fn uniform_4_u32_slice(&self, location: Option<&Self::UniformLocation>, v: &[u32]) {
+        self.context.uniform_4_u32_slice(location, v);
+    }
+
+    unsafe fn uniform_1_i32_slice(&self, location: Option<&Self::UniformLocation>, v: &[i32]) {
+        self.context.uniform_1_i32_slice(location, v);
+    }
+    unsafe fn uniform_2_i32_slice(&self, location: Option<&Self::UniformLocation>, v: &[i32]) {
+        self.context.uniform_2_i32_slice(location, v);
+    }
+    unsafe fn uniform_3_i32_slice(&self, location: Option<&Self::UniformLocation>, v: &[i32]) {
+        self.context.uniform_3_i32_slice(location, v);
+    }
+    unsafe fn uniform_4_i32_slice(&self, location: Option<&Self::UniformLocation>, v: &[i32]) {
+        self.context.uniform_4_i32_slice(location, v);
+    }
+
+    unsafe fn uniform_1_f32_slice(&self, location: Option<&Self::UniformLocation>, v: &[f32]) {
+        self.context.uniform_1_f32_slice(location, v);
+    }
+    unsafe fn uniform_2_f32_slice(&self, location: Option<&Self::UniformLocation>, v: &[f32]) {
+        self.context.uniform_2_f32_slice(location, v);
+    }
+    unsafe fn uniform_3_f32_slice(&self, location: Option<&Self::UniformLocation>, v: &[f32]) {
+        self.context.uniform_3_f32_slice(location, v);
+    }
+    unsafe fn uniform_4_f32_slice(&self, location: Option<&Self::UniformLocation>, v: &[f32]) {
+        self.context.uniform_4_f32_slice(location, v);
+    }
+
+    unsafe fn uniform_matrix_2_f32_slice(
+        &self,
+        location: Option<&Self::UniformLocation>,
+        transpose: bool,
+        v: &[f32],
+    ) {
+        self.context.uniform_matrix_2_f32_slice(location, transpose, v);
+    }
+    unsafe fn uniform_matrix_3_f32_slice(
+        &self,
+        location: Option<&Self::UniformLocation>,
+        transpose: bool,
+        v: &[f32],
+    ) {
+        self.context.uniform_matrix_3_f32_slice(location, transpose, v);
+    }
+    unsafe fn uniform_matrix_4_f32_slice(
+        &self,
+        location: Option<&Self::UniformLocation>,
+        transpose: bool,
+        v: &[f32],
+    ) {
+        self.context.uniform_matrix_4_f32_slice(location, transpose, v);
+    }
+
+    fn set_scissor(&self, scissor_box: ScissorBox) {
+        unsafe {
+            if scissor_box.width > 0 && scissor_box.height > 0 {
+                self.context.enable(glow::SCISSOR_TEST);
+                self.context.scissor(
+                    scissor_box.x,
+                    scissor_box.y,
+                    scissor_box.width as i32,
+                    scissor_box.height as i32,
+                );
+            } else {
+                self.context.disable(glow::SCISSOR_TEST);
+            }
+        }
+    }
+
+    fn set_viewport(&self, viewport: Viewport) {
+        unsafe {
+            self.context.viewport(
+                viewport.x,
+                viewport.y,
+                viewport.width as i32,
+                viewport.height as i32,
+            );
+        }
+    }
+
+    fn set_write_mask(&self, write_mask: WriteMask) {
+        unsafe {
+            self.context.color_mask(
+                write_mask.red,
+                write_mask.green,
+                write_mask.blue,
+                write_mask.alpha,
+            );
+            self.context.depth_mask(write_mask.depth);
+        }
+    }
+
+    fn set_render_states(&self, render_states: RenderStates) {
+        self.set_cull(render_states.cull);
+        self.set_write_mask(render_states.write_mask);
+        if !render_states.write_mask.depth && render_states.depth_test == DepthTest::Always {
+            unsafe { self.context.disable(glow::DEPTH_TEST) }
+        } else {
+            self.set_depth_test(render_states.depth_test);
+        }
+        self.set_blend(render_states.blend);
+    }
+
+    unsafe fn clear_color(&self, red: f32, green: f32, blue: f32, alpha: f32) {
+        self.context.clear_color(red, green, blue, alpha);
+    }
+
+    unsafe fn clear_depth_f32(&self, depth: f32) {
+        self.context.clear_depth_f32(depth);
+    }
+
+    unsafe fn clear(&self, mask: u32) {
+        self.context.clear(mask);
+    }
+
+    unsafe fn get_parameter_i32(&self, parameter: u32) -> i32 {
+        self.context.get_parameter_i32(parameter)
+    }
+
+    fn error_check(&self) -> Result<(), CoreError> {
+        self.framebuffer_check()?;
+        unsafe {
+            let e = self.context.get_error();
+            if e != glow::NO_ERROR {
+                Err(CoreError::ContextError(
+                    match e {
+                        glow::INVALID_ENUM => "Invalid enum",
+                        glow::INVALID_VALUE => "Invalid value",
+                        glow::INVALID_OPERATION => "Invalid operation",
+                        glow::INVALID_FRAMEBUFFER_OPERATION => "Invalid framebuffer operation",
+                        glow::OUT_OF_MEMORY => "Out of memory",
+                        glow::STACK_OVERFLOW => "Stack overflow",
+                        glow::STACK_UNDERFLOW => "Stack underflow",
+                        _ => "Unknown",
+                    }
+                    .to_string(),
+                ))?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl std::fmt::Debug for GlowContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GlowContext")
+            .field("context", &self.context)
+            .field("vao", &self.vao)
+            .field("programs", &self.programs.read().unwrap().len())
+            .finish()
+    }
+}
+
+impl GlowContext {
+    ///
+    /// Returns the underlying low-level [glow](https://crates.io/crates/glow) context.
+    ///
+    pub fn glow_context(&self) -> Arc<glow::Context> {
+        self.context.clone()
+    }
+
+    pub fn new(context: glow::Context) -> Result<Self, String> {
+        let vao = unsafe {
+            if !context.version().is_embedded {
+                // Enable seamless cube map textures - not available on OpenGL ES and WebGL
+                context.enable(glow::TEXTURE_CUBE_MAP_SEAMLESS);
+            }
+            context.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
+            context.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
+            // Create one Vertex Array Object which is then reused all the time.
+            context.create_vertex_array()?
+        };
+        Ok(Self {
+            vao,
+            context: Arc::new(context),
+            programs: Arc::new(RwLock::new(HashMap::new())),
+        })
+    }
+
+    ///
+    /// Set the face culling for this context (see [Cull]).
+    ///
+    fn set_cull(&self, cull: Cull) {
+        unsafe {
+            match cull {
+                Cull::None => {
+                    self.context.disable(glow::CULL_FACE);
+                }
+                Cull::Back => {
+                    self.context.enable(glow::CULL_FACE);
+                    self.context.cull_face(glow::BACK);
+                }
+                Cull::Front => {
+                    self.context.enable(glow::CULL_FACE);
+                    self.context.cull_face(glow::FRONT);
+                }
+                Cull::FrontAndBack => {
+                    self.context.enable(glow::CULL_FACE);
+                    self.context.cull_face(glow::FRONT_AND_BACK);
+                }
+            }
+        }
+    }
+
+    ///
+    /// Set the depth test for this context (see [DepthTest]).
+    ///
+    fn set_depth_test(&self, depth_test: DepthTest) {
+        unsafe {
+            self.context.enable(glow::DEPTH_TEST);
+            match depth_test {
+                DepthTest::Never => {
+                    self.context.depth_func(glow::NEVER);
+                }
+                DepthTest::Less => {
+                    self.context.depth_func(glow::LESS);
+                }
+                DepthTest::Equal => {
+                    self.context.depth_func(glow::EQUAL);
+                }
+                DepthTest::LessOrEqual => {
+                    self.context.depth_func(glow::LEQUAL);
+                }
+                DepthTest::Greater => {
+                    self.context.depth_func(glow::GREATER);
+                }
+                DepthTest::NotEqual => {
+                    self.context.depth_func(glow::NOTEQUAL);
+                }
+                DepthTest::GreaterOrEqual => {
+                    self.context.depth_func(glow::GEQUAL);
+                }
+                DepthTest::Always => {
+                    self.context.depth_func(glow::ALWAYS);
+                }
+            }
+        }
+    }
+
+    ///
+    /// Set the blend state for this context (see [Blend]).
+    ///
+    fn set_blend(&self, blend: Blend) {
+        unsafe {
+            if let Blend::Enabled {
+                source_rgb_multiplier,
+                source_alpha_multiplier,
+                destination_rgb_multiplier,
+                destination_alpha_multiplier,
+                rgb_equation,
+                alpha_equation,
+            } = blend
+            {
+                self.context.enable(glow::BLEND);
+                self.context.blend_func_separate(
+                    Self::blend_const_from_multiplier(source_rgb_multiplier),
+                    Self::blend_const_from_multiplier(destination_rgb_multiplier),
+                    Self::blend_const_from_multiplier(source_alpha_multiplier),
+                    Self::blend_const_from_multiplier(destination_alpha_multiplier),
+                );
+                self.context.blend_equation_separate(
+                    Self::blend_const_from_equation(rgb_equation),
+                    Self::blend_const_from_equation(alpha_equation),
+                );
+            } else {
+                self.context.disable(glow::BLEND);
+            }
+        }
+    }
+
+    fn blend_const_from_multiplier(multiplier: BlendMultiplierType) -> u32 {
+        match multiplier {
+            BlendMultiplierType::Zero => glow::ZERO,
+            BlendMultiplierType::One => glow::ONE,
+            BlendMultiplierType::SrcColor => glow::SRC_COLOR,
+            BlendMultiplierType::OneMinusSrcColor => glow::ONE_MINUS_SRC_COLOR,
+            BlendMultiplierType::DstColor => glow::DST_COLOR,
+            BlendMultiplierType::OneMinusDstColor => glow::ONE_MINUS_DST_COLOR,
+            BlendMultiplierType::SrcAlpha => glow::SRC_ALPHA,
+            BlendMultiplierType::OneMinusSrcAlpha => glow::ONE_MINUS_SRC_ALPHA,
+            BlendMultiplierType::DstAlpha => glow::DST_ALPHA,
+            BlendMultiplierType::OneMinusDstAlpha => glow::ONE_MINUS_DST_ALPHA,
+            BlendMultiplierType::SrcAlphaSaturate => glow::SRC_ALPHA_SATURATE,
+        }
+    }
+    fn blend_const_from_equation(equation: BlendEquationType) -> u32 {
+        match equation {
+            BlendEquationType::Add => glow::FUNC_ADD,
+            BlendEquationType::Subtract => glow::FUNC_SUBTRACT,
+            BlendEquationType::ReverseSubtract => glow::FUNC_REVERSE_SUBTRACT,
+            BlendEquationType::Min => glow::MIN,
+            BlendEquationType::Max => glow::MAX,
+        }
+    }
+
+    fn framebuffer_check(&self) -> Result<(), CoreError> {
+        unsafe {
+            match self.context.check_framebuffer_status(glow::FRAMEBUFFER) {
+                glow::FRAMEBUFFER_COMPLETE => Ok(()),
+                glow::FRAMEBUFFER_INCOMPLETE_ATTACHMENT => Err(CoreError::ContextError(
+                    "FRAMEBUFFER_INCOMPLETE_ATTACHMENT".to_string(),
+                )),
+                glow::FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER => Err(CoreError::ContextError(
+                    "FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER".to_string(),
+                )),
+                glow::FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT => Err(CoreError::ContextError(
+                    "FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT".to_string(),
+                )),
+                glow::FRAMEBUFFER_UNSUPPORTED => Err(CoreError::ContextError(
+                    "FRAMEBUFFER_UNSUPPORTED".to_string(),
+                )),
+                glow::FRAMEBUFFER_UNDEFINED => {
+                    Err(CoreError::ContextError("FRAMEBUFFER_UNDEFINED".to_string()))
+                }
+                glow::FRAMEBUFFER_INCOMPLETE_READ_BUFFER => Err(CoreError::ContextError(
+                    "FRAMEBUFFER_INCOMPLETE_READ_BUFFER".to_string(),
+                )),
+                glow::FRAMEBUFFER_INCOMPLETE_MULTISAMPLE => Err(CoreError::ContextError(
+                    "FRAMEBUFFER_INCOMPLETE_MULTISAMPLE".to_string(),
+                )),
+                glow::FRAMEBUFFER_INCOMPLETE_LAYER_TARGETS => Err(CoreError::ContextError(
+                    "FRAMEBUFFER_INCOMPLETE_LAYER_TARGETS".to_string(),
+                )),
+                _ => Err(CoreError::ContextError(
+                    "Unknown framebuffer error".to_string(),
+                )),
+            }?;
+        }
+        Ok(())
     }
 }
 

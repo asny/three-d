@@ -8,21 +8,21 @@ use std::sync::RwLock;
 /// and transferring uniform data to both shader stages (see the use_uniform and use_texture functionality)
 /// and execute the shader program (see the draw functionality).
 ///
-pub struct Program {
-    context: Context,
-    id: crate::context::Program,
+pub struct Program<C: Context> {
+    context: C,
+    id: C::Program,
     attributes: HashMap<String, u32>,
     textures: RwLock<HashMap<String, u32>>,
-    uniforms: HashMap<String, crate::context::UniformLocation>,
+    uniforms: HashMap<String, C::UniformLocation>,
     uniform_blocks: RwLock<HashMap<String, (u32, u32)>>,
 }
 
-impl Program {
+impl<C: Context> Program<C> {
     ///
     /// Creates a new shader program from the given vertex and fragment glsl shader source.
     ///
     pub fn from_source(
-        context: &Context,
+        context: &C,
         vertex_shader_source: &str,
         fragment_shader_source: &str,
     ) -> Result<Self, CoreError> {
@@ -34,7 +34,7 @@ impl Program {
                 .create_shader(crate::context::FRAGMENT_SHADER)
                 .expect("Failed creating fragment shader");
 
-            let header: &str = if context.version().is_embedded {
+            let header: &str = if context.is_embedded() {
                 "#version 300 es
                     #ifdef GL_FRAGMENT_PRECISION_HIGH
                         precision highp float;
@@ -53,18 +53,18 @@ impl Program {
             let vertex_shader_source = format!("{}{}", header, vertex_shader_source);
             let fragment_shader_source = format!("{}{}", header, fragment_shader_source);
 
-            context.shader_source(vert_shader, &vertex_shader_source);
-            context.shader_source(frag_shader, &fragment_shader_source);
-            context.compile_shader(vert_shader);
-            context.compile_shader(frag_shader);
+            context.shader_source(&vert_shader, &vertex_shader_source);
+            context.shader_source(&frag_shader, &fragment_shader_source);
+            context.compile_shader(&vert_shader);
+            context.compile_shader(&frag_shader);
 
             let id = context.create_program().expect("Failed creating program");
-            context.attach_shader(id, vert_shader);
-            context.attach_shader(id, frag_shader);
-            context.link_program(id);
+            context.attach_shader(&id, &vert_shader);
+            context.attach_shader(&id, &frag_shader);
+            context.link_program(&id);
 
-            if !context.get_program_link_status(id) {
-                let log = context.get_shader_info_log(vert_shader);
+            if !context.get_program_link_status(&id) {
+                let log = context.get_shader_info_log(&vert_shader);
                 if !log.is_empty() {
                     Err(shader_compilation_error(
                         "vertex",
@@ -72,7 +72,7 @@ impl Program {
                         vertex_shader_source,
                     ))?;
                 }
-                let log = context.get_shader_info_log(frag_shader);
+                let log = context.get_shader_info_log(&frag_shader);
                 if !log.is_empty() {
                     Err(shader_compilation_error(
                         "fragment",
@@ -80,41 +80,41 @@ impl Program {
                         fragment_shader_source,
                     ))?;
                 }
-                let log = context.get_program_info_log(id);
+                let log = context.get_program_info_log(&id);
                 if !log.is_empty() {
                     Err(CoreError::ShaderLink(log))?;
                 }
                 Err(CoreError::ShaderCompilerError)?;
             }
 
-            context.detach_shader(id, vert_shader);
-            context.detach_shader(id, frag_shader);
-            context.delete_shader(vert_shader);
-            context.delete_shader(frag_shader);
+            context.detach_shader(&id, &vert_shader);
+            context.detach_shader(&id, &frag_shader);
+            context.delete_shader(&vert_shader);
+            context.delete_shader(&frag_shader);
 
             // Init vertex attributes
-            let num_attribs = context.get_active_attributes(id);
+            let num_attribs = context.get_active_attributes(&id);
             let mut attributes = HashMap::new();
             for i in 0..num_attribs {
-                if let Some(crate::context::ActiveAttribute { name, .. }) = context
-                    .get_active_attribute(id, i)
-                    .filter(|a| !a.name.starts_with("gl_"))
+                if let Some(name) = context
+                    .get_active_attribute_name(&id, i)
+                    .filter(|name| !name.starts_with("gl_"))
                 {
-                    if let Some(location) = context.get_attrib_location(id, &name) {
+                    if let Some(location) = context.get_attrib_location(&id, &name) {
                         attributes.insert(name, location);
                     }
                 }
             }
 
             // Init uniforms
-            let num_uniforms = context.get_active_uniforms(id);
+            let num_uniforms = context.get_active_uniforms(&id);
             let mut uniforms = HashMap::new();
             for i in 0..num_uniforms {
-                if let Some(crate::context::ActiveUniform { name, .. }) = context
-                    .get_active_uniform(id, i)
-                    .filter(|a| !a.name.starts_with("gl_"))
+                if let Some(name) = context
+                    .get_active_uniform_name(&id, i)
+                    .filter(|name| !name.starts_with("gl_"))
                 {
-                    if let Some(location) = context.get_uniform_location(id, &name) {
+                    if let Some(location) = context.get_uniform_location(&id, &name) {
                         let name = name.split('[').next().unwrap().to_string();
                         uniforms.insert(name, location);
                     }
@@ -171,7 +171,7 @@ impl Program {
         self.unuse_program();
     }
 
-    fn get_uniform_location(&self, name: &str) -> &crate::context::UniformLocation {
+    fn get_uniform_location(&self, name: &str) -> &C::UniformLocation {
         self.use_program();
         self.uniforms.get(name).unwrap_or_else(|| {
             panic!(
@@ -189,7 +189,7 @@ impl Program {
     /// Will panic if the texture is not defined in the shader code or not used.
     /// In the latter case the variable is removed by the shader compiler.
     ///
-    pub fn use_texture(&self, name: &str, texture: &Texture2D) {
+    pub fn use_texture(&self, name: &str, texture: &Texture2D<C>) {
         self.use_texture_internal(name);
         texture.bind();
     }
@@ -202,7 +202,7 @@ impl Program {
     /// Will panic if the texture is not defined in the shader code or not used.
     /// In the latter case the variable is removed by the shader compiler.
     ///
-    pub fn use_depth_texture(&self, name: &str, texture: &DepthTexture2D) {
+    pub fn use_depth_texture(&self, name: &str, texture: &DepthTexture2D<C>) {
         self.use_texture_internal(name);
         texture.bind();
     }
@@ -215,7 +215,7 @@ impl Program {
     /// Will panic if the texture is not defined in the shader code or not used.
     /// In the latter case the variable is removed by the shader compiler.
     ///
-    pub fn use_texture_array(&self, name: &str, texture: &Texture2DArray) {
+    pub fn use_texture_array(&self, name: &str, texture: &Texture2DArray<C>) {
         self.use_texture_internal(name);
         texture.bind();
     }
@@ -228,7 +228,7 @@ impl Program {
     /// Will panic if the texture is not defined in the shader code or not used.
     /// In the latter case the variable is removed by the shader compiler.
     ///
-    pub fn use_depth_texture_array(&self, name: &str, texture: &DepthTexture2DArray) {
+    pub fn use_depth_texture_array(&self, name: &str, texture: &DepthTexture2DArray<C>) {
         self.use_texture_internal(name);
         texture.bind();
     }
@@ -241,7 +241,7 @@ impl Program {
     /// Will panic if the texture is not defined in the shader code or not used.
     /// In the latter case the variable is removed by the shader compiler.
     ///
-    pub fn use_texture_cube(&self, name: &str, texture: &TextureCubeMap) {
+    pub fn use_texture_cube(&self, name: &str, texture: &TextureCubeMap<C>) {
         self.use_texture_internal(name);
         texture.bind();
     }
@@ -254,7 +254,7 @@ impl Program {
     /// Will panic if the texture is not defined in the shader code or not used.
     /// In the latter case the variable is removed by the shader compiler.
     ///
-    pub fn use_depth_texture_cube(&self, name: &str, texture: &DepthTextureCubeMap) {
+    pub fn use_depth_texture_cube(&self, name: &str, texture: &DepthTextureCubeMap<C>) {
         self.use_texture_internal(name);
         texture.bind();
     }
@@ -267,7 +267,7 @@ impl Program {
     /// Will panic if the texture is not defined in the shader code or not used.
     /// In the latter case the variable is removed by the shader compiler.
     ///
-    pub fn use_texture_3d(&self, name: &str, texture: &Texture3D) {
+    pub fn use_texture_3d(&self, name: &str, texture: &Texture3D<C>) {
         self.use_texture_internal(name);
         texture.bind();
     }
@@ -277,10 +277,10 @@ impl Program {
     /// This function is only needed in special cases for example if you have a special source of texture data.
     ///
     #[deprecated = "Instead, create normal textures, eg. Texture2D, using the new_unchecked() methods, eg. Texture2D::new_unchecked()"]
-    pub fn use_raw_texture(&self, name: &str, target: u32, id: crate::context::Texture) {
+    pub fn use_raw_texture(&self, name: &str, target: u32, id: C::Texture) {
         self.use_texture_internal(name);
         unsafe {
-            self.context.bind_texture(target, Some(id));
+            self.context.bind_texture(target, Some(&id));
         }
     }
 
@@ -302,12 +302,12 @@ impl Program {
     ///
     /// Use the given [UniformBuffer] in this shader program and associate it with the given named variable.
     ///
-    pub fn use_uniform_block(&self, name: &str, buffer: &UniformBuffer) {
+    pub fn use_uniform_block(&self, name: &str, buffer: &UniformBuffer<C>) {
         if !self.uniform_blocks.read().unwrap().contains_key(name) {
             let mut map = self.uniform_blocks.write().unwrap();
             let location = unsafe {
                 self.context
-                    .get_uniform_block_index(self.id, name)
+                    .get_uniform_block_index(&self.id, name)
                     .unwrap_or_else(|| panic!("the uniform block {} is sent to the shader but not defined or never used",
                         name))
             };
@@ -316,7 +316,7 @@ impl Program {
         };
         let (location, index) = *self.uniform_blocks.read().unwrap().get(name).unwrap();
         unsafe {
-            self.context.uniform_block_binding(self.id, location, index);
+            self.context.uniform_block_binding(&self.id, location, index);
             buffer.bind(index);
             self.context
                 .bind_buffer(crate::context::UNIFORM_BUFFER, None);
@@ -332,12 +332,12 @@ impl Program {
     /// Will panic if the attribute is not defined in the shader code or not used.
     /// In the latter case the variable is removed by the shader compiler.
     ///
-    pub fn use_vertex_attribute<T: BufferDataType>(&self, name: &str, buffer: &VertexBuffer<T>) {
+    pub fn use_vertex_attribute<T: BufferDataType>(&self, name: &str, buffer: &VertexBuffer<T, C>) {
         if buffer.count() > 0 {
             buffer.bind();
             let loc = self.location(name);
             unsafe {
-                self.context.bind_vertex_array(Some(self.context.vao));
+                self.context.bind_vertex_array(Some(&self.context.vao()));
                 self.context.enable_vertex_attrib_array(loc);
                 if !T::normalized()
                     && (T::data_type() == crate::context::UNSIGNED_BYTE
@@ -383,13 +383,13 @@ impl Program {
     pub fn use_instance_attribute<T: BufferDataType>(
         &self,
         name: &str,
-        buffer: &InstanceBuffer<T>,
+        buffer: &InstanceBuffer<T, C>,
     ) {
         if buffer.count() > 0 {
             buffer.bind();
             let loc = self.location(name);
             unsafe {
-                self.context.bind_vertex_array(Some(self.context.vao));
+                self.context.bind_vertex_array(Some(&self.context.vao()));
                 self.context.enable_vertex_attrib_array(loc);
                 if !T::normalized()
                     && (T::data_type() == crate::context::UNSIGNED_BYTE
@@ -469,7 +469,7 @@ impl Program {
         &self,
         render_states: RenderStates,
         viewport: Viewport,
-        element_buffer: &ElementBuffer<T>,
+        element_buffer: &ElementBuffer<T, C>,
     ) {
         self.draw_subset_of_elements(
             render_states,
@@ -490,7 +490,7 @@ impl Program {
         &self,
         render_states: RenderStates,
         viewport: Viewport,
-        element_buffer: &ElementBuffer<T>,
+        element_buffer: &ElementBuffer<T, C>,
         first: u32,
         count: u32,
     ) {
@@ -512,7 +512,7 @@ impl Program {
         &self,
         render_states: RenderStates,
         viewport: Viewport,
-        element_buffer: &ElementBuffer<T>,
+        element_buffer: &ElementBuffer<T, C>,
         instance_count: u32,
     ) {
         self.draw_subset_of_elements_instanced(
@@ -533,7 +533,7 @@ impl Program {
         &self,
         render_states: RenderStates,
         viewport: Viewport,
-        element_buffer: &ElementBuffer<T>,
+        element_buffer: &ElementBuffer<T, C>,
         first: u32,
         count: u32,
         instance_count: u32,
@@ -583,7 +583,7 @@ impl Program {
         &self,
         render_states: RenderStates,
         viewport: Viewport,
-        element_buffer: &ElementBuffer<T>,
+        element_buffer: &ElementBuffer<T, C>,
         draw: impl FnOnce(),
     ) {
         self.draw_with(render_states, viewport, move || {
@@ -622,7 +622,7 @@ impl Program {
 
     fn use_program(&self) {
         unsafe {
-            self.context.use_program(Some(self.id));
+            self.context.use_program(Some(&self.id));
         }
     }
 
@@ -633,11 +633,9 @@ impl Program {
     }
 }
 
-impl Drop for Program {
+impl<C: Context> Drop for Program<C> {
     fn drop(&mut self) {
-        unsafe {
-            self.context.delete_program(self.id);
-        }
+        self.context.delete_program(&self.id);
     }
 }
 fn shader_compilation_error(typ: &str, log: String, source: String) -> CoreError {
