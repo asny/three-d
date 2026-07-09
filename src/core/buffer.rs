@@ -42,15 +42,15 @@ impl<T: BufferDataType + PrimitiveDataType> BufferDataType for [T; 4] {}
 
 impl BufferDataType for Quat {}
 
-struct Buffer<T: BufferDataType> {
-    context: Context,
-    id: crate::context::Buffer,
+struct Buffer<T: BufferDataType, C: Context> {
+    context: C,
+    id: C::Buffer,
     attribute_count: u32,
     _d: PhantomData<T>,
 }
 
-impl<T: BufferDataType> Buffer<T> {
-    pub fn new(context: &Context) -> Self {
+impl<T: BufferDataType, C: Context> Buffer<T, C> {
+    pub fn new(context: &C) -> Self {
         Self {
             context: context.clone(),
             id: unsafe { context.create_buffer().expect("Failed creating buffer") },
@@ -59,7 +59,7 @@ impl<T: BufferDataType> Buffer<T> {
         }
     }
 
-    pub fn new_with_data(context: &Context, data: &[T]) -> Self {
+    pub fn new_with_data(context: &C, data: &[T]) -> Self {
         let mut buffer = Self::new(context);
         if !data.is_empty() {
             buffer.fill(data);
@@ -109,10 +109,8 @@ impl<T: BufferDataType> Buffer<T> {
     }
 }
 
-impl<T: BufferDataType> Drop for Buffer<T> {
+impl<T: BufferDataType, C: Context> Drop for Buffer<T, C> {
     fn drop(&mut self) {
-        unsafe {
-            self.context.delete_buffer(self.id);
-        }
+        self.context.delete_buffer(&self.id);
     }
 }

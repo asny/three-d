@@ -3,8 +3,8 @@ use crate::core::texture::*;
 ///
 /// A 2D texture, basically an image that is transferred to the GPU.
 ///
-pub struct Texture2D {
-    context: Context,
+pub struct Texture2D<C: Context> {
+    context: C,
     id: crate::context::Texture,
     width: u32,
     height: u32,
@@ -12,13 +12,13 @@ pub struct Texture2D {
     data_byte_size: usize,
 }
 
-impl Texture2D {
+impl<C: Context> Texture2D<C> {
     ///
     /// Construcs a new texture with the given data.
     ///
     /// **Note:** Mip maps will not be generated for RGB16F and RGB32F format, even if `mip_map_filter` is specified.
     ///
-    pub fn new(context: &Context, cpu_texture: &CpuTexture) -> Self {
+    pub fn new(context: &C, cpu_texture: &CpuTexture) -> Self {
         match cpu_texture.data {
             TextureData::RU8(ref data) => Self::new_with_data(context, cpu_texture, data),
             TextureData::RgU8(ref data) => Self::new_with_data(context, cpu_texture, data),
@@ -36,7 +36,7 @@ impl Texture2D {
     }
 
     fn new_with_data<T: TextureDataType>(
-        context: &Context,
+        context: &C,
         cpu_texture: &CpuTexture,
         data: &[T],
     ) -> Self {
@@ -62,7 +62,7 @@ impl Texture2D {
     /// **Note:** Mip maps will not be generated for RGB16F and RGB32F format, even if `mip_map_filter` is specified.
     ///
     pub fn new_empty<T: TextureDataType>(
-        context: &Context,
+        context: &C,
         width: u32,
         height: u32,
         min_filter: Interpolation,
@@ -187,7 +187,7 @@ impl Texture2D {
     /// for example when you have an uncommon source of data or the data is in a special format like sRGB.
     ///
     pub unsafe fn new_unchecked<T: TextureDataType>(
-        context: &Context,
+        context: &C,
         width: u32,
         height: u32,
         min_filter: Interpolation,
@@ -197,7 +197,7 @@ impl Texture2D {
         wrap_t: Wrapping,
         callback: impl FnOnce(&Self),
     ) -> Self {
-        let id = generate(context);
+        let id = context.create_texture();
         let number_of_mip_maps = calculate_number_of_mip_maps::<T>(mipmap, width, height, None);
         let texture = Self {
             context: context.clone(),
@@ -208,8 +208,7 @@ impl Texture2D {
             data_byte_size: std::mem::size_of::<T>(),
         };
         texture.bind();
-        set_parameters(
-            context,
+        context.set_parameters(
             crate::context::TEXTURE_2D,
             min_filter,
             mag_filter,
@@ -228,7 +227,7 @@ impl Texture2D {
     }
 }
 
-impl Drop for Texture2D {
+impl<C: Context> Drop for Texture2D<C> {
     fn drop(&mut self) {
         unsafe {
             self.context.delete_texture(self.id);

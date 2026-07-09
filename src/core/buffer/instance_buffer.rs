@@ -5,15 +5,15 @@ use crate::core::*;
 /// A buffer containing per instance data.
 /// To send this data to a shader, use the [Program::use_instance_attribute] method.
 ///
-pub struct InstanceBuffer<T: BufferDataType> {
-    buffer: Buffer<T>,
+pub struct InstanceBuffer<T: BufferDataType, C: Context> {
+    buffer: Buffer<T, C>,
 }
 
-impl<T: BufferDataType> InstanceBuffer<T> {
+impl<T: BufferDataType, C: Context> InstanceBuffer<T, C> {
     ///
     /// Creates a new empty instance buffer.
     ///
-    pub fn new(context: &Context) -> Self {
+    pub fn new(context: &C) -> Self {
         Self {
             buffer: Buffer::new(context),
         }
@@ -23,7 +23,7 @@ impl<T: BufferDataType> InstanceBuffer<T> {
     /// Creates a new instance buffer and fills it with the given data. The data should be in the same format as specified in the shader.
     /// As an example, if specified as `vec3` in the shader it needs to be specified as an array of `Vector3<T>` where `T` is a primitive type that implements [BufferDataType], for example can be f16 or f32.
     ///
-    pub fn new_with_data(context: &Context, data: &[T]) -> Self {
+    pub fn new_with_data(context: &C, data: &[T]) -> Self {
         Self {
             buffer: Buffer::new_with_data(context, data),
         }

@@ -36,21 +36,21 @@ use crate::context::Framebuffer;
 /// A render target purely adds functionality, so it can be created each time it is needed, the actual data is saved in the textures.
 ///
 #[derive(Clone)]
-pub struct RenderTarget<'a> {
+pub struct RenderTarget<'a, C: Context> {
     id: Option<Framebuffer>,
     color: Option<ColorTarget<'a>>,
     depth: Option<DepthTarget<'a>>,
-    pub(crate) context: Context,
+    pub(crate) context: C,
     width: u32,
     height: u32,
 }
 
-impl<'a> RenderTarget<'a> {
+impl<'a, C: Context> RenderTarget<'a, C> {
     ///
     /// Returns the screen render target for this context.
     /// Write to this render target to draw something on the screen.
     ///
-    pub fn screen(context: &Context, width: u32, height: u32) -> Self {
+    pub fn screen(context: &C, width: u32, height: u32) -> Self {
         Self {
             context: context.clone(),
             id: None,
