@@ -26,110 +26,20 @@ impl<C: Context> Program<C> {
         vertex_shader_source: &str,
         fragment_shader_source: &str,
     ) -> Result<Self, CoreError> {
-        unsafe {
-            let vert_shader = context
-                .create_shader(crate::context::VERTEX_SHADER)
-                .expect("Failed creating vertex shader");
-            let frag_shader = context
-                .create_shader(crate::context::FRAGMENT_SHADER)
-                .expect("Failed creating fragment shader");
+        let CompiledProgram {
+            program,
+            attributes,
+            uniforms,
+        } = context.create_program(vertex_shader_source, fragment_shader_source)?;
 
-            let header: &str = if context.is_embedded() {
-                "#version 300 es
-                    #ifdef GL_FRAGMENT_PRECISION_HIGH
-                        precision highp float;
-                        precision highp int;
-                        precision highp sampler2DArray;
-                        precision highp sampler3D;
-                    #else
-                        precision mediump float;
-                        precision mediump int;
-                        precision mediump sampler2DArray;
-                        precision mediump sampler3D;
-                    #endif\n"
-            } else {
-                "#version 330 core\n"
-            };
-            let vertex_shader_source = format!("{}{}", header, vertex_shader_source);
-            let fragment_shader_source = format!("{}{}", header, fragment_shader_source);
-
-            context.shader_source(&vert_shader, &vertex_shader_source);
-            context.shader_source(&frag_shader, &fragment_shader_source);
-            context.compile_shader(&vert_shader);
-            context.compile_shader(&frag_shader);
-
-            let id = context.create_program().expect("Failed creating program");
-            context.attach_shader(&id, &vert_shader);
-            context.attach_shader(&id, &frag_shader);
-            context.link_program(&id);
-
-            if !context.get_program_link_status(&id) {
-                let log = context.get_shader_info_log(&vert_shader);
-                if !log.is_empty() {
-                    Err(shader_compilation_error(
-                        "vertex",
-                        log,
-                        vertex_shader_source,
-                    ))?;
-                }
-                let log = context.get_shader_info_log(&frag_shader);
-                if !log.is_empty() {
-                    Err(shader_compilation_error(
-                        "fragment",
-                        log,
-                        fragment_shader_source,
-                    ))?;
-                }
-                let log = context.get_program_info_log(&id);
-                if !log.is_empty() {
-                    Err(CoreError::ShaderLink(log))?;
-                }
-                Err(CoreError::ShaderCompilerError)?;
-            }
-
-            context.detach_shader(&id, &vert_shader);
-            context.detach_shader(&id, &frag_shader);
-            context.delete_shader(&vert_shader);
-            context.delete_shader(&frag_shader);
-
-            // Init vertex attributes
-            let num_attribs = context.get_active_attributes(&id);
-            let mut attributes = HashMap::new();
-            for i in 0..num_attribs {
-                if let Some(name) = context
-                    .get_active_attribute_name(&id, i)
-                    .filter(|name| !name.starts_with("gl_"))
-                {
-                    if let Some(location) = context.get_attrib_location(&id, &name) {
-                        attributes.insert(name, location);
-                    }
-                }
-            }
-
-            // Init uniforms
-            let num_uniforms = context.get_active_uniforms(&id);
-            let mut uniforms = HashMap::new();
-            for i in 0..num_uniforms {
-                if let Some(name) = context
-                    .get_active_uniform_name(&id, i)
-                    .filter(|name| !name.starts_with("gl_"))
-                {
-                    if let Some(location) = context.get_uniform_location(&id, &name) {
-                        let name = name.split('[').next().unwrap().to_string();
-                        uniforms.insert(name, location);
-                    }
-                }
-            }
-
-            Ok(Program {
-                context: context.clone(),
-                id,
-                attributes,
-                uniforms,
-                uniform_blocks: RwLock::new(HashMap::new()),
-                textures: RwLock::new(HashMap::new()),
-            })
-        }
+        Ok(Program {
+            context: context.clone(),
+            id: program,
+            attributes,
+            uniforms,
+            uniform_blocks: RwLock::new(HashMap::new()),
+            textures: RwLock::new(HashMap::new()),
+        })
     }
 
     ///
@@ -637,12 +547,4 @@ impl<C: Context> Drop for Program<C> {
     fn drop(&mut self) {
         self.context.delete_program(&self.id);
     }
-}
-fn shader_compilation_error(typ: &str, log: String, source: String) -> CoreError {
-    let lines: Vec<String> = source
-        .lines()
-        .enumerate()
-        .map(|(index, l)| format!("{:0>3}: {}", index + 1, l))
-        .collect();
-    CoreError::ShaderCompilation(typ.to_string(), lines.join("\n"), log)
 }

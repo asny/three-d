@@ -14,6 +14,15 @@ pub struct GlowContext {
     programs: Arc<RwLock<HashMap<Vec<u8>, Program<GlowContext>>>>,
 }
 
+fn shader_compilation_error(typ: &str, log: String, source: &str) -> CoreError {
+    let lines: Vec<String> = source
+        .lines()
+        .enumerate()
+        .map(|(index, l)| format!("{:0>3}: {}", index + 1, l))
+        .collect();
+    CoreError::ShaderCompilation(typ.to_string(), lines.join("\n"), log)
+}
+
 fn texture_format_to_gl_internal(format: TextureFormat) -> u32 {
     match format {
         TextureFormat::R8 => crate::context::R8,
@@ -907,30 +916,112 @@ impl Context for GlowContext {
         );
     }
 
-    unsafe fn create_shader(&self, shader_type: u32) -> Result<Self::Shader, String> {
-        self.context.create_shader(shader_type)
-    }
-
-    fn delete_shader(&self, shader: &Self::Shader) {
+    fn create_program(
+        &self,
+        vertex_shader_source: &str,
+        fragment_shader_source: &str,
+    ) -> Result<CompiledProgram<Self>, CoreError> {
         unsafe {
-            self.context.delete_shader(*shader);
+            let vert_shader = self
+                .context
+                .create_shader(crate::context::VERTEX_SHADER)
+                .expect("Failed creating vertex shader");
+            let frag_shader = self
+                .context
+                .create_shader(crate::context::FRAGMENT_SHADER)
+                .expect("Failed creating fragment shader");
+
+            let header: &str = if self.is_embedded() {
+                "#version 300 es
+                    #ifdef GL_FRAGMENT_PRECISION_HIGH
+                        precision highp float;
+                        precision highp int;
+                        precision highp sampler2DArray;
+                        precision highp sampler3D;
+                    #else
+                        precision mediump float;
+                        precision mediump int;
+                        precision mediump sampler2DArray;
+                        precision mediump sampler3D;
+                    #endif\n"
+            } else {
+                "#version 330 core\n"
+            };
+            let vertex_shader_source = format!("{}{}", header, vertex_shader_source);
+            let fragment_shader_source = format!("{}{}", header, fragment_shader_source);
+
+            self.context.shader_source(vert_shader, &vertex_shader_source);
+            self.context.shader_source(frag_shader, &fragment_shader_source);
+            self.context.compile_shader(vert_shader);
+            self.context.compile_shader(frag_shader);
+
+            let id = self.context.create_program().expect("Failed creating program");
+            self.context.attach_shader(id, vert_shader);
+            self.context.attach_shader(id, frag_shader);
+            self.context.link_program(id);
+
+            if !self.context.get_program_link_status(id) {
+                let log = self.context.get_shader_info_log(vert_shader);
+                if !log.is_empty() {
+                    return Err(shader_compilation_error("vertex", log, &vertex_shader_source));
+                }
+                let log = self.context.get_shader_info_log(frag_shader);
+                if !log.is_empty() {
+                    return Err(shader_compilation_error(
+                        "fragment",
+                        log,
+                        &fragment_shader_source,
+                    ));
+                }
+                let log = self.context.get_program_info_log(id);
+                if !log.is_empty() {
+                    return Err(CoreError::ShaderLink(log));
+                }
+                return Err(CoreError::ShaderCompilerError);
+            }
+
+            self.context.detach_shader(id, vert_shader);
+            self.context.detach_shader(id, frag_shader);
+            self.context.delete_shader(vert_shader);
+            self.context.delete_shader(frag_shader);
+
+            let num_attribs = self.context.get_active_attributes(id);
+            let mut attributes = HashMap::new();
+            for i in 0..num_attribs {
+                if let Some(name) = self
+                    .context
+                    .get_active_attribute(id, i)
+                    .map(|a| a.name)
+                    .filter(|name| !name.starts_with("gl_"))
+                {
+                    if let Some(location) = self.context.get_attrib_location(id, &name) {
+                        attributes.insert(name, location);
+                    }
+                }
+            }
+
+            let num_uniforms = self.context.get_active_uniforms(id);
+            let mut uniforms = HashMap::new();
+            for i in 0..num_uniforms {
+                if let Some(name) = self
+                    .context
+                    .get_active_uniform(id, i)
+                    .map(|u| u.name)
+                    .filter(|name| !name.starts_with("gl_"))
+                {
+                    if let Some(location) = self.context.get_uniform_location(id, &name) {
+                        let name = name.split('[').next().unwrap().to_string();
+                        uniforms.insert(name, location);
+                    }
+                }
+            }
+
+            Ok(CompiledProgram {
+                program: id,
+                attributes,
+                uniforms,
+            })
         }
-    }
-
-    unsafe fn shader_source(&self, shader: &Self::Shader, source: &str) {
-        self.context.shader_source(*shader, source);
-    }
-
-    unsafe fn compile_shader(&self, shader: &Self::Shader) {
-        self.context.compile_shader(*shader);
-    }
-
-    unsafe fn get_shader_info_log(&self, shader: &Self::Shader) -> String {
-        self.context.get_shader_info_log(*shader)
-    }
-
-    unsafe fn create_program(&self) -> Result<Self::Program, String> {
-        self.context.create_program()
     }
 
     fn delete_program(&self, program: &Self::Program) {
@@ -939,68 +1030,8 @@ impl Context for GlowContext {
         }
     }
 
-    unsafe fn attach_shader(&self, program: &Self::Program, shader: &Self::Shader) {
-        self.context.attach_shader(*program, *shader);
-    }
-
-    unsafe fn detach_shader(&self, program: &Self::Program, shader: &Self::Shader) {
-        self.context.detach_shader(*program, *shader);
-    }
-
-    unsafe fn link_program(&self, program: &Self::Program) {
-        self.context.link_program(*program);
-    }
-
-    unsafe fn get_program_link_status(&self, program: &Self::Program) -> bool {
-        self.context.get_program_link_status(*program)
-    }
-
-    unsafe fn get_program_info_log(&self, program: &Self::Program) -> String {
-        self.context.get_program_info_log(*program)
-    }
-
     unsafe fn use_program(&self, program: Option<&Self::Program>) {
         self.context.use_program(program.copied());
-    }
-
-    unsafe fn get_active_attributes(&self, program: &Self::Program) -> u32 {
-        self.context.get_active_attributes(*program)
-    }
-
-    unsafe fn get_active_attribute_name(
-        &self,
-        program: &Self::Program,
-        index: u32,
-    ) -> Option<String> {
-        self.context
-            .get_active_attribute(*program, index)
-            .map(|a| a.name)
-    }
-
-    unsafe fn get_active_uniforms(&self, program: &Self::Program) -> u32 {
-        self.context.get_active_uniforms(*program)
-    }
-
-    unsafe fn get_active_uniform_name(
-        &self,
-        program: &Self::Program,
-        index: u32,
-    ) -> Option<String> {
-        self.context
-            .get_active_uniform(*program, index)
-            .map(|u| u.name)
-    }
-
-    unsafe fn get_attrib_location(&self, program: &Self::Program, name: &str) -> Option<u32> {
-        self.context.get_attrib_location(*program, name)
-    }
-
-    unsafe fn get_uniform_location(
-        &self,
-        program: &Self::Program,
-        name: &str,
-    ) -> Option<Self::UniformLocation> {
-        self.context.get_uniform_location(*program, name)
     }
 
     unsafe fn get_uniform_block_index(&self, program: &Self::Program, name: &str) -> Option<u32> {

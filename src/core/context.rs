@@ -79,6 +79,19 @@ impl TextureFormat {
 }
 
 ///
+/// The result of compiling and linking a shader program: the backend-specific program handle
+/// together with the reflected vertex attribute and uniform locations.
+///
+pub struct CompiledProgram<C: Context> {
+    /// The backend-specific program handle.
+    pub program: C::Program,
+    /// Map from active vertex attribute name to its location.
+    pub attributes: HashMap<String, u32>,
+    /// Map from active uniform name to its backend-specific location.
+    pub uniforms: HashMap<String, C::UniformLocation>,
+}
+
+///
 /// The graphics context abstraction which enables the [core](crate::core) module (and everything
 /// built on top of it) to be generic over the underlying graphics backend, for example the
 /// OpenGL/WebGL based [GlowContext] or the [WgpuContext].
@@ -512,74 +525,25 @@ pub trait Context: Clone + std::fmt::Debug {
     // Shaders and programs
     // ------------------------------------------------------------------
 
-    /// Creates a new shader of the given type.
-    unsafe fn create_shader(&self, shader_type: u32) -> Result<Self::Shader, String>;
-
-    /// Deletes the given shader.
-    fn delete_shader(&self, shader: &Self::Shader);
-
-    /// Sets the source of the given shader.
-    unsafe fn shader_source(&self, shader: &Self::Shader, source: &str);
-
-    /// Compiles the given shader.
-    unsafe fn compile_shader(&self, shader: &Self::Shader);
-
-    /// Returns the info log for the given shader.
-    unsafe fn get_shader_info_log(&self, shader: &Self::Shader) -> String;
-
-    /// Creates a new shader program.
-    unsafe fn create_program(&self) -> Result<Self::Program, String>;
+    ///
+    /// Compiles and links a shader program from the given vertex and fragment shader GLSL source,
+    /// returning the program handle together with its reflected vertex attribute and uniform
+    /// locations. The backend is responsible for adding any required source header (e.g. the GLSL
+    /// version directive).
+    ///
+    fn create_program(
+        &self,
+        vertex_shader_source: &str,
+        fragment_shader_source: &str,
+    ) -> Result<CompiledProgram<Self>, CoreError>
+    where
+        Self: Sized;
 
     /// Deletes the given shader program.
     fn delete_program(&self, program: &Self::Program);
 
-    /// Attaches the given shader to the given program.
-    unsafe fn attach_shader(&self, program: &Self::Program, shader: &Self::Shader);
-
-    /// Detaches the given shader from the given program.
-    unsafe fn detach_shader(&self, program: &Self::Program, shader: &Self::Shader);
-
-    /// Links the given program.
-    unsafe fn link_program(&self, program: &Self::Program);
-
-    /// Returns whether the given program was linked successfully.
-    unsafe fn get_program_link_status(&self, program: &Self::Program) -> bool;
-
-    /// Returns the info log for the given program.
-    unsafe fn get_program_info_log(&self, program: &Self::Program) -> String;
-
     /// Makes the given program (or none) the current program.
     unsafe fn use_program(&self, program: Option<&Self::Program>);
-
-    /// Returns the number of active attributes for the given program.
-    unsafe fn get_active_attributes(&self, program: &Self::Program) -> u32;
-
-    /// Returns the name of the active attribute at the given index.
-    unsafe fn get_active_attribute_name(
-        &self,
-        program: &Self::Program,
-        index: u32,
-    ) -> Option<String>;
-
-    /// Returns the number of active uniforms for the given program.
-    unsafe fn get_active_uniforms(&self, program: &Self::Program) -> u32;
-
-    /// Returns the name of the active uniform at the given index.
-    unsafe fn get_active_uniform_name(
-        &self,
-        program: &Self::Program,
-        index: u32,
-    ) -> Option<String>;
-
-    /// Returns the location of the attribute with the given name.
-    unsafe fn get_attrib_location(&self, program: &Self::Program, name: &str) -> Option<u32>;
-
-    /// Returns the location of the uniform with the given name.
-    unsafe fn get_uniform_location(
-        &self,
-        program: &Self::Program,
-        name: &str,
-    ) -> Option<Self::UniformLocation>;
 
     /// Returns the index of the uniform block with the given name.
     unsafe fn get_uniform_block_index(&self, program: &Self::Program, name: &str) -> Option<u32>;

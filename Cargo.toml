@@ -22,7 +22,7 @@ window = [ "winit", "wasm-bindgen", "serde", "serde-wasm-bindgen", "web-sys"] # 
 egui-gui = ["egui_glow", "egui"] # Additional GUI features 
 text = ["swash", "lyon"] # Text mesh generation features
 gl = ["glutin"]
-wgpu = ["dep:wgpu", "pollster"]
+wgpu = ["dep:wgpu", "pollster", "wgpu/glsl"]
 
 [dependencies]
 glow = "0.17"

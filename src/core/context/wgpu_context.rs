@@ -8,6 +8,34 @@ pub struct Pass {
     render_pass: wgpu::RenderPass<'static>,
 }
 
+///
+/// A compiled wgpu shader program. Since a [wgpu::RenderPipeline] can only be built once the vertex
+/// layout and render target formats are known (at draw time), this holds the compiled shader
+/// modules; the pipeline is created lazily by the (not yet implemented) draw path.
+///
+#[derive(Clone, Debug)]
+pub struct WgpuProgram {
+    /// The compiled vertex shader module.
+    pub vertex: Arc<wgpu::ShaderModule>,
+    /// The compiled fragment shader module.
+    pub fragment: Arc<wgpu::ShaderModule>,
+}
+
+fn compile_glsl(
+    device: &wgpu::Device,
+    source: &str,
+    stage: wgpu::naga::ShaderStage,
+) -> wgpu::ShaderModule {
+    device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: None,
+        source: wgpu::ShaderSource::Glsl {
+            shader: Cow::Owned(source.to_owned()),
+            stage,
+            defines: Default::default(),
+        },
+    })
+}
+
 #[derive(Clone)]
 pub struct WgpuContext {
     pub device: Arc<wgpu::Device>,
@@ -147,7 +175,7 @@ impl Context for WgpuContext {
     type Renderbuffer = wgpu::Texture;
     type Framebuffer = wgpu::TextureView;
     type Shader = wgpu::ShaderModule;
-    type Program = wgpu::RenderPipeline;
+    type Program = WgpuProgram;
     type VertexArray = ();
     type UniformLocation = ();
 
@@ -661,91 +689,40 @@ impl Context for WgpuContext {
         todo!()
     }
 
-    unsafe fn create_shader(&self, _shader_type: u32) -> Result<Self::Shader, String> {
-        todo!()
-    }
-
-    fn delete_shader(&self, _shader: &Self::Shader) {
-        // No-op: wgpu resources are freed via RAII when the handle is dropped.
-    }
-
-    unsafe fn shader_source(&self, _shader: &Self::Shader, _source: &str) {
-        todo!()
-    }
-
-    unsafe fn compile_shader(&self, _shader: &Self::Shader) {
-        todo!()
-    }
-
-    unsafe fn get_shader_info_log(&self, _shader: &Self::Shader) -> String {
-        todo!()
-    }
-
-    unsafe fn create_program(&self) -> Result<Self::Program, String> {
-        todo!()
+    fn create_program(
+        &self,
+        vertex_shader_source: &str,
+        fragment_shader_source: &str,
+    ) -> Result<CompiledProgram<Self>, CoreError> {
+        // naga's GLSL frontend requires a version directive; match the desktop GL header.
+        let header = "#version 330 core\n";
+        let vertex = compile_glsl(
+            &self.device,
+            &format!("{}{}", header, vertex_shader_source),
+            wgpu::naga::ShaderStage::Vertex,
+        );
+        let fragment = compile_glsl(
+            &self.device,
+            &format!("{}{}", header, fragment_shader_source),
+            wgpu::naga::ShaderStage::Fragment,
+        );
+        // Reflection (active attributes/uniforms) is part of the not yet implemented draw path, so
+        // the maps are left empty for now.
+        Ok(CompiledProgram {
+            program: WgpuProgram {
+                vertex: Arc::new(vertex),
+                fragment: Arc::new(fragment),
+            },
+            attributes: HashMap::new(),
+            uniforms: HashMap::new(),
+        })
     }
 
     fn delete_program(&self, _program: &Self::Program) {
         // No-op: wgpu resources are freed via RAII when the handle is dropped.
     }
 
-    unsafe fn attach_shader(&self, _program: &Self::Program, _shader: &Self::Shader) {
-        todo!()
-    }
-
-    unsafe fn detach_shader(&self, _program: &Self::Program, _shader: &Self::Shader) {
-        todo!()
-    }
-
-    unsafe fn link_program(&self, _program: &Self::Program) {
-        todo!()
-    }
-
-    unsafe fn get_program_link_status(&self, _program: &Self::Program) -> bool {
-        todo!()
-    }
-
-    unsafe fn get_program_info_log(&self, _program: &Self::Program) -> String {
-        todo!()
-    }
-
     unsafe fn use_program(&self, _program: Option<&Self::Program>) {
-        todo!()
-    }
-
-    unsafe fn get_active_attributes(&self, _program: &Self::Program) -> u32 {
-        todo!()
-    }
-
-    unsafe fn get_active_attribute_name(
-        &self,
-        _program: &Self::Program,
-        _index: u32,
-    ) -> Option<String> {
-        todo!()
-    }
-
-    unsafe fn get_active_uniforms(&self, _program: &Self::Program) -> u32 {
-        todo!()
-    }
-
-    unsafe fn get_active_uniform_name(
-        &self,
-        _program: &Self::Program,
-        _index: u32,
-    ) -> Option<String> {
-        todo!()
-    }
-
-    unsafe fn get_attrib_location(&self, _program: &Self::Program, _name: &str) -> Option<u32> {
-        todo!()
-    }
-
-    unsafe fn get_uniform_location(
-        &self,
-        _program: &Self::Program,
-        _name: &str,
-    ) -> Option<Self::UniformLocation> {
         todo!()
     }
 
