@@ -56,6 +56,20 @@ fn texture_format_to_gl_format(format: TextureFormat) -> u32 {
     }
 }
 
+/// Whether a GL attribute data type is an integer type, which must be uploaded with the integer
+/// attribute pointer (unless it is to be normalized into floating point).
+fn is_integer_attribute(data_type: u32) -> bool {
+    matches!(
+        data_type,
+        crate::context::UNSIGNED_BYTE
+            | crate::context::BYTE
+            | crate::context::UNSIGNED_SHORT
+            | crate::context::SHORT
+            | crate::context::UNSIGNED_INT
+            | crate::context::INT
+    )
+}
+
 fn texture_format_to_gl_type(format: TextureFormat) -> u32 {
     match format {
         TextureFormat::R8 | TextureFormat::Rg8 | TextureFormat::Rgb8 | TextureFormat::Rgba8 => {
@@ -76,15 +90,10 @@ impl Context for GlowContext {
     type Framebuffer = glow::Framebuffer;
     type Shader = glow::Shader;
     type Program = glow::Program;
-    type VertexArray = glow::VertexArray;
     type UniformLocation = glow::UniformLocation;
 
     fn program_cache(&self) -> &RwLock<HashMap<Vec<u8>, Program<Self>>> {
         &self.programs
-    }
-
-    fn vao(&self) -> Self::VertexArray {
-        self.vao
     }
 
     fn is_embedded(&self) -> bool {
@@ -1042,45 +1051,32 @@ impl Context for GlowContext {
         self.context.uniform_block_binding(*program, index, binding);
     }
 
-    unsafe fn bind_vertex_array(&self, vertex_array: Option<&Self::VertexArray>) {
-        self.context.bind_vertex_array(vertex_array.copied());
-    }
-
-    unsafe fn enable_vertex_attrib_array(&self, index: u32) {
-        self.context.enable_vertex_attrib_array(index);
-    }
-
-    unsafe fn disable_vertex_attrib_array(&self, index: u32) {
-        self.context.disable_vertex_attrib_array(index);
-    }
-
-    unsafe fn vertex_attrib_pointer_i32(
+    unsafe fn use_vertex_buffer(
         &self,
-        index: u32,
-        size: i32,
+        location: u32,
+        buffer: &Self::Buffer,
         data_type: u32,
-        stride: i32,
-        offset: i32,
-    ) {
-        self.context
-            .vertex_attrib_pointer_i32(index, size, data_type, stride, offset);
-    }
-
-    unsafe fn vertex_attrib_pointer_f32(
-        &self,
-        index: u32,
-        size: i32,
-        data_type: u32,
+        size: u32,
         normalized: bool,
-        stride: i32,
-        offset: i32,
     ) {
-        self.context
-            .vertex_attrib_pointer_f32(index, size, data_type, normalized, stride, offset);
+        self.use_attribute_buffer(location, buffer, data_type, size, normalized, 0);
     }
 
-    unsafe fn vertex_attrib_divisor(&self, index: u32, divisor: u32) {
-        self.context.vertex_attrib_divisor(index, divisor);
+    unsafe fn use_instance_buffer(
+        &self,
+        location: u32,
+        buffer: &Self::Buffer,
+        data_type: u32,
+        size: u32,
+        normalized: bool,
+    ) {
+        self.use_attribute_buffer(location, buffer, data_type, size, normalized, 1);
+    }
+
+    unsafe fn clear_vertex_attributes(&self, locations: &[u32]) {
+        for &location in locations {
+            self.context.disable_vertex_attrib_array(location);
+        }
     }
 
     unsafe fn draw_arrays(&self, mode: u32, first: i32, count: i32) {
@@ -1285,14 +1281,43 @@ impl GlowContext {
             }
             context.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
             context.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
-            // Create one Vertex Array Object which is then reused all the time.
-            context.create_vertex_array()?
+            // Create one Vertex Array Object which is then bound once and reused all the time; the
+            // VAO is an internal implementation detail and never exposed outside this context.
+            let vao = context.create_vertex_array()?;
+            context.bind_vertex_array(Some(vao));
+            vao
         };
         Ok(Self {
             vao,
             context: Arc::new(context),
             programs: Arc::new(RwLock::new(HashMap::new())),
         })
+    }
+
+    /// Binds `buffer` as the array buffer and points the vertex attribute at `location` into it,
+    /// choosing the integer or floating-point attribute pointer based on `data_type`/`normalized`.
+    /// A `divisor` of 0 makes it per-vertex, 1 per-instance.
+    unsafe fn use_attribute_buffer(
+        &self,
+        location: u32,
+        buffer: &glow::Buffer,
+        data_type: u32,
+        size: u32,
+        normalized: bool,
+        divisor: u32,
+    ) {
+        self.context
+            .bind_buffer(crate::context::ARRAY_BUFFER, Some(*buffer));
+        self.context.enable_vertex_attrib_array(location);
+        if !normalized && is_integer_attribute(data_type) {
+            self.context
+                .vertex_attrib_pointer_i32(location, size as i32, data_type, 0, 0);
+        } else {
+            self.context
+                .vertex_attrib_pointer_f32(location, size as i32, data_type, normalized, 0, 0);
+        }
+        self.context.vertex_attrib_divisor(location, divisor);
+        self.context.bind_buffer(crate::context::ARRAY_BUFFER, None);
     }
 
     ///

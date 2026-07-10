@@ -499,12 +499,7 @@ pub fn apply_screen_material<C: Context>(
         }
     });
     material.use_uniforms(program, &viewer, lights);
-    full_screen_draw(
-        context,
-        program,
-        material.render_states(),
-        viewer.viewport(),
-    );
+    full_screen_draw(program, material.render_states(), viewer.viewport());
 }
 
 ///
@@ -538,7 +533,7 @@ pub fn apply_screen_effect<C: Context>(
         }
     });
     effect.use_uniforms(program, &viewer, lights, color_texture, depth_texture);
-    full_screen_draw(context, program, effect.render_states(), viewer.viewport());
+    full_screen_draw(program, effect.render_states(), viewer.viewport());
 }
 
 ///

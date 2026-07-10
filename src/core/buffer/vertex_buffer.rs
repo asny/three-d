@@ -60,7 +60,7 @@ impl<T: BufferDataType, C: Context> VertexBuffer<T, C> {
         self.buffer.attribute_count()
     }
 
-    pub(in crate::core) fn bind(&self) {
-        self.buffer.bind();
+    pub(in crate::core) fn use_at_location(&self, location: u32) {
+        self.buffer.use_vertex_attribute(location);
     }
 }

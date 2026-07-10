@@ -88,10 +88,27 @@ impl<T: BufferDataType, C: Context> Buffer<T, C> {
         self.attribute_count
     }
 
-    pub fn bind(&self) {
+    pub(in crate::core) fn use_vertex_attribute(&self, location: u32) {
         unsafe {
-            self.context
-                .bind_buffer(crate::context::ARRAY_BUFFER, Some(&self.id));
+            self.context.use_vertex_buffer(
+                location,
+                &self.id,
+                T::data_type(),
+                T::size(),
+                T::normalized(),
+            );
+        }
+    }
+
+    pub(in crate::core) fn use_instance_attribute(&self, location: u32) {
+        unsafe {
+            self.context.use_instance_buffer(
+                location,
+                &self.id,
+                T::data_type(),
+                T::size(),
+                T::normalized(),
+            );
         }
     }
 }

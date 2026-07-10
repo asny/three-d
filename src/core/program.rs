@@ -256,39 +256,8 @@ impl<C: Context> Program<C> {
     ///
     pub fn use_vertex_attribute<T: BufferDataType>(&self, name: &str, buffer: &VertexBuffer<T, C>) {
         if buffer.count() > 0 {
-            buffer.bind();
             let loc = self.location(name);
-            unsafe {
-                self.context.bind_vertex_array(Some(&self.context.vao()));
-                self.context.enable_vertex_attrib_array(loc);
-                if !T::normalized()
-                    && (T::data_type() == crate::context::UNSIGNED_BYTE
-                        || T::data_type() == crate::context::BYTE
-                        || T::data_type() == crate::context::UNSIGNED_SHORT
-                        || T::data_type() == crate::context::SHORT
-                        || T::data_type() == crate::context::UNSIGNED_INT
-                        || T::data_type() == crate::context::INT)
-                {
-                    self.context.vertex_attrib_pointer_i32(
-                        loc,
-                        T::size() as i32,
-                        T::data_type(),
-                        0,
-                        0,
-                    );
-                } else {
-                    self.context.vertex_attrib_pointer_f32(
-                        loc,
-                        T::size() as i32,
-                        T::data_type(),
-                        T::normalized(),
-                        0,
-                        0,
-                    );
-                }
-                self.context.vertex_attrib_divisor(loc, 0);
-                self.context.bind_buffer(crate::context::ARRAY_BUFFER, None);
-            }
+            buffer.use_at_location(loc);
             self.unuse_program();
         }
     }
@@ -308,39 +277,8 @@ impl<C: Context> Program<C> {
         buffer: &InstanceBuffer<T, C>,
     ) {
         if buffer.count() > 0 {
-            buffer.bind();
             let loc = self.location(name);
-            unsafe {
-                self.context.bind_vertex_array(Some(&self.context.vao()));
-                self.context.enable_vertex_attrib_array(loc);
-                if !T::normalized()
-                    && (T::data_type() == crate::context::UNSIGNED_BYTE
-                        || T::data_type() == crate::context::BYTE
-                        || T::data_type() == crate::context::UNSIGNED_SHORT
-                        || T::data_type() == crate::context::SHORT
-                        || T::data_type() == crate::context::UNSIGNED_INT
-                        || T::data_type() == crate::context::INT)
-                {
-                    self.context.vertex_attrib_pointer_i32(
-                        loc,
-                        T::size() as i32,
-                        T::data_type(),
-                        0,
-                        0,
-                    );
-                } else {
-                    self.context.vertex_attrib_pointer_f32(
-                        loc,
-                        T::size() as i32,
-                        T::data_type(),
-                        T::normalized(),
-                        0,
-                        0,
-                    );
-                }
-                self.context.vertex_attrib_divisor(loc, 1);
-                self.context.bind_buffer(crate::context::ARRAY_BUFFER, None);
-            }
+            buffer.use_at_location(loc);
             self.unuse_program();
         }
     }
@@ -483,10 +421,8 @@ impl<C: Context> Program<C> {
         draw();
 
         unsafe {
-            for location in self.attributes.values() {
-                self.context.disable_vertex_attrib_array(*location);
-            }
-            self.context.bind_vertex_array(None);
+            let locations: Vec<u32> = self.attributes.values().copied().collect();
+            self.context.clear_vertex_attributes(&locations);
         }
 
         self.unuse_program();

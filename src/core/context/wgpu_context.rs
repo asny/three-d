@@ -100,7 +100,6 @@ struct RecordedAttribute {
 #[derive(Default)]
 struct DrawState {
     program: Option<WgpuProgram>,
-    array_buffer: Option<wgpu::Buffer>,
     element_buffer: Option<wgpu::Buffer>,
     attributes: Vec<RecordedAttribute>,
     /// CPU staging for each `_Globals` uniform block, keyed by block binding.
@@ -695,14 +694,11 @@ impl Context for WgpuContext {
     type Framebuffer = wgpu::TextureView;
     type Shader = wgpu::ShaderModule;
     type Program = WgpuProgram;
-    type VertexArray = ();
     type UniformLocation = WgpuUniformLocation;
 
     fn program_cache(&self) -> &RwLock<HashMap<Vec<u8>, Program<Self>>> {
         &self.programs
     }
-
-    fn vao(&self) -> Self::VertexArray {}
 
     fn is_embedded(&self) -> bool {
         false
@@ -729,13 +725,10 @@ impl Context for WgpuContext {
     }
 
     unsafe fn bind_buffer(&self, target: u32, buffer: Option<&Self::Buffer>) {
-        // Recorder: remember which buffer is bound so `vertex_attrib_pointer_*` and the draw path
-        // can pick it up.
-        let mut state = self.draw_state.write().unwrap();
-        match target {
-            crate::context::ARRAY_BUFFER => state.array_buffer = buffer.cloned(),
-            crate::context::ELEMENT_ARRAY_BUFFER => state.element_buffer = buffer.cloned(),
-            _ => {}
+        // Recorder: remember the bound element buffer so the draw path can pick it up. Vertex
+        // buffers are recorded directly by `use_vertex_buffer`/`use_instance_buffer`.
+        if target == crate::context::ELEMENT_ARRAY_BUFFER {
+            self.draw_state.write().unwrap().element_buffer = buffer.cloned();
         }
     }
 
@@ -1294,51 +1287,45 @@ impl Context for WgpuContext {
 
     unsafe fn uniform_block_binding(&self, _program: &Self::Program, _index: u32, _binding: u32) {}
 
-    unsafe fn bind_vertex_array(&self, vertex_array: Option<&Self::VertexArray>) {
-        // Recorder: three-d calls `bind_vertex_array(None)` after a draw to tear down attributes, so
-        // that is where we clear the recorded attributes for the next draw.
-        if vertex_array.is_none() {
-            self.draw_state.write().unwrap().attributes.clear();
-        }
-    }
-
-    unsafe fn enable_vertex_attrib_array(&self, _index: u32) {}
-
-    unsafe fn disable_vertex_attrib_array(&self, _index: u32) {}
-
-    unsafe fn vertex_attrib_pointer_i32(
+    unsafe fn use_vertex_buffer(
         &self,
-        index: u32,
-        size: i32,
+        location: u32,
+        buffer: &Self::Buffer,
         data_type: u32,
-        _stride: i32,
-        _offset: i32,
-    ) {
-        self.record_attribute(index, size, data_type, false);
-    }
-
-    unsafe fn vertex_attrib_pointer_f32(
-        &self,
-        index: u32,
-        size: i32,
-        data_type: u32,
+        size: u32,
         normalized: bool,
-        _stride: i32,
-        _offset: i32,
     ) {
-        self.record_attribute(index, size, data_type, normalized);
+        self.record_attribute(
+            location,
+            buffer,
+            size as i32,
+            data_type,
+            normalized,
+            wgpu::VertexStepMode::Vertex,
+        );
     }
 
-    unsafe fn vertex_attrib_divisor(&self, index: u32, divisor: u32) {
-        // Recorder: a non-zero divisor marks the attribute as per-instance.
-        let mut state = self.draw_state.write().unwrap();
-        if let Some(attr) = state.attributes.iter_mut().find(|a| a.location == index) {
-            attr.step_mode = if divisor == 0 {
-                wgpu::VertexStepMode::Vertex
-            } else {
-                wgpu::VertexStepMode::Instance
-            };
-        }
+    unsafe fn use_instance_buffer(
+        &self,
+        location: u32,
+        buffer: &Self::Buffer,
+        data_type: u32,
+        size: u32,
+        normalized: bool,
+    ) {
+        self.record_attribute(
+            location,
+            buffer,
+            size as i32,
+            data_type,
+            normalized,
+            wgpu::VertexStepMode::Instance,
+        );
+    }
+
+    unsafe fn clear_vertex_attributes(&self, _locations: &[u32]) {
+        // Recorder: drop the recorded attributes so the next draw starts clean.
+        self.draw_state.write().unwrap().attributes.clear();
     }
 
     unsafe fn draw_arrays(&self, _mode: u32, first: i32, count: i32) {
@@ -1595,22 +1582,27 @@ impl WgpuContext {
     }
 
     /// Records a vertex attribute referencing the currently bound array buffer.
-    fn record_attribute(&self, index: u32, size: i32, data_type: u32, normalized: bool) {
-        let mut state = self.draw_state.write().unwrap();
-        let Some(buffer) = state.array_buffer.clone() else {
-            return;
-        };
+    fn record_attribute(
+        &self,
+        location: u32,
+        buffer: &wgpu::Buffer,
+        size: i32,
+        data_type: u32,
+        normalized: bool,
+        step_mode: wgpu::VertexStepMode,
+    ) {
         let format = gl_to_vertex_format(size, data_type, normalized);
-        if let Some(attr) = state.attributes.iter_mut().find(|a| a.location == index) {
-            attr.buffer = buffer;
+        let mut state = self.draw_state.write().unwrap();
+        if let Some(attr) = state.attributes.iter_mut().find(|a| a.location == location) {
+            attr.buffer = buffer.clone();
             attr.format = format;
-            attr.step_mode = wgpu::VertexStepMode::Vertex;
+            attr.step_mode = step_mode;
         } else {
             state.attributes.push(RecordedAttribute {
-                location: index,
-                buffer,
+                location,
+                buffer: buffer.clone(),
                 format,
-                step_mode: wgpu::VertexStepMode::Vertex,
+                step_mode,
             });
         }
     }
@@ -1962,11 +1954,7 @@ void main() {
             // Bind program + attribute exactly as Program::use_vertex_attribute does.
             context.use_program(Some(&program));
             let loc = compiled.attributes["position"];
-            context.bind_buffer(crate::context::ARRAY_BUFFER, Some(&vbo));
-            context.enable_vertex_attrib_array(loc);
-            context.vertex_attrib_pointer_f32(loc, 3, crate::context::FLOAT, false, 0, 0);
-            context.vertex_attrib_divisor(loc, 0);
-            context.bind_buffer(crate::context::ARRAY_BUFFER, None);
+            context.use_vertex_buffer(loc, &vbo, crate::context::FLOAT, 3, false);
 
             // Uniforms.
             let identity: [f32; 16] = [
@@ -1993,8 +1981,7 @@ void main() {
 
             // Draw + teardown (mirrors Program::draw_with).
             context.draw_arrays(crate::context::TRIANGLES, 0, 3);
-            context.disable_vertex_attrib_array(loc);
-            context.bind_vertex_array(None);
+            context.clear_vertex_attributes(&[loc]);
             context.use_program(None);
         }
         context.end_render_pass();

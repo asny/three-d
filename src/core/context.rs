@@ -115,8 +115,6 @@ pub trait Context: Clone + std::fmt::Debug {
     type Shader: Clone + std::fmt::Debug;
     /// The backend specific shader program handle type.
     type Program: Clone + std::fmt::Debug;
-    /// The backend specific vertex array object handle type.
-    type VertexArray: Clone + std::fmt::Debug;
     /// The backend specific uniform location handle type.
     type UniformLocation: Clone + std::fmt::Debug;
 
@@ -126,11 +124,6 @@ pub trait Context: Clone + std::fmt::Debug {
     fn program_cache(&self) -> &RwLock<HashMap<Vec<u8>, Program<Self>>>
     where
         Self: Sized;
-
-    ///
-    /// Returns the vertex array object which is reused for all rendering.
-    ///
-    fn vao(&self) -> Self::VertexArray;
 
     ///
     /// Whether the underlying context is an embedded (OpenGL ES/WebGL) context.
@@ -563,38 +556,32 @@ pub trait Context: Clone + std::fmt::Debug {
     // Vertex attributes
     // ------------------------------------------------------------------
 
-    /// Binds the given vertex array object (or none).
-    unsafe fn bind_vertex_array(&self, vertex_array: Option<&Self::VertexArray>);
-
-    /// Enables the vertex attribute array at the given index.
-    unsafe fn enable_vertex_attrib_array(&self, index: u32);
-
-    /// Disables the vertex attribute array at the given index.
-    unsafe fn disable_vertex_attrib_array(&self, index: u32);
-
-    /// Defines an integer vertex attribute.
-    unsafe fn vertex_attrib_pointer_i32(
+    /// Associates the given vertex buffer with the vertex shader attribute at `location`, so that
+    /// each value is used once per vertex. `data_type`, `size` (number of components) and
+    /// `normalized` describe the layout of one attribute value. The vertex array machinery this
+    /// requires is an internal detail of each backend.
+    unsafe fn use_vertex_buffer(
         &self,
-        index: u32,
-        size: i32,
+        location: u32,
+        buffer: &Self::Buffer,
         data_type: u32,
-        stride: i32,
-        offset: i32,
-    );
-
-    /// Defines a floating point vertex attribute.
-    unsafe fn vertex_attrib_pointer_f32(
-        &self,
-        index: u32,
-        size: i32,
-        data_type: u32,
+        size: u32,
         normalized: bool,
-        stride: i32,
-        offset: i32,
     );
 
-    /// Sets the instancing divisor for the vertex attribute at the given index.
-    unsafe fn vertex_attrib_divisor(&self, index: u32, divisor: u32);
+    /// Same as [Context::use_vertex_buffer] except each value is used once per instance.
+    unsafe fn use_instance_buffer(
+        &self,
+        location: u32,
+        buffer: &Self::Buffer,
+        data_type: u32,
+        size: u32,
+        normalized: bool,
+    );
+
+    /// Tears down the vertex attributes at the given locations after a draw, undoing the state set
+    /// up by [Context::use_vertex_buffer] and [Context::use_instance_buffer].
+    unsafe fn clear_vertex_attributes(&self, locations: &[u32]);
 
     // ------------------------------------------------------------------
     // Drawing
