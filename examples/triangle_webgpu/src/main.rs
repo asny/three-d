@@ -9,14 +9,10 @@ use three_d::*;
 
 pub async fn run() {
     // Create a window (a canvas on web)
-    let window = Window::new(WindowSettings {
+    let window = Window::<WgpuSurface>::new(WindowSettings {
         title: "Core Triangle!".to_string(),
         #[cfg(not(target_arch = "wasm32"))]
         max_size: Some((1280, 720)),
-        surface_settings: SurfaceSettings {
-            backend: Backend::Wgpu,
-            ..Default::default()
-        },
         ..Default::default()
     })
     .unwrap();
