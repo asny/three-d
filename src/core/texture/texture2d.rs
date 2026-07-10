@@ -71,26 +71,25 @@ impl<C: Context> Texture2D<C> {
         wrap_s: Wrapping,
         wrap_t: Wrapping,
     ) -> Self {
-        unsafe {
-            Self::new_unchecked::<T>(
-                context,
-                width,
-                height,
-                min_filter,
-                mag_filter,
-                mipmap,
-                wrap_s,
-                wrap_t,
-                |texture| {
-                    context.tex_storage_2d(
-                        crate::context::TEXTURE_2D,
-                        texture.number_of_mip_maps() as i32,
-                        T::internal_format(),
-                        width as i32,
-                        height as i32,
-                    );
-                },
-            )
+        let number_of_mip_maps = calculate_number_of_mip_maps::<T>(mipmap, width, height, None);
+        let id = context.create_texture_2d(
+            T::texture_format(),
+            width,
+            height,
+            number_of_mip_maps,
+            min_filter,
+            mag_filter,
+            mipmap,
+            wrap_s,
+            wrap_t,
+        );
+        Self {
+            context: context.clone(),
+            id,
+            width,
+            height,
+            number_of_mip_maps,
+            data_byte_size: std::mem::size_of::<T>(),
         }
     }
 
@@ -103,23 +102,17 @@ impl<C: Context> Texture2D<C> {
     ///
     pub fn fill<T: TextureDataType>(&self, data: &[T]) {
         check_data_length::<T>(self.width, self.height, 1, self.data_byte_size, data.len());
-        self.bind();
         let mut data = data.to_owned();
         flip_y(&mut data, self.width as usize, self.height as usize);
-        unsafe {
-            self.context.tex_sub_image_2d(
-                crate::context::TEXTURE_2D,
-                0,
-                0,
-                0,
-                self.width as i32,
-                self.height as i32,
-                format_from_data_type::<T>(),
-                T::data_type(),
-                to_byte_slice(&data),
-            );
-        }
-        self.generate_mip_maps();
+        self.context.write_texture_2d(
+            &self.id,
+            T::texture_format(),
+            self.width,
+            self.height,
+            to_byte_slice(&data),
+        );
+        self.context
+            .generate_mipmaps_2d(&self.id, self.number_of_mip_maps);
     }
 
     ///

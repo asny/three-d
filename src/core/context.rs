@@ -27,6 +27,58 @@ pub enum BufferTarget {
 }
 
 ///
+/// A backend-neutral description of the pixel format of a texture. Each backend maps this to its
+/// own representation (GL internal/format/type enums or a [wgpu::TextureFormat]).
+///
+#[allow(missing_docs)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextureFormat {
+    R8,
+    Rg8,
+    Rgb8,
+    Rgba8,
+    R16F,
+    Rg16F,
+    Rgb16F,
+    Rgba16F,
+    R32F,
+    Rg32F,
+    Rgb32F,
+    Rgba32F,
+    Depth16,
+    Depth24,
+    Depth32F,
+}
+
+impl TextureFormat {
+    /// The number of channels (1-4). Depth formats report 1.
+    pub fn channels(&self) -> u32 {
+        match self {
+            Self::R8 | Self::R16F | Self::R32F => 1,
+            Self::Rg8 | Self::Rg16F | Self::Rg32F => 2,
+            Self::Rgb8 | Self::Rgb16F | Self::Rgb32F => 3,
+            Self::Rgba8 | Self::Rgba16F | Self::Rgba32F => 4,
+            Self::Depth16 | Self::Depth24 | Self::Depth32F => 1,
+        }
+    }
+
+    /// The size in bytes of a single channel component.
+    pub fn bytes_per_component(&self) -> u32 {
+        match self {
+            Self::R8 | Self::Rg8 | Self::Rgb8 | Self::Rgba8 => 1,
+            Self::R16F | Self::Rg16F | Self::Rgb16F | Self::Rgba16F | Self::Depth16 => 2,
+            Self::R32F | Self::Rg32F | Self::Rgb32F | Self::Rgba32F | Self::Depth24
+            | Self::Depth32F => 4,
+        }
+    }
+
+    /// Whether this is a depth format.
+    pub fn is_depth(&self) -> bool {
+        matches!(self, Self::Depth16 | Self::Depth24 | Self::Depth32F)
+    }
+}
+
+///
 /// The graphics context abstraction which enables the [core](crate::core) module (and everything
 /// built on top of it) to be generic over the underlying graphics backend, for example the
 /// OpenGL/WebGL based [GlowContext] or the [WgpuContext].
@@ -109,6 +161,40 @@ pub trait Context: Clone + std::fmt::Debug {
 
     /// Deletes the given texture.
     fn delete_texture(&self, texture: &Self::Texture);
+
+    ///
+    /// Creates a 2D texture with immutable storage for the given format, size and number of mip
+    /// levels, and configures its sampling parameters.
+    ///
+    #[allow(clippy::too_many_arguments)]
+    fn create_texture_2d(
+        &self,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        mip_levels: u32,
+        min_filter: Interpolation,
+        mag_filter: Interpolation,
+        mipmap: Option<Mipmap>,
+        wrap_s: Wrapping,
+        wrap_t: Wrapping,
+    ) -> Self::Texture;
+
+    ///
+    /// Writes the given level-0 pixel `data` into the given 2D texture. The `data` must match the
+    /// given `format` and size.
+    ///
+    fn write_texture_2d(
+        &self,
+        texture: &Self::Texture,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        data: &[u8],
+    );
+
+    /// Generates mip maps for the given 2D texture if it has more than one mip level.
+    fn generate_mipmaps_2d(&self, texture: &Self::Texture, mip_levels: u32);
 
     /// Binds the given texture to the given target.
     unsafe fn bind_texture(&self, target: u32, texture: Option<&Self::Texture>);

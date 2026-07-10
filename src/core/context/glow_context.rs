@@ -14,6 +14,52 @@ pub struct GlowContext {
     programs: Arc<RwLock<HashMap<Vec<u8>, Program<GlowContext>>>>,
 }
 
+fn texture_format_to_gl_internal(format: TextureFormat) -> u32 {
+    match format {
+        TextureFormat::R8 => crate::context::R8,
+        TextureFormat::Rg8 => crate::context::RG8,
+        TextureFormat::Rgb8 => crate::context::RGB8,
+        TextureFormat::Rgba8 => crate::context::RGBA8,
+        TextureFormat::R16F => crate::context::R16F,
+        TextureFormat::Rg16F => crate::context::RG16F,
+        TextureFormat::Rgb16F => crate::context::RGB16F,
+        TextureFormat::Rgba16F => crate::context::RGBA16F,
+        TextureFormat::R32F => crate::context::R32F,
+        TextureFormat::Rg32F => crate::context::RG32F,
+        TextureFormat::Rgb32F => crate::context::RGB32F,
+        TextureFormat::Rgba32F => crate::context::RGBA32F,
+        TextureFormat::Depth16 => crate::context::DEPTH_COMPONENT16,
+        TextureFormat::Depth24 => crate::context::DEPTH_COMPONENT24,
+        TextureFormat::Depth32F => crate::context::DEPTH_COMPONENT32F,
+    }
+}
+
+fn texture_format_to_gl_format(format: TextureFormat) -> u32 {
+    if format.is_depth() {
+        return crate::context::DEPTH_COMPONENT;
+    }
+    match format.channels() {
+        1 => crate::context::RED,
+        2 => crate::context::RG,
+        3 => crate::context::RGB,
+        4 => crate::context::RGBA,
+        _ => unreachable!(),
+    }
+}
+
+fn texture_format_to_gl_type(format: TextureFormat) -> u32 {
+    match format {
+        TextureFormat::R8 | TextureFormat::Rg8 | TextureFormat::Rgb8 | TextureFormat::Rgba8 => {
+            crate::context::UNSIGNED_BYTE
+        }
+        TextureFormat::R16F
+        | TextureFormat::Rg16F
+        | TextureFormat::Rgb16F
+        | TextureFormat::Rgba16F => crate::context::HALF_FLOAT,
+        _ => crate::context::FLOAT,
+    }
+}
+
 impl Context for GlowContext {
     type Buffer = glow::Buffer;
     type Texture = glow::Texture;
@@ -94,6 +140,83 @@ impl Context for GlowContext {
     fn delete_texture(&self, texture: &Self::Texture) {
         unsafe {
             self.context.delete_texture(*texture);
+        }
+    }
+
+    fn create_texture_2d(
+        &self,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        mip_levels: u32,
+        min_filter: Interpolation,
+        mag_filter: Interpolation,
+        mipmap: Option<Mipmap>,
+        wrap_s: Wrapping,
+        wrap_t: Wrapping,
+    ) -> Self::Texture {
+        unsafe {
+            let texture = self
+                .context
+                .create_texture()
+                .expect("Failed creating texture");
+            self.context
+                .bind_texture(crate::context::TEXTURE_2D, Some(texture));
+            self.set_parameters(
+                crate::context::TEXTURE_2D,
+                min_filter,
+                mag_filter,
+                if mip_levels == 1 { None } else { mipmap },
+                wrap_s,
+                wrap_t,
+                None,
+            );
+            self.context.tex_storage_2d(
+                crate::context::TEXTURE_2D,
+                mip_levels as i32,
+                texture_format_to_gl_internal(format),
+                width as i32,
+                height as i32,
+            );
+            self.context.bind_texture(crate::context::TEXTURE_2D, None);
+            texture
+        }
+    }
+
+    fn write_texture_2d(
+        &self,
+        texture: &Self::Texture,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        data: &[u8],
+    ) {
+        unsafe {
+            self.context
+                .bind_texture(crate::context::TEXTURE_2D, Some(*texture));
+            self.context.tex_sub_image_2d(
+                crate::context::TEXTURE_2D,
+                0,
+                0,
+                0,
+                width as i32,
+                height as i32,
+                texture_format_to_gl_format(format),
+                texture_format_to_gl_type(format),
+                glow::PixelUnpackData::Slice(Some(data)),
+            );
+            self.context.bind_texture(crate::context::TEXTURE_2D, None);
+        }
+    }
+
+    fn generate_mipmaps_2d(&self, texture: &Self::Texture, mip_levels: u32) {
+        if mip_levels > 1 {
+            unsafe {
+                self.context
+                    .bind_texture(crate::context::TEXTURE_2D, Some(*texture));
+                self.context.generate_mipmap(crate::context::TEXTURE_2D);
+                self.context.bind_texture(crate::context::TEXTURE_2D, None);
+            }
         }
     }
 

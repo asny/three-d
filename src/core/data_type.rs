@@ -18,6 +18,12 @@ pub trait PrimitiveDataType: DataType + Copy + Default {
         type_: UniformType,
     );
     fn internal_format_with_size(size: u32) -> u32;
+    ///
+    /// The backend-neutral [TextureFormat] for this primitive type with the given number of
+    /// channels (1-4). Only implemented for the primitive types that can back a texture
+    /// (`u8`, `f16`, `f32`); the integer types are unreachable here.
+    ///
+    fn texture_format_with_channels(channels: u32) -> TextureFormat;
 }
 
 impl PrimitiveDataType for u8 {
@@ -27,6 +33,16 @@ impl PrimitiveDataType for u8 {
             2 => crate::context::RG8,
             3 => crate::context::RGB8,
             4 => crate::context::RGBA8,
+            _ => unreachable!(),
+        }
+    }
+
+    fn texture_format_with_channels(channels: u32) -> TextureFormat {
+        match channels {
+            1 => TextureFormat::R8,
+            2 => TextureFormat::Rg8,
+            3 => TextureFormat::Rgb8,
+            4 => TextureFormat::Rgba8,
             _ => unreachable!(),
         }
     }
@@ -52,6 +68,10 @@ impl PrimitiveDataType for u16 {
         }
     }
 
+    fn texture_format_with_channels(_channels: u32) -> TextureFormat {
+        unreachable!("u16 is not a valid texture format")
+    }
+
     fn send_uniform_with_type<C: Context>(
         context: &C,
         location: &C::UniformLocation,
@@ -71,6 +91,10 @@ impl PrimitiveDataType for u32 {
             4 => crate::context::RGBA32UI,
             _ => unreachable!(),
         }
+    }
+
+    fn texture_format_with_channels(_channels: u32) -> TextureFormat {
+        unreachable!("u32 is not a valid texture format")
     }
 
     fn send_uniform_with_type<C: Context>(
@@ -101,6 +125,10 @@ impl PrimitiveDataType for i8 {
         }
     }
 
+    fn texture_format_with_channels(_channels: u32) -> TextureFormat {
+        unreachable!("i8 is not a valid texture format")
+    }
+
     fn send_uniform_with_type<C: Context>(
         context: &C,
         location: &C::UniformLocation,
@@ -122,6 +150,10 @@ impl PrimitiveDataType for i16 {
         }
     }
 
+    fn texture_format_with_channels(_channels: u32) -> TextureFormat {
+        unreachable!("i16 is not a valid texture format")
+    }
+
     fn send_uniform_with_type<C: Context>(
         context: &C,
         location: &C::UniformLocation,
@@ -141,6 +173,10 @@ impl PrimitiveDataType for i32 {
             4 => crate::context::RGBA32I,
             _ => unreachable!(),
         }
+    }
+
+    fn texture_format_with_channels(_channels: u32) -> TextureFormat {
+        unreachable!("i32 is not a valid texture format")
     }
 
     fn send_uniform_with_type<C: Context>(
@@ -171,6 +207,16 @@ impl PrimitiveDataType for f16 {
         }
     }
 
+    fn texture_format_with_channels(channels: u32) -> TextureFormat {
+        match channels {
+            1 => TextureFormat::R16F,
+            2 => TextureFormat::Rg16F,
+            3 => TextureFormat::Rgb16F,
+            4 => TextureFormat::Rgba16F,
+            _ => unreachable!(),
+        }
+    }
+
     fn send_uniform_with_type<C: Context>(
         context: &C,
         location: &C::UniformLocation,
@@ -188,6 +234,16 @@ impl PrimitiveDataType for f32 {
             2 => crate::context::RG32F,
             3 => crate::context::RGB32F,
             4 => crate::context::RGBA32F,
+            _ => unreachable!(),
+        }
+    }
+
+    fn texture_format_with_channels(channels: u32) -> TextureFormat {
+        match channels {
+            1 => TextureFormat::R32F,
+            2 => TextureFormat::Rg32F,
+            3 => TextureFormat::Rgb32F,
+            4 => TextureFormat::Rgba32F,
             _ => unreachable!(),
         }
     }

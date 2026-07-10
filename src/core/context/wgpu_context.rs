@@ -1,4 +1,5 @@
 use super::*;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
@@ -23,6 +24,47 @@ fn buffer_usage(target: BufferTarget) -> wgpu::BufferUsages {
         BufferTarget::Element => base | wgpu::BufferUsages::INDEX,
         BufferTarget::Uniform => base | wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_SRC,
     }
+}
+
+fn texture_format_to_wgpu(format: TextureFormat) -> wgpu::TextureFormat {
+    // wgpu has no 3-channel color formats, so RGB formats are backed by their RGBA counterpart
+    // (the data is expanded when written).
+    match format {
+        TextureFormat::R8 => wgpu::TextureFormat::R8Unorm,
+        TextureFormat::Rg8 => wgpu::TextureFormat::Rg8Unorm,
+        TextureFormat::Rgb8 | TextureFormat::Rgba8 => wgpu::TextureFormat::Rgba8Unorm,
+        TextureFormat::R16F => wgpu::TextureFormat::R16Float,
+        TextureFormat::Rg16F => wgpu::TextureFormat::Rg16Float,
+        TextureFormat::Rgb16F | TextureFormat::Rgba16F => wgpu::TextureFormat::Rgba16Float,
+        TextureFormat::R32F => wgpu::TextureFormat::R32Float,
+        TextureFormat::Rg32F => wgpu::TextureFormat::Rg32Float,
+        TextureFormat::Rgb32F | TextureFormat::Rgba32F => wgpu::TextureFormat::Rgba32Float,
+        TextureFormat::Depth16 => wgpu::TextureFormat::Depth16Unorm,
+        TextureFormat::Depth24 => wgpu::TextureFormat::Depth24Plus,
+        TextureFormat::Depth32F => wgpu::TextureFormat::Depth32Float,
+    }
+}
+
+/// wgpu has no 3-channel formats, so pixel data for RGB formats is expanded to RGBA by appending
+/// an opaque alpha component to each texel.
+fn expand_rgb_to_rgba(format: TextureFormat, data: &[u8]) -> Cow<'_, [u8]> {
+    if format.channels() != 3 {
+        return Cow::Borrowed(data);
+    }
+    let bpc = format.bytes_per_component() as usize;
+    let texel = 3 * bpc;
+    let alpha: &[u8] = match format {
+        TextureFormat::Rgb8 => &[255],
+        TextureFormat::Rgb16F => &[0x00, 0x3C], // f16 1.0
+        TextureFormat::Rgb32F => &[0x00, 0x00, 0x80, 0x3F], // f32 1.0
+        _ => unreachable!(),
+    };
+    let mut out = Vec::with_capacity(data.len() / 3 * 4);
+    for chunk in data.chunks_exact(texel) {
+        out.extend_from_slice(chunk);
+        out.extend_from_slice(alpha);
+    }
+    Cow::Owned(out)
 }
 
 impl Context for WgpuContext {
@@ -79,6 +121,82 @@ impl Context for WgpuContext {
 
     fn delete_texture(&self, _texture: &Self::Texture) {
         // No-op: wgpu resources are freed via RAII when the handle is dropped.
+    }
+
+    fn create_texture_2d(
+        &self,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        mip_levels: u32,
+        _min_filter: Interpolation,
+        _mag_filter: Interpolation,
+        _mipmap: Option<Mipmap>,
+        _wrap_s: Wrapping,
+        _wrap_t: Wrapping,
+    ) -> Self::Texture {
+        // Sampling parameters belong to a wgpu Sampler used at draw time; they are handled by the
+        // (not yet implemented) draw path, so they are ignored here.
+        self.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: mip_levels,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: texture_format_to_wgpu(format),
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        })
+    }
+
+    fn write_texture_2d(
+        &self,
+        texture: &Self::Texture,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        data: &[u8],
+    ) {
+        if data.is_empty() {
+            return;
+        }
+        let data = expand_rgb_to_rgba(format, data);
+        let channels = if format.channels() == 3 {
+            4
+        } else {
+            format.channels()
+        };
+        let bytes_per_row = width * channels * format.bytes_per_component();
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &data,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(bytes_per_row),
+                rows_per_image: Some(height),
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+    }
+
+    fn generate_mipmaps_2d(&self, _texture: &Self::Texture, _mip_levels: u32) {
+        // wgpu has no built-in mip map generation; it requires a render/blit pass which is part of
+        // the (not yet implemented) draw path.
     }
 
     unsafe fn bind_texture(&self, _target: u32, _texture: Option<&Self::Texture>) {
