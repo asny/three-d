@@ -1,6 +1,5 @@
 use crate::control::Event;
 use crate::core::{Context, RenderTarget, Viewport};
-use crate::GlowContext;
 
 ///
 /// Input for rendering (and whatever else needs it) each frame.
@@ -41,7 +40,7 @@ pub struct FrameInput<C: Context> {
     pub context: C,
 }
 
-impl FrameInput<GlowContext> {
+impl<C: Context> FrameInput<C> {
     ///
     /// Returns the screen render target, which is used for drawing to the screen, for this window.
     /// Same as
@@ -50,7 +49,7 @@ impl FrameInput<GlowContext> {
     /// RenderTarget::screen(&frame_input.context, frame_input.viewport.width, frame_input.viewport.height)
     /// ```
     ///
-    pub fn screen(&self) -> RenderTarget<'_, GlowContext> {
+    pub fn screen(&self) -> RenderTarget<'_, C> {
         RenderTarget::screen(&self.context, self.viewport.width, self.viewport.height)
     }
 }
