@@ -23,35 +23,21 @@ impl<C: Context> DepthTexture2DArray<C> {
         wrap_s: Wrapping,
         wrap_t: Wrapping,
     ) -> Self {
-        let id = context.create_texture();
-        let texture = Self {
+        let id = context.create_depth_texture_2d_array(
+            T::depth_texture_format(),
+            width,
+            height,
+            depth,
+            wrap_s,
+            wrap_t,
+        );
+        Self {
             context: context.clone(),
             id,
             width,
             height,
             depth,
-        };
-        texture.bind();
-        context.set_parameters(
-            crate::context::TEXTURE_2D_ARRAY,
-            Interpolation::Nearest,
-            Interpolation::Nearest,
-            None,
-            wrap_s,
-            wrap_t,
-            None,
-        );
-        unsafe {
-            context.tex_storage_3d(
-                crate::context::TEXTURE_2D_ARRAY,
-                1,
-                T::internal_format(),
-                width as i32,
-                height as i32,
-                depth as i32,
-            );
         }
-        texture
     }
 
     ///

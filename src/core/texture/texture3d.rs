@@ -73,29 +73,29 @@ impl<C: Context> Texture3D<C> {
         wrap_t: Wrapping,
         wrap_r: Wrapping,
     ) -> Self {
-        unsafe {
-            Self::new_unchecked::<T>(
-                context,
-                width,
-                height,
-                depth,
-                min_filter,
-                mag_filter,
-                mipmap,
-                wrap_s,
-                wrap_t,
-                wrap_r,
-                |texture| {
-                    context.tex_storage_3d(
-                        crate::context::TEXTURE_3D,
-                        texture.number_of_mip_maps() as i32,
-                        T::internal_format(),
-                        width as i32,
-                        height as i32,
-                        depth as i32,
-                    )
-                },
-            )
+        let number_of_mip_maps =
+            calculate_number_of_mip_maps::<T>(mipmap, width, height, Some(depth));
+        let id = context.create_texture_3d(
+            T::texture_format(),
+            width,
+            height,
+            depth,
+            number_of_mip_maps,
+            min_filter,
+            mag_filter,
+            mipmap,
+            wrap_s,
+            wrap_t,
+            wrap_r,
+        );
+        Self {
+            context: context.clone(),
+            id,
+            width,
+            height,
+            depth,
+            number_of_mip_maps,
+            data_byte_size: std::mem::size_of::<T>(),
         }
     }
 
@@ -114,23 +114,16 @@ impl<C: Context> Texture3D<C> {
             self.data_byte_size,
             data.len(),
         );
-        self.bind();
-        unsafe {
-            self.context.tex_sub_image_3d(
-                crate::context::TEXTURE_3D,
-                0,
-                0,
-                0,
-                0,
-                self.width as i32,
-                self.height as i32,
-                self.depth as i32,
-                format_from_data_type::<T>(),
-                T::data_type(),
-                to_byte_slice(data),
-            );
-        }
-        self.generate_mip_maps();
+        self.context.write_texture_3d(
+            &self.id,
+            T::texture_format(),
+            self.width,
+            self.height,
+            self.depth,
+            to_byte_slice(data),
+        );
+        self.context
+            .generate_mipmaps_3d(&self.id, self.number_of_mip_maps);
     }
 
     /// The width of this texture.

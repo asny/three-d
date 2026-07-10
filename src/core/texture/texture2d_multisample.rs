@@ -15,29 +15,19 @@ impl<C: Context> Texture2DMultisample<C> {
         height: u32,
         number_of_samples: u32,
     ) -> Self {
-        let id = unsafe {
-            context
-                .create_renderbuffer()
-                .expect("Failed creating render buffer")
-        };
-        let texture = Self {
+        let id = context.create_renderbuffer_multisample(
+            T::texture_format(),
+            width,
+            height,
+            number_of_samples,
+        );
+        Self {
             context: context.clone(),
             id,
             width,
             height,
             number_of_samples,
-        };
-        texture.bind();
-        unsafe {
-            context.renderbuffer_storage_multisample(
-                crate::context::RENDERBUFFER,
-                number_of_samples as i32,
-                T::internal_format(),
-                width as i32,
-                height as i32,
-            );
         }
-        texture
     }
 
     /// The width of this texture.
@@ -63,12 +53,6 @@ impl<C: Context> Texture2DMultisample<C> {
                 crate::context::RENDERBUFFER,
                 Some(&self.id),
             );
-        }
-    }
-    pub(in crate::core) fn bind(&self) {
-        unsafe {
-            self.context
-                .bind_renderbuffer(crate::context::RENDERBUFFER, Some(&self.id));
         }
     }
 }

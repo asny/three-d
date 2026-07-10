@@ -22,33 +22,20 @@ impl<C: Context> DepthTextureCubeMap<C> {
         wrap_t: Wrapping,
         wrap_r: Wrapping,
     ) -> Self {
-        let id = context.create_texture();
-        let texture = Self {
+        let id = context.create_depth_texture_cube_map(
+            T::depth_texture_format(),
+            width,
+            height,
+            wrap_s,
+            wrap_t,
+            wrap_r,
+        );
+        Self {
             context: context.clone(),
             id,
             width,
             height,
-        };
-        texture.bind();
-        context.set_parameters(
-            crate::context::TEXTURE_CUBE_MAP,
-            Interpolation::Nearest,
-            Interpolation::Nearest,
-            None,
-            wrap_s,
-            wrap_t,
-            Some(wrap_r),
-        );
-        unsafe {
-            context.tex_storage_2d(
-                crate::context::TEXTURE_CUBE_MAP,
-                1,
-                T::internal_format(),
-                width as i32,
-                height as i32,
-            );
         }
-        texture
     }
 
     ///

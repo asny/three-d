@@ -314,27 +314,26 @@ impl<C: Context> TextureCubeMap<C> {
         wrap_t: Wrapping,
         wrap_r: Wrapping,
     ) -> Self {
-        unsafe {
-            Self::new_unchecked::<T>(
-                context,
-                width,
-                height,
-                min_filter,
-                mag_filter,
-                mipmap,
-                wrap_s,
-                wrap_t,
-                wrap_r,
-                |texture| {
-                    context.tex_storage_2d(
-                        crate::context::TEXTURE_CUBE_MAP,
-                        texture.number_of_mip_maps() as i32,
-                        T::internal_format(),
-                        width as i32,
-                        height as i32,
-                    )
-                },
-            )
+        let number_of_mip_maps = calculate_number_of_mip_maps::<T>(mipmap, width, height, None);
+        let id = context.create_texture_cube_map(
+            T::texture_format(),
+            width,
+            height,
+            number_of_mip_maps,
+            min_filter,
+            mag_filter,
+            mipmap,
+            wrap_s,
+            wrap_t,
+            wrap_r,
+        );
+        Self {
+            context: context.clone(),
+            id,
+            width,
+            height,
+            number_of_mip_maps,
+            data_byte_size: std::mem::size_of::<T>(),
         }
     }
 
@@ -396,7 +395,6 @@ impl<C: Context> TextureCubeMap<C> {
             self.data_byte_size,
             back_data.len(),
         );
-        self.bind();
         for i in 0..6 {
             let data = match i {
                 0 => right_data,
@@ -407,21 +405,17 @@ impl<C: Context> TextureCubeMap<C> {
                 5 => back_data,
                 _ => unreachable!(),
             };
-            unsafe {
-                self.context.tex_sub_image_2d(
-                    crate::context::TEXTURE_CUBE_MAP_POSITIVE_X + i as u32,
-                    0,
-                    0,
-                    0,
-                    self.width as i32,
-                    self.height as i32,
-                    format_from_data_type::<T>(),
-                    T::data_type(),
-                    to_byte_slice(data),
-                );
-            }
+            self.context.write_texture_cube_map(
+                &self.id,
+                T::texture_format(),
+                i as u32,
+                self.width,
+                self.height,
+                to_byte_slice(data),
+            );
         }
-        self.generate_mip_maps();
+        self.context
+            .generate_mipmaps_cube_map(&self.id, self.number_of_mip_maps);
     }
 
     ///

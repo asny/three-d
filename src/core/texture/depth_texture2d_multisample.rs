@@ -15,30 +15,20 @@ impl<C: Context> DepthTexture2DMultisample<C> {
         height: u32,
         number_of_samples: u32,
     ) -> Self {
-        let id = unsafe {
-            context
-                .create_renderbuffer()
-                .expect("Failed creating render buffer")
-        };
-        let texture = Self {
+        // Filtering, mipmap levels and clamping do not apply to multisampled textures.
+        let id = context.create_renderbuffer_multisample(
+            T::depth_texture_format(),
+            width,
+            height,
+            number_of_samples,
+        );
+        Self {
             context: context.clone(),
             id,
             width,
             height,
             number_of_samples,
-        };
-        texture.bind();
-        // CHECK: Omitted `set_parameters` since neither filtering, nor mipmap levels, nor clamping makes sense for multisampled textures.
-        unsafe {
-            context.renderbuffer_storage_multisample(
-                crate::context::RENDERBUFFER,
-                number_of_samples as i32,
-                T::internal_format(),
-                width as i32,
-                height as i32,
-            );
         }
-        texture
     }
 
     /// The width of this texture.
@@ -64,13 +54,6 @@ impl<C: Context> DepthTexture2DMultisample<C> {
                 crate::context::RENDERBUFFER,
                 Some(&self.id),
             );
-        }
-    }
-
-    pub(in crate::core) fn bind(&self) {
-        unsafe {
-            self.context
-                .bind_renderbuffer(crate::context::RENDERBUFFER, Some(&self.id));
         }
     }
 }

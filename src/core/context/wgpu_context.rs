@@ -45,6 +45,80 @@ fn texture_format_to_wgpu(format: TextureFormat) -> wgpu::TextureFormat {
     }
 }
 
+fn create_wgpu_texture(
+    device: &wgpu::Device,
+    format: TextureFormat,
+    width: u32,
+    height: u32,
+    layers: u32,
+    mip_levels: u32,
+    dimension: wgpu::TextureDimension,
+) -> wgpu::Texture {
+    let usage = if format.is_depth() {
+        wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT
+    } else {
+        wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_DST
+            | wgpu::TextureUsages::RENDER_ATTACHMENT
+    };
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: layers.max(1),
+        },
+        mip_level_count: mip_levels.max(1),
+        sample_count: 1,
+        dimension,
+        format: texture_format_to_wgpu(format),
+        usage,
+        view_formats: &[],
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_wgpu_texture_region(
+    queue: &wgpu::Queue,
+    texture: &wgpu::Texture,
+    format: TextureFormat,
+    origin: wgpu::Origin3d,
+    width: u32,
+    height: u32,
+    depth: u32,
+    data: &[u8],
+) {
+    if data.is_empty() {
+        return;
+    }
+    let data = expand_rgb_to_rgba(format, data);
+    let channels = if format.channels() == 3 {
+        4
+    } else {
+        format.channels()
+    };
+    let bytes_per_row = width * channels * format.bytes_per_component();
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: 0,
+            origin,
+            aspect: wgpu::TextureAspect::All,
+        },
+        &data,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(bytes_per_row),
+            rows_per_image: Some(height),
+        },
+        wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: depth,
+        },
+    );
+}
+
 /// wgpu has no 3-channel formats, so pixel data for RGB formats is expanded to RGBA by appending
 /// an opaque alpha component to each texel.
 fn expand_rgb_to_rgba(format: TextureFormat, data: &[u8]) -> Cow<'_, [u8]> {
@@ -137,22 +211,15 @@ impl Context for WgpuContext {
     ) -> Self::Texture {
         // Sampling parameters belong to a wgpu Sampler used at draw time; they are handled by the
         // (not yet implemented) draw path, so they are ignored here.
-        self.device.create_texture(&wgpu::TextureDescriptor {
-            label: None,
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: mip_levels,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: texture_format_to_wgpu(format),
-            usage: wgpu::TextureUsages::TEXTURE_BINDING
-                | wgpu::TextureUsages::COPY_DST
-                | wgpu::TextureUsages::RENDER_ATTACHMENT,
-            view_formats: &[],
-        })
+        create_wgpu_texture(
+            &self.device,
+            format,
+            width,
+            height,
+            1,
+            mip_levels,
+            wgpu::TextureDimension::D2,
+        )
     }
 
     fn write_texture_2d(
@@ -163,40 +230,265 @@ impl Context for WgpuContext {
         height: u32,
         data: &[u8],
     ) {
-        if data.is_empty() {
-            return;
-        }
-        let data = expand_rgb_to_rgba(format, data);
-        let channels = if format.channels() == 3 {
-            4
-        } else {
-            format.channels()
-        };
-        let bytes_per_row = width * channels * format.bytes_per_component();
-        self.queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            &data,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(bytes_per_row),
-                rows_per_image: Some(height),
-            },
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
+        write_wgpu_texture_region(
+            &self.queue,
+            texture,
+            format,
+            wgpu::Origin3d::ZERO,
+            width,
+            height,
+            1,
+            data,
         );
     }
 
     fn generate_mipmaps_2d(&self, _texture: &Self::Texture, _mip_levels: u32) {
         // wgpu has no built-in mip map generation; it requires a render/blit pass which is part of
         // the (not yet implemented) draw path.
+    }
+
+    fn create_texture_2d_array(
+        &self,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        depth: u32,
+        mip_levels: u32,
+        _min_filter: Interpolation,
+        _mag_filter: Interpolation,
+        _mipmap: Option<Mipmap>,
+        _wrap_s: Wrapping,
+        _wrap_t: Wrapping,
+    ) -> Self::Texture {
+        create_wgpu_texture(
+            &self.device,
+            format,
+            width,
+            height,
+            depth,
+            mip_levels,
+            wgpu::TextureDimension::D2,
+        )
+    }
+
+    fn write_texture_2d_array(
+        &self,
+        texture: &Self::Texture,
+        format: TextureFormat,
+        layer: u32,
+        width: u32,
+        height: u32,
+        data: &[u8],
+    ) {
+        write_wgpu_texture_region(
+            &self.queue,
+            texture,
+            format,
+            wgpu::Origin3d {
+                x: 0,
+                y: 0,
+                z: layer,
+            },
+            width,
+            height,
+            1,
+            data,
+        );
+    }
+
+    fn generate_mipmaps_2d_array(&self, _texture: &Self::Texture, _mip_levels: u32) {
+        // See generate_mipmaps_2d.
+    }
+
+    fn create_texture_3d(
+        &self,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        depth: u32,
+        mip_levels: u32,
+        _min_filter: Interpolation,
+        _mag_filter: Interpolation,
+        _mipmap: Option<Mipmap>,
+        _wrap_s: Wrapping,
+        _wrap_t: Wrapping,
+        _wrap_r: Wrapping,
+    ) -> Self::Texture {
+        create_wgpu_texture(
+            &self.device,
+            format,
+            width,
+            height,
+            depth,
+            mip_levels,
+            wgpu::TextureDimension::D3,
+        )
+    }
+
+    fn write_texture_3d(
+        &self,
+        texture: &Self::Texture,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        depth: u32,
+        data: &[u8],
+    ) {
+        write_wgpu_texture_region(
+            &self.queue,
+            texture,
+            format,
+            wgpu::Origin3d::ZERO,
+            width,
+            height,
+            depth,
+            data,
+        );
+    }
+
+    fn generate_mipmaps_3d(&self, _texture: &Self::Texture, _mip_levels: u32) {
+        // See generate_mipmaps_2d.
+    }
+
+    fn create_texture_cube_map(
+        &self,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        mip_levels: u32,
+        _min_filter: Interpolation,
+        _mag_filter: Interpolation,
+        _mipmap: Option<Mipmap>,
+        _wrap_s: Wrapping,
+        _wrap_t: Wrapping,
+        _wrap_r: Wrapping,
+    ) -> Self::Texture {
+        // A cube map is a 2D texture with 6 array layers; it is viewed as a cube at draw time.
+        create_wgpu_texture(
+            &self.device,
+            format,
+            width,
+            height,
+            6,
+            mip_levels,
+            wgpu::TextureDimension::D2,
+        )
+    }
+
+    fn write_texture_cube_map(
+        &self,
+        texture: &Self::Texture,
+        format: TextureFormat,
+        side: u32,
+        width: u32,
+        height: u32,
+        data: &[u8],
+    ) {
+        write_wgpu_texture_region(
+            &self.queue,
+            texture,
+            format,
+            wgpu::Origin3d {
+                x: 0,
+                y: 0,
+                z: side,
+            },
+            width,
+            height,
+            1,
+            data,
+        );
+    }
+
+    fn generate_mipmaps_cube_map(&self, _texture: &Self::Texture, _mip_levels: u32) {
+        // See generate_mipmaps_2d.
+    }
+
+    fn create_depth_texture_2d(
+        &self,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        _wrap_s: Wrapping,
+        _wrap_t: Wrapping,
+    ) -> Self::Texture {
+        create_wgpu_texture(
+            &self.device,
+            format,
+            width,
+            height,
+            1,
+            1,
+            wgpu::TextureDimension::D2,
+        )
+    }
+
+    fn create_depth_texture_2d_array(
+        &self,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        depth: u32,
+        _wrap_s: Wrapping,
+        _wrap_t: Wrapping,
+    ) -> Self::Texture {
+        create_wgpu_texture(
+            &self.device,
+            format,
+            width,
+            height,
+            depth,
+            1,
+            wgpu::TextureDimension::D2,
+        )
+    }
+
+    fn create_depth_texture_cube_map(
+        &self,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        _wrap_s: Wrapping,
+        _wrap_t: Wrapping,
+        _wrap_r: Wrapping,
+    ) -> Self::Texture {
+        create_wgpu_texture(
+            &self.device,
+            format,
+            width,
+            height,
+            6,
+            1,
+            wgpu::TextureDimension::D2,
+        )
+    }
+
+    fn create_renderbuffer_multisample(
+        &self,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        samples: u32,
+    ) -> Self::Renderbuffer {
+        let usage = if format.is_depth() {
+            wgpu::TextureUsages::RENDER_ATTACHMENT
+        } else {
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING
+        };
+        self.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: samples,
+            dimension: wgpu::TextureDimension::D2,
+            format: texture_format_to_wgpu(format),
+            usage,
+            view_formats: &[],
+        })
     }
 
     unsafe fn bind_texture(&self, _target: u32, _texture: Option<&Self::Texture>) {

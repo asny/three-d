@@ -196,6 +196,152 @@ pub trait Context: Clone + std::fmt::Debug {
     /// Generates mip maps for the given 2D texture if it has more than one mip level.
     fn generate_mipmaps_2d(&self, texture: &Self::Texture, mip_levels: u32);
 
+    ///
+    /// Creates a 2D array texture with immutable storage and configures its sampling parameters.
+    ///
+    #[allow(clippy::too_many_arguments)]
+    fn create_texture_2d_array(
+        &self,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        depth: u32,
+        mip_levels: u32,
+        min_filter: Interpolation,
+        mag_filter: Interpolation,
+        mipmap: Option<Mipmap>,
+        wrap_s: Wrapping,
+        wrap_t: Wrapping,
+    ) -> Self::Texture;
+
+    /// Writes level-0 pixel `data` into the given `layer` of a 2D array texture.
+    fn write_texture_2d_array(
+        &self,
+        texture: &Self::Texture,
+        format: TextureFormat,
+        layer: u32,
+        width: u32,
+        height: u32,
+        data: &[u8],
+    );
+
+    /// Generates mip maps for the given 2D array texture if it has more than one mip level.
+    fn generate_mipmaps_2d_array(&self, texture: &Self::Texture, mip_levels: u32);
+
+    ///
+    /// Creates a 3D texture with immutable storage and configures its sampling parameters.
+    ///
+    #[allow(clippy::too_many_arguments)]
+    fn create_texture_3d(
+        &self,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        depth: u32,
+        mip_levels: u32,
+        min_filter: Interpolation,
+        mag_filter: Interpolation,
+        mipmap: Option<Mipmap>,
+        wrap_s: Wrapping,
+        wrap_t: Wrapping,
+        wrap_r: Wrapping,
+    ) -> Self::Texture;
+
+    /// Writes level-0 pixel `data` into the given 3D texture.
+    fn write_texture_3d(
+        &self,
+        texture: &Self::Texture,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        depth: u32,
+        data: &[u8],
+    );
+
+    /// Generates mip maps for the given 3D texture if it has more than one mip level.
+    fn generate_mipmaps_3d(&self, texture: &Self::Texture, mip_levels: u32);
+
+    ///
+    /// Creates a cube map texture with immutable storage and configures its sampling parameters.
+    ///
+    #[allow(clippy::too_many_arguments)]
+    fn create_texture_cube_map(
+        &self,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        mip_levels: u32,
+        min_filter: Interpolation,
+        mag_filter: Interpolation,
+        mipmap: Option<Mipmap>,
+        wrap_s: Wrapping,
+        wrap_t: Wrapping,
+        wrap_r: Wrapping,
+    ) -> Self::Texture;
+
+    ///
+    /// Writes level-0 pixel `data` into the given `side` (0-5, in the order right, left, top,
+    /// bottom, front, back) of a cube map texture.
+    ///
+    fn write_texture_cube_map(
+        &self,
+        texture: &Self::Texture,
+        format: TextureFormat,
+        side: u32,
+        width: u32,
+        height: u32,
+        data: &[u8],
+    );
+
+    /// Generates mip maps for the given cube map texture if it has more than one mip level.
+    fn generate_mipmaps_cube_map(&self, texture: &Self::Texture, mip_levels: u32);
+
+    ///
+    /// Creates a 2D depth texture with immutable storage (a single mip level, nearest filtering).
+    ///
+    fn create_depth_texture_2d(
+        &self,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        wrap_s: Wrapping,
+        wrap_t: Wrapping,
+    ) -> Self::Texture;
+
+    /// Creates a 2D depth array texture with immutable storage (a single mip level).
+    fn create_depth_texture_2d_array(
+        &self,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        depth: u32,
+        wrap_s: Wrapping,
+        wrap_t: Wrapping,
+    ) -> Self::Texture;
+
+    /// Creates a cube map depth texture with immutable storage (a single mip level).
+    fn create_depth_texture_cube_map(
+        &self,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        wrap_s: Wrapping,
+        wrap_t: Wrapping,
+        wrap_r: Wrapping,
+    ) -> Self::Texture;
+
+    ///
+    /// Creates a multisampled renderbuffer with storage for the given format, size and number of
+    /// samples.
+    ///
+    fn create_renderbuffer_multisample(
+        &self,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        samples: u32,
+    ) -> Self::Renderbuffer;
+
     /// Binds the given texture to the given target.
     unsafe fn bind_texture(&self, target: u32, texture: Option<&Self::Texture>);
 
