@@ -92,6 +92,36 @@ pub struct CompiledProgram<C: Context> {
 }
 
 ///
+/// A single image (texture image, texture layer or render buffer) attached to a frame buffer by
+/// [Context::use_framebuffer].
+///
+pub enum FramebufferAttachment<'a, C: Context> {
+    /// A 2D texture image, or a specific cube map face selected by `texture_target`, at `level`.
+    Texture {
+        /// The GL texture target selecting the image (e.g. `TEXTURE_2D` or a cube map face).
+        texture_target: u32,
+        /// The texture whose image is attached.
+        texture: &'a C::Texture,
+        /// The mip level of the texture to attach.
+        level: u32,
+    },
+    /// A single `layer` of a layered (array or 3D) texture at `level`.
+    TextureLayer {
+        /// The layered texture whose layer is attached.
+        texture: &'a C::Texture,
+        /// The mip level of the texture to attach.
+        level: u32,
+        /// The layer of the texture to attach.
+        layer: u32,
+    },
+    /// A (multisample) render buffer.
+    Renderbuffer {
+        /// The render buffer to attach.
+        renderbuffer: &'a C::Renderbuffer,
+    },
+}
+
+///
 /// The graphics context abstraction which enables the [core](crate::core) module (and everything
 /// built on top of it) to be generic over the underlying graphics backend, for example the
 /// OpenGL/WebGL based [GlowContext] or the [WgpuContext].
@@ -458,39 +488,19 @@ pub trait Context: Clone + std::fmt::Debug {
     /// Deletes the given frame buffer.
     fn delete_framebuffer(&self, framebuffer: &Self::Framebuffer);
 
-    /// Binds the given frame buffer to the given target.
-    unsafe fn bind_framebuffer(&self, target: u32, framebuffer: Option<&Self::Framebuffer>);
-
-    /// Sets the list of draw buffers.
-    unsafe fn draw_buffers(&self, buffers: &[u32]);
-
-    /// Attaches the given texture to the currently bound frame buffer.
-    unsafe fn framebuffer_texture_2d(
+    /// Binds the given frame buffer (or the default frame buffer if `None`) to the given target and
+    /// attaches the given color and depth images to it.
+    ///
+    /// The `color_attachments` are attached in order to `COLOR_ATTACHMENT0`, `COLOR_ATTACHMENT1`,
+    /// etc. and become the frame buffer's draw buffers; `depth_attachment` is attached to the depth
+    /// attachment point. Binding, draw-buffer selection and attachment are backend concerns kept
+    /// internal to the implementation.
+    unsafe fn use_framebuffer(
         &self,
         target: u32,
-        attachment: u32,
-        texture_target: u32,
-        texture: Option<&Self::Texture>,
-        level: i32,
-    );
-
-    /// Attaches the given texture layer to the currently bound frame buffer.
-    unsafe fn framebuffer_texture_layer(
-        &self,
-        target: u32,
-        attachment: u32,
-        texture: Option<&Self::Texture>,
-        level: i32,
-        layer: i32,
-    );
-
-    /// Attaches the given render buffer to the currently bound frame buffer.
-    unsafe fn framebuffer_renderbuffer(
-        &self,
-        target: u32,
-        attachment: u32,
-        renderbuffer_target: u32,
-        renderbuffer: Option<&Self::Renderbuffer>,
+        framebuffer: Option<&Self::Framebuffer>,
+        color_attachments: &[FramebufferAttachment<'_, Self>],
+        depth_attachment: Option<FramebufferAttachment<'_, Self>>,
     );
 
     /// Reads pixels from the currently bound frame buffer into the given byte slice.

@@ -1215,75 +1215,45 @@ impl Context for WgpuContext {
         // No-op: wgpu resources are freed via RAII when the handle is dropped.
     }
 
-    unsafe fn bind_framebuffer(&self, target: u32, framebuffer: Option<&Self::Framebuffer>) {
-        let binds_draw =
-            target == crate::context::DRAW_FRAMEBUFFER || target == crate::context::FRAMEBUFFER;
-        let binds_read =
-            target == crate::context::READ_FRAMEBUFFER || target == crate::context::FRAMEBUFFER;
-        if binds_draw {
-            let changed = {
-                let state = self.draw_state.read().unwrap();
-                target_ptr(state.draw_framebuffer.as_ref()) != target_ptr(framebuffer)
-            };
-            // Switching the draw target ends the current pass so the next clear/draw begins a fresh
-            // pass for the new attachments; a clear left pending on the old target is applied first.
-            if changed {
-                self.flush_pending_clear();
-                self.draw_state.write().unwrap().draw_framebuffer = framebuffer.cloned();
-                if let Some(frame) = self.frame.write().unwrap().as_mut() {
-                    frame.pass = None;
-                    frame.current_target = None;
-                }
+    unsafe fn use_framebuffer(
+        &self,
+        target: u32,
+        framebuffer: Option<&Self::Framebuffer>,
+        color_attachments: &[FramebufferAttachment<'_, Self>],
+        depth_attachment: Option<FramebufferAttachment<'_, Self>>,
+    ) {
+        // Populate the framebuffer's attachment set (the views a render pass renders into).
+        if let Some(fb) = framebuffer {
+            let mut color = Vec::with_capacity(color_attachments.len());
+            let mut width = 0;
+            let mut height = 0;
+            for image in color_attachments {
+                let (attachment, w, h) = self.build_attachment(image);
+                width = width.max(w);
+                height = height.max(h);
+                color.push(Some(attachment));
             }
+            let depth = depth_attachment.as_ref().map(|image| {
+                let (attachment, w, h) = self.build_attachment(image);
+                width = width.max(w);
+                height = height.max(h);
+                attachment
+            });
+            let mut att = fb.write().unwrap();
+            att.color = color;
+            att.depth = depth;
+            att.width = width;
+            att.height = height;
         }
-        if binds_read {
+
+        // Select it as the draw and/or read target. For the draw target a switch ends the current
+        // pass so the next clear/draw begins a fresh pass for the new attachments.
+        if target == crate::context::DRAW_FRAMEBUFFER || target == crate::context::FRAMEBUFFER {
+            self.set_draw_framebuffer(framebuffer);
+        }
+        if target == crate::context::READ_FRAMEBUFFER || target == crate::context::FRAMEBUFFER {
             self.draw_state.write().unwrap().read_framebuffer = framebuffer.cloned();
         }
-    }
-
-    unsafe fn draw_buffers(&self, _buffers: &[u32]) {
-        // wgpu derives the draw buffers from the color attachments supplied when the render pass is
-        // begun (see `ensure_pass`), so the explicit GL draw-buffer list is not needed.
-    }
-
-    unsafe fn framebuffer_texture_2d(
-        &self,
-        _target: u32,
-        attachment: u32,
-        texture_target: u32,
-        texture: Option<&Self::Texture>,
-        level: i32,
-    ) {
-        // For cube maps the GL face constant selects the array layer; a plain 2D texture uses 0.
-        let layer = if texture_target >= crate::context::TEXTURE_CUBE_MAP_POSITIVE_X
-            && texture_target <= crate::context::TEXTURE_CUBE_MAP_NEGATIVE_Z
-        {
-            texture_target - crate::context::TEXTURE_CUBE_MAP_POSITIVE_X
-        } else {
-            0
-        };
-        self.attach(attachment, texture, level, layer);
-    }
-
-    unsafe fn framebuffer_texture_layer(
-        &self,
-        _target: u32,
-        attachment: u32,
-        texture: Option<&Self::Texture>,
-        level: i32,
-        layer: i32,
-    ) {
-        self.attach(attachment, texture, level, layer.max(0) as u32);
-    }
-
-    unsafe fn framebuffer_renderbuffer(
-        &self,
-        _target: u32,
-        _attachment: u32,
-        _renderbuffer_target: u32,
-        _renderbuffer: Option<&Self::Renderbuffer>,
-    ) {
-        // Unreachable: renderbuffers are unsupported (see `create_renderbuffer`).
     }
 
     unsafe fn read_pixels(
@@ -1820,54 +1790,75 @@ impl WgpuContext {
         frame.current_target = Some(target.id);
     }
 
-    /// Sets or clears a color/depth attachment on the currently bound `DRAW_FRAMEBUFFER`.
-    fn attach(&self, attachment: u32, texture: Option<&wgpu::Texture>, level: i32, layer: u32) {
-        let fb = {
+    /// Selects `framebuffer` (or the screen if `None`) as the draw target, ending the current pass
+    /// on a switch so the next clear/draw begins a fresh pass; a pending clear on the old target is
+    /// applied first.
+    fn set_draw_framebuffer(&self, framebuffer: Option<&WgpuFramebuffer>) {
+        let changed = {
             let state = self.draw_state.read().unwrap();
-            state.draw_framebuffer.clone()
+            target_ptr(state.draw_framebuffer.as_ref()) != target_ptr(framebuffer)
         };
-        // Attaching to the default framebuffer (the screen) is meaningless in wgpu.
-        let Some(fb) = fb else {
-            return;
-        };
-        let value = texture.map(|tex| {
-            let format = tex.format();
-            let view = tex.create_view(&wgpu::TextureViewDescriptor {
-                dimension: Some(wgpu::TextureViewDimension::D2),
-                base_mip_level: level.max(0) as u32,
-                mip_level_count: Some(1),
-                base_array_layer: layer,
-                array_layer_count: Some(1),
-                ..Default::default()
-            });
+        if changed {
+            self.flush_pending_clear();
+            self.draw_state.write().unwrap().draw_framebuffer = framebuffer.cloned();
+            if let Some(frame) = self.frame.write().unwrap().as_mut() {
+                frame.pass = None;
+                frame.current_target = None;
+            }
+        }
+    }
+
+    /// Builds a renderable [Attachment] (and its mip-adjusted size) from an attachment descriptor.
+    fn build_attachment(&self, image: &FramebufferAttachment<'_, Self>) -> (Attachment, u32, u32) {
+        match *image {
+            FramebufferAttachment::Texture {
+                texture_target,
+                texture,
+                level,
+            } => {
+                // For cube maps the GL face constant selects the array layer; a 2D texture uses 0.
+                let cube_faces = crate::context::TEXTURE_CUBE_MAP_POSITIVE_X
+                    ..=crate::context::TEXTURE_CUBE_MAP_NEGATIVE_Z;
+                let layer = if cube_faces.contains(&texture_target) {
+                    texture_target - crate::context::TEXTURE_CUBE_MAP_POSITIVE_X
+                } else {
+                    0
+                };
+                self.make_attachment(texture, level, layer)
+            }
+            FramebufferAttachment::TextureLayer {
+                texture,
+                level,
+                layer,
+            } => self.make_attachment(texture, level, layer),
+            FramebufferAttachment::Renderbuffer { .. } => {
+                unreachable!("wgpu multisample renderbuffers are unsupported")
+            }
+        }
+    }
+
+    /// Creates a single-mip, single-layer view of `texture` for use as a render pass attachment.
+    fn make_attachment(&self, texture: &wgpu::Texture, level: u32, layer: u32) -> (Attachment, u32, u32) {
+        let format = texture.format();
+        let view = texture.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::D2),
+            base_mip_level: level,
+            mip_level_count: Some(1),
+            base_array_layer: layer,
+            array_layer_count: Some(1),
+            ..Default::default()
+        });
+        let width = (texture.width() >> level).max(1);
+        let height = (texture.height() >> level).max(1);
+        (
             Attachment {
-                texture: tex.clone(),
+                texture: texture.clone(),
                 view,
                 format,
-            }
-        });
-        // Track the target size from the attachment being set (mip level accounted for).
-        let mip = level.max(0) as u32;
-        let size = value
-            .as_ref()
-            .map(|a| ((a.texture.width() >> mip).max(1), (a.texture.height() >> mip).max(1)));
-
-        let mut att = fb.write().unwrap();
-        if attachment == crate::context::DEPTH_ATTACHMENT
-            || attachment == crate::context::DEPTH_STENCIL_ATTACHMENT
-        {
-            att.depth = value;
-        } else {
-            let slot = (attachment - crate::context::COLOR_ATTACHMENT0) as usize;
-            if att.color.len() <= slot {
-                att.color.resize(slot + 1, None);
-            }
-            att.color[slot] = value;
-        }
-        if let Some((w, h)) = size {
-            att.width = w;
-            att.height = h;
-        }
+            },
+            width,
+            height,
+        )
     }
 
     /// Reads back a rectangle of the color attachment bound as `READ_FRAMEBUFFER` into `pixels`
@@ -2449,20 +2440,19 @@ void main() {
         let fb = unsafe { context.create_framebuffer() }.unwrap();
         unsafe {
             // Attach the color + depth textures to the framebuffer, mirroring RenderTarget::bind.
-            context.bind_framebuffer(crate::context::DRAW_FRAMEBUFFER, Some(&fb));
-            context.framebuffer_texture_2d(
+            context.use_framebuffer(
                 crate::context::DRAW_FRAMEBUFFER,
-                crate::context::COLOR_ATTACHMENT0,
-                crate::context::TEXTURE_2D,
-                Some(&color),
-                0,
-            );
-            context.framebuffer_texture_2d(
-                crate::context::DRAW_FRAMEBUFFER,
-                crate::context::DEPTH_ATTACHMENT,
-                crate::context::TEXTURE_2D,
-                Some(&depth),
-                0,
+                Some(&fb),
+                &[FramebufferAttachment::Texture {
+                    texture_target: crate::context::TEXTURE_2D,
+                    texture: &color,
+                    level: 0,
+                }],
+                Some(FramebufferAttachment::Texture {
+                    texture_target: crate::context::TEXTURE_2D,
+                    texture: &depth,
+                    level: 0,
+                }),
             );
 
             // Clear color + depth.
@@ -2488,8 +2478,22 @@ void main() {
             context.clear_vertex_attributes(&[loc]);
             context.use_program(None);
 
-            // Read the whole target back through the read-framebuffer path.
-            context.bind_framebuffer(crate::context::READ_FRAMEBUFFER, Some(&fb));
+            // Read the whole target back through the read-framebuffer path. As in RenderTarget::bind,
+            // the same attachments are supplied when binding for reading.
+            context.use_framebuffer(
+                crate::context::READ_FRAMEBUFFER,
+                Some(&fb),
+                &[FramebufferAttachment::Texture {
+                    texture_target: crate::context::TEXTURE_2D,
+                    texture: &color,
+                    level: 0,
+                }],
+                Some(FramebufferAttachment::Texture {
+                    texture_target: crate::context::TEXTURE_2D,
+                    texture: &depth,
+                    level: 0,
+                }),
+            );
             let mut pixels = vec![0u8; (SIZE * SIZE * 4) as usize];
             context.read_pixels(
                 0,

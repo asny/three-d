@@ -63,15 +63,11 @@ impl<C: Context> DepthTexture2DArray<C> {
         self.depth
     }
 
-    pub(in crate::core) fn bind_as_depth_target(&self, layer: u32) {
-        unsafe {
-            self.context.framebuffer_texture_layer(
-                crate::context::DRAW_FRAMEBUFFER,
-                crate::context::DEPTH_ATTACHMENT,
-                Some(&self.id),
-                0,
-                layer as i32,
-            );
+    pub(in crate::core) fn as_depth_attachment(&self, layer: u32) -> FramebufferAttachment<'_, C> {
+        FramebufferAttachment::TextureLayer {
+            texture: &self.id,
+            level: 0,
+            layer,
         }
     }
 

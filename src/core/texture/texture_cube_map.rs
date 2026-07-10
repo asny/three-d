@@ -516,20 +516,15 @@ impl<C: Context> TextureCubeMap<C> {
         }
     }
 
-    pub(in crate::core) fn bind_as_color_target(
+    pub(in crate::core) fn as_color_attachment(
         &self,
         side: CubeMapSide,
-        channel: u32,
         mip_level: u32,
-    ) {
-        unsafe {
-            self.context.framebuffer_texture_2d(
-                crate::context::DRAW_FRAMEBUFFER,
-                crate::context::COLOR_ATTACHMENT0 + channel,
-                side.to_const(),
-                Some(&self.id),
-                mip_level as i32,
-            );
+    ) -> FramebufferAttachment<'_, C> {
+        FramebufferAttachment::Texture {
+            texture_target: side.to_const(),
+            texture: &self.id,
+            level: mip_level,
         }
     }
 

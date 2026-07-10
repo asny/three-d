@@ -834,56 +834,30 @@ impl Context for GlowContext {
         }
     }
 
-    unsafe fn bind_framebuffer(&self, target: u32, framebuffer: Option<&Self::Framebuffer>) {
+    unsafe fn use_framebuffer(
+        &self,
+        target: u32,
+        framebuffer: Option<&Self::Framebuffer>,
+        color_attachments: &[FramebufferAttachment<'_, Self>],
+        depth_attachment: Option<FramebufferAttachment<'_, Self>>,
+    ) {
         self.context.bind_framebuffer(target, framebuffer.copied());
-    }
-
-    unsafe fn draw_buffers(&self, buffers: &[u32]) {
-        self.context.draw_buffers(buffers);
-    }
-
-    unsafe fn framebuffer_texture_2d(
-        &self,
-        target: u32,
-        attachment: u32,
-        texture_target: u32,
-        texture: Option<&Self::Texture>,
-        level: i32,
-    ) {
-        self.context.framebuffer_texture_2d(
-            target,
-            attachment,
-            texture_target,
-            texture.copied(),
-            level,
-        );
-    }
-
-    unsafe fn framebuffer_texture_layer(
-        &self,
-        target: u32,
-        attachment: u32,
-        texture: Option<&Self::Texture>,
-        level: i32,
-        layer: i32,
-    ) {
-        self.context
-            .framebuffer_texture_layer(target, attachment, texture.copied(), level, layer);
-    }
-
-    unsafe fn framebuffer_renderbuffer(
-        &self,
-        target: u32,
-        attachment: u32,
-        renderbuffer_target: u32,
-        renderbuffer: Option<&Self::Renderbuffer>,
-    ) {
-        self.context.framebuffer_renderbuffer(
-            target,
-            attachment,
-            renderbuffer_target,
-            renderbuffer.copied(),
-        );
+        for (channel, attachment) in color_attachments.iter().enumerate() {
+            self.attach_image(
+                target,
+                crate::context::COLOR_ATTACHMENT0 + channel as u32,
+                attachment,
+            );
+        }
+        if !color_attachments.is_empty() {
+            let buffers: Vec<u32> = (0..color_attachments.len() as u32)
+                .map(|i| crate::context::COLOR_ATTACHMENT0 + i)
+                .collect();
+            self.context.draw_buffers(&buffers);
+        }
+        if let Some(attachment) = &depth_attachment {
+            self.attach_image(target, crate::context::DEPTH_ATTACHMENT, attachment);
+        }
     }
 
     unsafe fn read_pixels(
@@ -1292,6 +1266,51 @@ impl GlowContext {
             context: Arc::new(context),
             programs: Arc::new(RwLock::new(HashMap::new())),
         })
+    }
+
+    /// Attaches a single color/depth image to the frame buffer currently bound to `target`.
+    unsafe fn attach_image(
+        &self,
+        target: u32,
+        attachment: u32,
+        image: &FramebufferAttachment<'_, Self>,
+    ) {
+        match *image {
+            FramebufferAttachment::Texture {
+                texture_target,
+                texture,
+                level,
+            } => {
+                self.context.framebuffer_texture_2d(
+                    target,
+                    attachment,
+                    texture_target,
+                    Some(*texture),
+                    level as i32,
+                );
+            }
+            FramebufferAttachment::TextureLayer {
+                texture,
+                level,
+                layer,
+            } => {
+                self.context.framebuffer_texture_layer(
+                    target,
+                    attachment,
+                    Some(*texture),
+                    level as i32,
+                    layer as i32,
+                );
+            }
+            FramebufferAttachment::Renderbuffer { renderbuffer } => {
+                self.context.framebuffer_renderbuffer(
+                    target,
+                    attachment,
+                    crate::context::RENDERBUFFER,
+                    Some(*renderbuffer),
+                );
+            }
+        }
     }
 
     /// Binds `buffer` as the array buffer and points the vertex attribute at `location` into it,

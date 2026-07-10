@@ -49,15 +49,11 @@ impl<C: Context> DepthTexture2D<C> {
         self.height
     }
 
-    pub(in crate::core) fn bind_as_depth_target(&self) {
-        unsafe {
-            self.context.framebuffer_texture_2d(
-                crate::context::FRAMEBUFFER,
-                crate::context::DEPTH_ATTACHMENT,
-                crate::context::TEXTURE_2D,
-                Some(&self.id),
-                0,
-            );
+    pub(in crate::core) fn as_depth_attachment(&self) -> FramebufferAttachment<'_, C> {
+        FramebufferAttachment::Texture {
+            texture_target: crate::context::TEXTURE_2D,
+            texture: &self.id,
+            level: 0,
         }
     }
 

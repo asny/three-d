@@ -45,14 +45,9 @@ impl<C: Context> Texture2DMultisample<C> {
         self.number_of_samples
     }
 
-    pub(in crate::core) fn bind_as_color_target(&self, channel: u32) {
-        unsafe {
-            self.context.framebuffer_renderbuffer(
-                crate::context::FRAMEBUFFER,
-                crate::context::COLOR_ATTACHMENT0 + channel,
-                crate::context::RENDERBUFFER,
-                Some(&self.id),
-            );
+    pub(in crate::core) fn as_color_attachment(&self) -> FramebufferAttachment<'_, C> {
+        FramebufferAttachment::Renderbuffer {
+            renderbuffer: &self.id,
         }
     }
 }

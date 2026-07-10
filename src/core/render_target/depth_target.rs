@@ -151,24 +151,18 @@ impl<'a, C: Context> DepthTarget<'a, C> {
         }
     }
 
-    pub(super) fn bind(&self) {
+    pub(super) fn depth_attachment(&self) -> FramebufferAttachment<'a, C> {
         if let Some(target) = &self.target {
             match target {
-                DepthTexture::Single(texture) => {
-                    texture.bind_as_depth_target();
-                }
-                DepthTexture::Array { texture, layer } => {
-                    texture.bind_as_depth_target(*layer);
-                }
-                DepthTexture::CubeMap { texture, side } => {
-                    texture.bind_as_depth_target(*side);
-                }
+                DepthTexture::Single(texture) => texture.as_depth_attachment(),
+                DepthTexture::Array { texture, layer } => texture.as_depth_attachment(*layer),
+                DepthTexture::CubeMap { texture, side } => texture.as_depth_attachment(*side),
             }
         } else {
             self.multisample_target
                 .as_ref()
                 .unwrap()
-                .bind_as_depth_target()
+                .as_depth_attachment()
         }
     }
 }

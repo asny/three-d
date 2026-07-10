@@ -276,10 +276,8 @@ impl<'a, C: Context> RenderTarget<'a, C> {
         };
         self.context
             .set_scissor(ScissorBox::new_at_origo(target.width, target.height));
+        self.bind(crate::context::READ_FRAMEBUFFER);
         unsafe {
-            self.context
-                .bind_framebuffer(crate::context::READ_FRAMEBUFFER, self.id.as_ref());
-
             self.context.blit_framebuffer(
                 0,
                 0,
@@ -322,14 +320,15 @@ impl<'a, C: Context> RenderTarget<'a, C> {
     }
 
     fn bind(&self, target: u32) {
+        let color = self
+            .color
+            .as_ref()
+            .map(|color| color.color_attachments())
+            .unwrap_or_default();
+        let depth = self.depth.as_ref().map(|depth| depth.depth_attachment());
         unsafe {
-            self.context.bind_framebuffer(target, self.id.as_ref());
-        }
-        if let Some(ref color) = self.color {
-            color.bind(&self.context);
-        }
-        if let Some(ref depth) = self.depth {
-            depth.bind();
+            self.context
+                .use_framebuffer(target, self.id.as_ref(), &color, depth);
         }
     }
 }

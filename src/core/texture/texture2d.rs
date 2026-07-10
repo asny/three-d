@@ -150,15 +150,14 @@ impl<C: Context> Texture2D<C> {
         }
     }
 
-    pub(in crate::core) fn bind_as_color_target(&self, channel: u32, mip_level: u32) {
-        unsafe {
-            self.context.framebuffer_texture_2d(
-                crate::context::FRAMEBUFFER,
-                crate::context::COLOR_ATTACHMENT0 + channel,
-                crate::context::TEXTURE_2D,
-                Some(&self.id),
-                mip_level as i32,
-            );
+    pub(in crate::core) fn as_color_attachment(
+        &self,
+        mip_level: u32,
+    ) -> FramebufferAttachment<'_, C> {
+        FramebufferAttachment::Texture {
+            texture_target: crate::context::TEXTURE_2D,
+            texture: &self.id,
+            level: mip_level,
         }
     }
     pub(in crate::core) fn use_as_uniform(&self, location: &C::UniformLocation, unit: u32) {

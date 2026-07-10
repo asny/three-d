@@ -46,14 +46,9 @@ impl<C: Context> DepthTexture2DMultisample<C> {
         self.number_of_samples
     }
 
-    pub(in crate::core) fn bind_as_depth_target(&self) {
-        unsafe {
-            self.context.framebuffer_renderbuffer(
-                crate::context::FRAMEBUFFER,
-                crate::context::DEPTH_ATTACHMENT,
-                crate::context::RENDERBUFFER,
-                Some(&self.id),
-            );
+    pub(in crate::core) fn as_depth_attachment(&self) -> FramebufferAttachment<'_, C> {
+        FramebufferAttachment::Renderbuffer {
+            renderbuffer: &self.id,
         }
     }
 }

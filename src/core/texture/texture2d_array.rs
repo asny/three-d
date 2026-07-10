@@ -270,15 +270,15 @@ impl<C: Context> Texture2DArray<C> {
         }
     }
 
-    pub(in crate::core) fn bind_as_color_target(&self, layer: u32, channel: u32, mip_level: u32) {
-        unsafe {
-            self.context.framebuffer_texture_layer(
-                crate::context::DRAW_FRAMEBUFFER,
-                crate::context::COLOR_ATTACHMENT0 + channel,
-                Some(&self.id),
-                mip_level as i32,
-                layer as i32,
-            );
+    pub(in crate::core) fn as_color_attachment(
+        &self,
+        layer: u32,
+        mip_level: u32,
+    ) -> FramebufferAttachment<'_, C> {
+        FramebufferAttachment::TextureLayer {
+            texture: &self.id,
+            level: mip_level,
+            layer,
         }
     }
 

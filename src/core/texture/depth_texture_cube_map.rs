@@ -56,15 +56,14 @@ impl<C: Context> DepthTextureCubeMap<C> {
         self.height
     }
 
-    pub(in crate::core) fn bind_as_depth_target(&self, side: CubeMapSide) {
-        unsafe {
-            self.context.framebuffer_texture_2d(
-                crate::context::DRAW_FRAMEBUFFER,
-                crate::context::DEPTH_ATTACHMENT,
-                side.to_const(),
-                Some(&self.id),
-                0,
-            );
+    pub(in crate::core) fn as_depth_attachment(
+        &self,
+        side: CubeMapSide,
+    ) -> FramebufferAttachment<'_, C> {
+        FramebufferAttachment::Texture {
+            texture_target: side.to_const(),
+            texture: &self.id,
+            level: 0,
         }
     }
 
