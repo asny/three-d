@@ -120,10 +120,9 @@ impl<C: Context> Texture3D<C> {
             self.width,
             self.height,
             self.depth,
+            self.number_of_mip_maps,
             to_byte_slice(data),
         );
-        self.context
-            .generate_mipmaps_3d(&self.id, self.number_of_mip_maps);
     }
 
     /// The width of this texture.

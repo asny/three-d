@@ -395,27 +395,21 @@ impl<C: Context> TextureCubeMap<C> {
             self.data_byte_size,
             back_data.len(),
         );
-        for i in 0..6 {
-            let data = match i {
-                0 => right_data,
-                1 => left_data,
-                2 => top_data,
-                3 => bottom_data,
-                4 => front_data,
-                5 => back_data,
-                _ => unreachable!(),
-            };
-            self.context.write_texture_cube_map(
-                &self.id,
-                T::texture_format(),
-                i as u32,
-                self.width,
-                self.height,
-                to_byte_slice(data),
-            );
-        }
-        self.context
-            .generate_mipmaps_cube_map(&self.id, self.number_of_mip_maps);
+        self.context.write_texture_cube_map(
+            &self.id,
+            T::texture_format(),
+            self.width,
+            self.height,
+            self.number_of_mip_maps,
+            [
+                to_byte_slice(right_data),
+                to_byte_slice(left_data),
+                to_byte_slice(top_data),
+                to_byte_slice(bottom_data),
+                to_byte_slice(front_data),
+                to_byte_slice(back_data),
+            ],
+        );
     }
 
     ///

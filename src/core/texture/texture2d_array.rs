@@ -220,10 +220,9 @@ impl<C: Context> Texture2DArray<C> {
             layer,
             self.width,
             self.height,
+            self.number_of_mip_maps,
             to_byte_slice(&data),
         );
-        self.context
-            .generate_mipmaps_2d_array(&self.id, self.number_of_mip_maps);
     }
 
     ///

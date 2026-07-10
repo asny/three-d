@@ -109,10 +109,9 @@ impl<C: Context> Texture2D<C> {
             T::texture_format(),
             self.width,
             self.height,
+            self.number_of_mip_maps,
             to_byte_slice(&data),
         );
-        self.context
-            .generate_mipmaps_2d(&self.id, self.number_of_mip_maps);
     }
 
     ///

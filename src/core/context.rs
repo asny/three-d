@@ -181,8 +181,9 @@ pub trait Context: Clone + std::fmt::Debug {
     ) -> Self::Texture;
 
     ///
-    /// Writes the given level-0 pixel `data` into the given 2D texture. The `data` must match the
-    /// given `format` and size.
+    /// Writes the given level-0 pixel `data` into the given 2D texture and, if `mip_levels` is
+    /// greater than one, regenerates its mip maps. The `data` must match the given `format` and
+    /// size.
     ///
     fn write_texture_2d(
         &self,
@@ -190,11 +191,9 @@ pub trait Context: Clone + std::fmt::Debug {
         format: TextureFormat,
         width: u32,
         height: u32,
+        mip_levels: u32,
         data: &[u8],
     );
-
-    /// Generates mip maps for the given 2D texture if it has more than one mip level.
-    fn generate_mipmaps_2d(&self, texture: &Self::Texture, mip_levels: u32);
 
     ///
     /// Creates a 2D array texture with immutable storage and configures its sampling parameters.
@@ -214,7 +213,10 @@ pub trait Context: Clone + std::fmt::Debug {
         wrap_t: Wrapping,
     ) -> Self::Texture;
 
-    /// Writes level-0 pixel `data` into the given `layer` of a 2D array texture.
+    ///
+    /// Writes level-0 pixel `data` into the given `layer` of a 2D array texture and, if
+    /// `mip_levels` is greater than one, regenerates its mip maps.
+    ///
     fn write_texture_2d_array(
         &self,
         texture: &Self::Texture,
@@ -222,11 +224,9 @@ pub trait Context: Clone + std::fmt::Debug {
         layer: u32,
         width: u32,
         height: u32,
+        mip_levels: u32,
         data: &[u8],
     );
-
-    /// Generates mip maps for the given 2D array texture if it has more than one mip level.
-    fn generate_mipmaps_2d_array(&self, texture: &Self::Texture, mip_levels: u32);
 
     ///
     /// Creates a 3D texture with immutable storage and configures its sampling parameters.
@@ -247,7 +247,10 @@ pub trait Context: Clone + std::fmt::Debug {
         wrap_r: Wrapping,
     ) -> Self::Texture;
 
-    /// Writes level-0 pixel `data` into the given 3D texture.
+    ///
+    /// Writes level-0 pixel `data` into the given 3D texture and, if `mip_levels` is greater than
+    /// one, regenerates its mip maps.
+    ///
     fn write_texture_3d(
         &self,
         texture: &Self::Texture,
@@ -255,11 +258,9 @@ pub trait Context: Clone + std::fmt::Debug {
         width: u32,
         height: u32,
         depth: u32,
+        mip_levels: u32,
         data: &[u8],
     );
-
-    /// Generates mip maps for the given 3D texture if it has more than one mip level.
-    fn generate_mipmaps_3d(&self, texture: &Self::Texture, mip_levels: u32);
 
     ///
     /// Creates a cube map texture with immutable storage and configures its sampling parameters.
@@ -280,21 +281,19 @@ pub trait Context: Clone + std::fmt::Debug {
     ) -> Self::Texture;
 
     ///
-    /// Writes level-0 pixel `data` into the given `side` (0-5, in the order right, left, top,
-    /// bottom, front, back) of a cube map texture.
+    /// Writes level-0 pixel data into all 6 sides of a cube map texture and, if `mip_levels` is
+    /// greater than one, regenerates its mip maps. The `sides` are given in the order right, left,
+    /// top, bottom, front, back.
     ///
     fn write_texture_cube_map(
         &self,
         texture: &Self::Texture,
         format: TextureFormat,
-        side: u32,
         width: u32,
         height: u32,
-        data: &[u8],
+        mip_levels: u32,
+        sides: [&[u8]; 6],
     );
-
-    /// Generates mip maps for the given cube map texture if it has more than one mip level.
-    fn generate_mipmaps_cube_map(&self, texture: &Self::Texture, mip_levels: u32);
 
     ///
     /// Creates a 2D depth texture with immutable storage (a single mip level, nearest filtering).

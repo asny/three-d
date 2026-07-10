@@ -189,6 +189,7 @@ impl Context for GlowContext {
         format: TextureFormat,
         width: u32,
         height: u32,
+        mip_levels: u32,
         data: &[u8],
     ) {
         unsafe {
@@ -205,18 +206,10 @@ impl Context for GlowContext {
                 texture_format_to_gl_type(format),
                 glow::PixelUnpackData::Slice(Some(data)),
             );
-            self.context.bind_texture(crate::context::TEXTURE_2D, None);
-        }
-    }
-
-    fn generate_mipmaps_2d(&self, texture: &Self::Texture, mip_levels: u32) {
-        if mip_levels > 1 {
-            unsafe {
-                self.context
-                    .bind_texture(crate::context::TEXTURE_2D, Some(*texture));
+            if mip_levels > 1 {
                 self.context.generate_mipmap(crate::context::TEXTURE_2D);
-                self.context.bind_texture(crate::context::TEXTURE_2D, None);
             }
+            self.context.bind_texture(crate::context::TEXTURE_2D, None);
         }
     }
 
@@ -270,6 +263,7 @@ impl Context for GlowContext {
         layer: u32,
         width: u32,
         height: u32,
+        mip_levels: u32,
         data: &[u8],
     ) {
         unsafe {
@@ -288,21 +282,12 @@ impl Context for GlowContext {
                 texture_format_to_gl_type(format),
                 glow::PixelUnpackData::Slice(Some(data)),
             );
-            self.context
-                .bind_texture(crate::context::TEXTURE_2D_ARRAY, None);
-        }
-    }
-
-    fn generate_mipmaps_2d_array(&self, texture: &Self::Texture, mip_levels: u32) {
-        if mip_levels > 1 {
-            unsafe {
-                self.context
-                    .bind_texture(crate::context::TEXTURE_2D_ARRAY, Some(*texture));
+            if mip_levels > 1 {
                 self.context
                     .generate_mipmap(crate::context::TEXTURE_2D_ARRAY);
-                self.context
-                    .bind_texture(crate::context::TEXTURE_2D_ARRAY, None);
             }
+            self.context
+                .bind_texture(crate::context::TEXTURE_2D_ARRAY, None);
         }
     }
 
@@ -356,6 +341,7 @@ impl Context for GlowContext {
         width: u32,
         height: u32,
         depth: u32,
+        mip_levels: u32,
         data: &[u8],
     ) {
         unsafe {
@@ -374,18 +360,10 @@ impl Context for GlowContext {
                 texture_format_to_gl_type(format),
                 glow::PixelUnpackData::Slice(Some(data)),
             );
-            self.context.bind_texture(crate::context::TEXTURE_3D, None);
-        }
-    }
-
-    fn generate_mipmaps_3d(&self, texture: &Self::Texture, mip_levels: u32) {
-        if mip_levels > 1 {
-            unsafe {
-                self.context
-                    .bind_texture(crate::context::TEXTURE_3D, Some(*texture));
+            if mip_levels > 1 {
                 self.context.generate_mipmap(crate::context::TEXTURE_3D);
-                self.context.bind_texture(crate::context::TEXTURE_3D, None);
             }
+            self.context.bind_texture(crate::context::TEXTURE_3D, None);
         }
     }
 
@@ -435,40 +413,33 @@ impl Context for GlowContext {
         &self,
         texture: &Self::Texture,
         format: TextureFormat,
-        side: u32,
         width: u32,
         height: u32,
-        data: &[u8],
+        mip_levels: u32,
+        sides: [&[u8]; 6],
     ) {
         unsafe {
             self.context
                 .bind_texture(crate::context::TEXTURE_CUBE_MAP, Some(*texture));
-            self.context.tex_sub_image_2d(
-                crate::context::TEXTURE_CUBE_MAP_POSITIVE_X + side,
-                0,
-                0,
-                0,
-                width as i32,
-                height as i32,
-                texture_format_to_gl_format(format),
-                texture_format_to_gl_type(format),
-                glow::PixelUnpackData::Slice(Some(data)),
-            );
-            self.context
-                .bind_texture(crate::context::TEXTURE_CUBE_MAP, None);
-        }
-    }
-
-    fn generate_mipmaps_cube_map(&self, texture: &Self::Texture, mip_levels: u32) {
-        if mip_levels > 1 {
-            unsafe {
-                self.context
-                    .bind_texture(crate::context::TEXTURE_CUBE_MAP, Some(*texture));
+            for (side, data) in sides.iter().enumerate() {
+                self.context.tex_sub_image_2d(
+                    crate::context::TEXTURE_CUBE_MAP_POSITIVE_X + side as u32,
+                    0,
+                    0,
+                    0,
+                    width as i32,
+                    height as i32,
+                    texture_format_to_gl_format(format),
+                    texture_format_to_gl_type(format),
+                    glow::PixelUnpackData::Slice(Some(data)),
+                );
+            }
+            if mip_levels > 1 {
                 self.context
                     .generate_mipmap(crate::context::TEXTURE_CUBE_MAP);
-                self.context
-                    .bind_texture(crate::context::TEXTURE_CUBE_MAP, None);
             }
+            self.context
+                .bind_texture(crate::context::TEXTURE_CUBE_MAP, None);
         }
     }
 

@@ -228,8 +228,11 @@ impl Context for WgpuContext {
         format: TextureFormat,
         width: u32,
         height: u32,
+        _mip_levels: u32,
         data: &[u8],
     ) {
+        // wgpu has no built-in mip map generation (it requires a render/blit pass which is part of
+        // the not yet implemented draw path), so `mip_levels` is ignored for now.
         write_wgpu_texture_region(
             &self.queue,
             texture,
@@ -240,11 +243,6 @@ impl Context for WgpuContext {
             1,
             data,
         );
-    }
-
-    fn generate_mipmaps_2d(&self, _texture: &Self::Texture, _mip_levels: u32) {
-        // wgpu has no built-in mip map generation; it requires a render/blit pass which is part of
-        // the (not yet implemented) draw path.
     }
 
     fn create_texture_2d_array(
@@ -278,6 +276,7 @@ impl Context for WgpuContext {
         layer: u32,
         width: u32,
         height: u32,
+        _mip_levels: u32,
         data: &[u8],
     ) {
         write_wgpu_texture_region(
@@ -294,10 +293,6 @@ impl Context for WgpuContext {
             1,
             data,
         );
-    }
-
-    fn generate_mipmaps_2d_array(&self, _texture: &Self::Texture, _mip_levels: u32) {
-        // See generate_mipmaps_2d.
     }
 
     fn create_texture_3d(
@@ -332,6 +327,7 @@ impl Context for WgpuContext {
         width: u32,
         height: u32,
         depth: u32,
+        _mip_levels: u32,
         data: &[u8],
     ) {
         write_wgpu_texture_region(
@@ -344,10 +340,6 @@ impl Context for WgpuContext {
             depth,
             data,
         );
-    }
-
-    fn generate_mipmaps_3d(&self, _texture: &Self::Texture, _mip_levels: u32) {
-        // See generate_mipmaps_2d.
     }
 
     fn create_texture_cube_map(
@@ -379,29 +371,27 @@ impl Context for WgpuContext {
         &self,
         texture: &Self::Texture,
         format: TextureFormat,
-        side: u32,
         width: u32,
         height: u32,
-        data: &[u8],
+        _mip_levels: u32,
+        sides: [&[u8]; 6],
     ) {
-        write_wgpu_texture_region(
-            &self.queue,
-            texture,
-            format,
-            wgpu::Origin3d {
-                x: 0,
-                y: 0,
-                z: side,
-            },
-            width,
-            height,
-            1,
-            data,
-        );
-    }
-
-    fn generate_mipmaps_cube_map(&self, _texture: &Self::Texture, _mip_levels: u32) {
-        // See generate_mipmaps_2d.
+        for (side, data) in sides.iter().enumerate() {
+            write_wgpu_texture_region(
+                &self.queue,
+                texture,
+                format,
+                wgpu::Origin3d {
+                    x: 0,
+                    y: 0,
+                    z: side as u32,
+                },
+                width,
+                height,
+                1,
+                data,
+            );
+        }
     }
 
     fn create_depth_texture_2d(
