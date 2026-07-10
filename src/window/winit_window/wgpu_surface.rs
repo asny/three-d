@@ -80,7 +80,8 @@ impl super::Surface for WgpuSurface {
         callback: &mut F,
     ) -> FrameOutput {
         if let Some(surface_texture) = self.surface_texture() {
-            self.context.start_render_pass(surface_texture);
+            let format = self.surface_format().add_srgb_suffix();
+            self.context.start_render_pass(surface_texture, format);
             let frame_output = callback(frame_input);
             self.context.end_render_pass();
             frame_output
