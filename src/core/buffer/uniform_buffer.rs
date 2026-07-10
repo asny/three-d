@@ -19,14 +19,17 @@ impl<C: Context> UniformBuffer<C> {
     /// The variables are initialized to 0.
     ///
     pub fn new(context: &C, sizes: &[u32]) -> UniformBuffer<C> {
-        let id = unsafe { context.create_buffer().expect("Failed creating buffer") };
-
         let mut offsets = Vec::new();
         let mut length = 0;
         for size in sizes {
             offsets.push(length);
             length += *size as usize;
         }
+        let id = context.create_buffer(
+            BufferTarget::Uniform,
+            (length * std::mem::size_of::<f32>()) as u32,
+            false,
+        );
         let buffer = UniformBuffer {
             context: context.clone(),
             id,
@@ -97,17 +100,7 @@ impl<C: Context> UniformBuffer<C> {
     }
 
     fn send(&self) {
-        unsafe {
-            self.context
-                .bind_buffer(crate::context::UNIFORM_BUFFER, Some(&self.id));
-            self.context.buffer_data_u8_slice(
-                crate::context::UNIFORM_BUFFER,
-                to_byte_slice(&self.data),
-                crate::context::STATIC_DRAW,
-            );
-            self.context
-                .bind_buffer(crate::context::UNIFORM_BUFFER, None);
-        }
+        self.context.write_buffer(&self.id, 0, to_byte_slice(&self.data));
     }
 }
 

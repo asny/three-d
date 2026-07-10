@@ -42,7 +42,7 @@ impl<T: ElementBufferDataType, C: Context> ElementBuffer<T, C> {
     /// Creates a new empty element buffer.
     ///
     pub fn new(context: &C) -> Self {
-        let id = unsafe { context.create_buffer().expect("Failed creating buffer") };
+        let id = context.create_buffer(BufferTarget::Element, 0, false);
         Self {
             context: context.clone(),
             id,
@@ -67,16 +67,12 @@ impl<T: ElementBufferDataType, C: Context> ElementBuffer<T, C> {
     /// This function will resize the buffer to have the same size as the indices array, if that is not desired, use [fill_subset](Self::fill_subset) instead.
     ///
     pub fn fill(&mut self, indices: &[T]) {
-        self.bind();
-        unsafe {
-            self.context.buffer_data_u8_slice(
-                crate::context::ELEMENT_ARRAY_BUFFER,
-                to_byte_slice(indices),
-                crate::context::STATIC_DRAW,
-            );
-            self.context
-                .bind_buffer(crate::context::ELEMENT_ARRAY_BUFFER, None);
-        }
+        let bytes = to_byte_slice(indices);
+        self.context.delete_buffer(&self.id);
+        self.id = self
+            .context
+            .create_buffer(BufferTarget::Element, bytes.len() as u32, false);
+        self.context.write_buffer(&self.id, 0, bytes);
         self.count = indices.len() as u32;
     }
 
@@ -85,16 +81,8 @@ impl<T: ElementBufferDataType, C: Context> ElementBuffer<T, C> {
     /// This will increase the size of the buffer if there's not enough room. Otherwise, the size will remain unchanged.
     ///
     pub fn fill_subset(&mut self, offset: u32, indices: &[T]) {
-        self.bind();
-        unsafe {
-            self.context.buffer_sub_data_u8_slice(
-                crate::context::ELEMENT_ARRAY_BUFFER,
-                offset as i32,
-                to_byte_slice(indices),
-            );
-            self.context
-                .bind_buffer(crate::context::ELEMENT_ARRAY_BUFFER, None);
-        }
+        self.context
+            .write_buffer(&self.id, offset, to_byte_slice(indices));
         self.count = (offset + indices.len() as u32).max(self.count);
     }
 

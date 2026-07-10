@@ -13,6 +13,20 @@ mod wgpu_context;
 pub use wgpu_context::*;
 
 ///
+/// The intended usage of a GPU buffer. Used by the mid-level buffer operations on [Context] to let
+/// each backend pick the appropriate binding target (glow) or usage flags (wgpu).
+///
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BufferTarget {
+    /// Per-vertex or per-instance attribute data.
+    Vertex,
+    /// Element (index) data.
+    Element,
+    /// Uniform block data.
+    Uniform,
+}
+
+///
 /// The graphics context abstraction which enables the [core](crate::core) module (and everything
 /// built on top of it) to be generic over the underlying graphics backend, for example the
 /// OpenGL/WebGL based [GlowContext] or the [WgpuContext].
@@ -62,23 +76,29 @@ pub trait Context: Clone + std::fmt::Debug {
     // Buffers
     // ------------------------------------------------------------------
 
-    /// Creates a new buffer.
-    unsafe fn create_buffer(&self) -> Result<Self::Buffer, String>;
+    ///
+    /// Creates a new buffer with room for `size_bytes` bytes, intended for the given `target` usage.
+    /// `dynamic` hints that the contents are expected to be updated frequently. The `target` is
+    /// needed by backends that must know the usage up front (e.g. wgpu); glow ignores it.
+    ///
+    fn create_buffer(&self, target: BufferTarget, size_bytes: u32, dynamic: bool) -> Self::Buffer;
 
     /// Deletes the given buffer.
     fn delete_buffer(&self, buffer: &Self::Buffer);
 
+    ///
+    /// Writes `data` into the given buffer starting at the given byte offset. The buffer must
+    /// already be large enough to hold the data at that offset.
+    ///
+    fn write_buffer(&self, buffer: &Self::Buffer, offset_bytes: u32, data: &[u8]);
+
     /// Binds the given buffer to the given target.
+    // NOTE: part of the draw path, which is still GL-shaped and handled in a later milestone.
     unsafe fn bind_buffer(&self, target: u32, buffer: Option<&Self::Buffer>);
 
     /// Binds the given buffer to the given indexed target.
+    // NOTE: part of the draw path, which is still GL-shaped and handled in a later milestone.
     unsafe fn bind_buffer_base(&self, target: u32, index: u32, buffer: Option<&Self::Buffer>);
-
-    /// Fills the currently bound buffer with the given data.
-    unsafe fn buffer_data_u8_slice(&self, target: u32, data: &[u8], usage: u32);
-
-    /// Fills a subset of the currently bound buffer with the given data.
-    unsafe fn buffer_sub_data_u8_slice(&self, target: u32, offset: i32, src_data: &[u8]);
 
     // ------------------------------------------------------------------
     // Textures and render buffers

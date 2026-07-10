@@ -36,8 +36,26 @@ impl Context for GlowContext {
         self.context.version().is_embedded
     }
 
-    unsafe fn create_buffer(&self) -> Result<Self::Buffer, String> {
-        self.context.create_buffer()
+    fn create_buffer(&self, _target: BufferTarget, size_bytes: u32, dynamic: bool) -> Self::Buffer {
+        // GL buffer objects are untyped, so the target is irrelevant here; a scratch binding to
+        // ARRAY_BUFFER is enough to allocate the storage.
+        unsafe {
+            let buffer = self
+                .context
+                .create_buffer()
+                .expect("Failed creating buffer");
+            let usage = if dynamic {
+                crate::context::DYNAMIC_DRAW
+            } else {
+                crate::context::STATIC_DRAW
+            };
+            self.context
+                .bind_buffer(crate::context::ARRAY_BUFFER, Some(buffer));
+            self.context
+                .buffer_data_size(crate::context::ARRAY_BUFFER, size_bytes as i32, usage);
+            self.context.bind_buffer(crate::context::ARRAY_BUFFER, None);
+            buffer
+        }
     }
 
     fn delete_buffer(&self, buffer: &Self::Buffer) {
@@ -46,20 +64,23 @@ impl Context for GlowContext {
         }
     }
 
+    fn write_buffer(&self, buffer: &Self::Buffer, offset_bytes: u32, data: &[u8]) {
+        unsafe {
+            self.context
+                .bind_buffer(crate::context::ARRAY_BUFFER, Some(*buffer));
+            self.context
+                .buffer_sub_data_u8_slice(crate::context::ARRAY_BUFFER, offset_bytes as i32, data);
+            self.context.bind_buffer(crate::context::ARRAY_BUFFER, None);
+        }
+    }
+
     unsafe fn bind_buffer(&self, target: u32, buffer: Option<&Self::Buffer>) {
         self.context.bind_buffer(target, buffer.copied());
     }
 
     unsafe fn bind_buffer_base(&self, target: u32, index: u32, buffer: Option<&Self::Buffer>) {
-        self.context.bind_buffer_base(target, index, buffer.copied());
-    }
-
-    unsafe fn buffer_data_u8_slice(&self, target: u32, data: &[u8], usage: u32) {
-        self.context.buffer_data_u8_slice(target, data, usage);
-    }
-
-    unsafe fn buffer_sub_data_u8_slice(&self, target: u32, offset: i32, src_data: &[u8]) {
-        self.context.buffer_sub_data_u8_slice(target, offset, src_data);
+        self.context
+            .bind_buffer_base(target, index, buffer.copied());
     }
 
     fn create_texture(&self) -> Self::Texture {
@@ -278,7 +299,8 @@ impl Context for GlowContext {
     }
 
     unsafe fn bind_renderbuffer(&self, target: u32, renderbuffer: Option<&Self::Renderbuffer>) {
-        self.context.bind_renderbuffer(target, renderbuffer.copied());
+        self.context
+            .bind_renderbuffer(target, renderbuffer.copied());
     }
 
     unsafe fn renderbuffer_storage_multisample(
@@ -289,8 +311,13 @@ impl Context for GlowContext {
         width: i32,
         height: i32,
     ) {
-        self.context
-            .renderbuffer_storage_multisample(target, samples, internal_format, width, height);
+        self.context.renderbuffer_storage_multisample(
+            target,
+            samples,
+            internal_format,
+            width,
+            height,
+        );
     }
 
     unsafe fn create_framebuffer(&self) -> Result<Self::Framebuffer, String> {
@@ -543,19 +570,14 @@ impl Context for GlowContext {
         self.context.draw_arrays(mode, first, count);
     }
 
-    unsafe fn draw_arrays_instanced(
-        &self,
-        mode: u32,
-        first: i32,
-        count: i32,
-        instance_count: i32,
-    ) {
+    unsafe fn draw_arrays_instanced(&self, mode: u32, first: i32, count: i32, instance_count: i32) {
         self.context
             .draw_arrays_instanced(mode, first, count, instance_count);
     }
 
     unsafe fn draw_elements(&self, mode: u32, count: i32, element_type: u32, offset: i32) {
-        self.context.draw_elements(mode, count, element_type, offset);
+        self.context
+            .draw_elements(mode, count, element_type, offset);
     }
 
     unsafe fn draw_elements_instanced(
@@ -615,7 +637,8 @@ impl Context for GlowContext {
         transpose: bool,
         v: &[f32],
     ) {
-        self.context.uniform_matrix_2_f32_slice(location, transpose, v);
+        self.context
+            .uniform_matrix_2_f32_slice(location, transpose, v);
     }
     unsafe fn uniform_matrix_3_f32_slice(
         &self,
@@ -623,7 +646,8 @@ impl Context for GlowContext {
         transpose: bool,
         v: &[f32],
     ) {
-        self.context.uniform_matrix_3_f32_slice(location, transpose, v);
+        self.context
+            .uniform_matrix_3_f32_slice(location, transpose, v);
     }
     unsafe fn uniform_matrix_4_f32_slice(
         &self,
@@ -631,7 +655,8 @@ impl Context for GlowContext {
         transpose: bool,
         v: &[f32],
     ) {
-        self.context.uniform_matrix_4_f32_slice(location, transpose, v);
+        self.context
+            .uniform_matrix_4_f32_slice(location, transpose, v);
     }
 
     fn set_scissor(&self, scissor_box: ScissorBox) {
@@ -735,13 +760,6 @@ impl std::fmt::Debug for GlowContext {
 }
 
 impl GlowContext {
-    ///
-    /// Returns the underlying low-level [glow](https://crates.io/crates/glow) context.
-    ///
-    pub fn glow_context(&self) -> Arc<glow::Context> {
-        self.context.clone()
-    }
-
     pub fn new(context: glow::Context) -> Result<Self, String> {
         let vao = unsafe {
             if !context.version().is_embedded {

@@ -22,7 +22,7 @@ impl GUI {
     /// Creates a new GUI from a mid-level [Context].
     ///
     pub fn new(context: &GlowContext) -> Self {
-        Self::from_gl_context(context.glow_context())
+        Self::from_gl_context(context.deref())
     }
 
     ///

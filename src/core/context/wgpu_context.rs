@@ -12,6 +12,17 @@ pub struct WgpuContext {
     pub device: Arc<wgpu::Device>,
     pub queue: Arc<wgpu::Queue>,
     pass: Arc<RwLock<Option<Pass>>>,
+    /// A cache of programs to avoid recompiling a [Program] every frame.
+    programs: Arc<RwLock<HashMap<Vec<u8>, Program<WgpuContext>>>>,
+}
+
+fn buffer_usage(target: BufferTarget) -> wgpu::BufferUsages {
+    let base = wgpu::BufferUsages::COPY_DST;
+    match target {
+        BufferTarget::Vertex => base | wgpu::BufferUsages::VERTEX,
+        BufferTarget::Element => base | wgpu::BufferUsages::INDEX,
+        BufferTarget::Uniform => base | wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_SRC,
+    }
 }
 
 impl Context for WgpuContext {
@@ -25,23 +36,33 @@ impl Context for WgpuContext {
     type UniformLocation = ();
 
     fn program_cache(&self) -> &RwLock<HashMap<Vec<u8>, Program<Self>>> {
-        todo!()
+        &self.programs
     }
 
-    fn vao(&self) -> Self::VertexArray {
-        todo!()
-    }
+    fn vao(&self) -> Self::VertexArray {}
 
     fn is_embedded(&self) -> bool {
         todo!()
     }
 
-    unsafe fn create_buffer(&self) -> Result<Self::Buffer, String> {
-        todo!()
+    fn create_buffer(&self, target: BufferTarget, size_bytes: u32, _dynamic: bool) -> Self::Buffer {
+        self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            // wgpu disallows zero-sized buffers, so allocate at least one alignment unit.
+            size: (size_bytes as u64).max(wgpu::COPY_BUFFER_ALIGNMENT),
+            usage: buffer_usage(target),
+            mapped_at_creation: false,
+        })
     }
 
     fn delete_buffer(&self, _buffer: &Self::Buffer) {
-        todo!()
+        // No-op: wgpu resources are freed via RAII when the handle is dropped.
+    }
+
+    fn write_buffer(&self, buffer: &Self::Buffer, offset_bytes: u32, data: &[u8]) {
+        if !data.is_empty() {
+            self.queue.write_buffer(buffer, offset_bytes as u64, data);
+        }
     }
 
     unsafe fn bind_buffer(&self, _target: u32, _buffer: Option<&Self::Buffer>) {
@@ -52,20 +73,12 @@ impl Context for WgpuContext {
         todo!()
     }
 
-    unsafe fn buffer_data_u8_slice(&self, _target: u32, _data: &[u8], _usage: u32) {
-        todo!()
-    }
-
-    unsafe fn buffer_sub_data_u8_slice(&self, _target: u32, _offset: i32, _src_data: &[u8]) {
-        todo!()
-    }
-
     fn create_texture(&self) -> Self::Texture {
         todo!()
     }
 
     fn delete_texture(&self, _texture: &Self::Texture) {
-        todo!()
+        // No-op: wgpu resources are freed via RAII when the handle is dropped.
     }
 
     unsafe fn bind_texture(&self, _target: u32, _texture: Option<&Self::Texture>) {
@@ -153,7 +166,7 @@ impl Context for WgpuContext {
     }
 
     fn delete_renderbuffer(&self, _renderbuffer: &Self::Renderbuffer) {
-        todo!()
+        // No-op: wgpu resources are freed via RAII when the handle is dropped.
     }
 
     unsafe fn bind_renderbuffer(&self, _target: u32, _renderbuffer: Option<&Self::Renderbuffer>) {
@@ -176,7 +189,7 @@ impl Context for WgpuContext {
     }
 
     fn delete_framebuffer(&self, _framebuffer: &Self::Framebuffer) {
-        todo!()
+        // No-op: wgpu resources are freed via RAII when the handle is dropped.
     }
 
     unsafe fn bind_framebuffer(&self, _target: u32, _framebuffer: Option<&Self::Framebuffer>) {
@@ -253,7 +266,7 @@ impl Context for WgpuContext {
     }
 
     fn delete_shader(&self, _shader: &Self::Shader) {
-        todo!()
+        // No-op: wgpu resources are freed via RAII when the handle is dropped.
     }
 
     unsafe fn shader_source(&self, _shader: &Self::Shader, _source: &str) {
@@ -273,7 +286,7 @@ impl Context for WgpuContext {
     }
 
     fn delete_program(&self, _program: &Self::Program) {
-        todo!()
+        // No-op: wgpu resources are freed via RAII when the handle is dropped.
     }
 
     unsafe fn attach_shader(&self, _program: &Self::Program, _shader: &Self::Shader) {
@@ -528,6 +541,7 @@ impl WgpuContext {
             device: Arc::new(device),
             queue: Arc::new(queue),
             pass: Arc::new(RwLock::new(None)),
+            programs: Arc::new(RwLock::new(HashMap::new())),
         }
     }
 

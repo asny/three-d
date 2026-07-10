@@ -53,7 +53,7 @@ impl<T: BufferDataType, C: Context> Buffer<T, C> {
     pub fn new(context: &C) -> Self {
         Self {
             context: context.clone(),
-            id: unsafe { context.create_buffer().expect("Failed creating buffer") },
+            id: context.create_buffer(BufferTarget::Vertex, 0, false),
             attribute_count: 0,
             _d: PhantomData,
         }
@@ -68,32 +68,19 @@ impl<T: BufferDataType, C: Context> Buffer<T, C> {
     }
 
     pub fn fill(&mut self, data: &[T]) {
-        self.bind();
-        unsafe {
-            self.context.buffer_data_u8_slice(
-                crate::context::ARRAY_BUFFER,
-                to_byte_slice(data),
-                if self.attribute_count > 0 {
-                    crate::context::DYNAMIC_DRAW
-                } else {
-                    crate::context::STATIC_DRAW
-                },
-            );
-            self.context.bind_buffer(crate::context::ARRAY_BUFFER, None);
-        }
+        let bytes = to_byte_slice(data);
+        let dynamic = self.attribute_count > 0;
+        self.context.delete_buffer(&self.id);
+        self.id = self
+            .context
+            .create_buffer(BufferTarget::Vertex, bytes.len() as u32, dynamic);
+        self.context.write_buffer(&self.id, 0, bytes);
         self.attribute_count = data.len() as u32;
     }
 
     pub fn fill_subset(&mut self, offset: u32, data: &[T]) {
-        self.bind();
-        unsafe {
-            self.context.buffer_sub_data_u8_slice(
-                crate::context::ARRAY_BUFFER,
-                offset as i32,
-                to_byte_slice(data),
-            );
-            self.context.bind_buffer(crate::context::ARRAY_BUFFER, None);
-        }
+        self.context
+            .write_buffer(&self.id, offset, to_byte_slice(data));
         self.attribute_count = (offset + data.len() as u32).max(self.attribute_count);
     }
 
