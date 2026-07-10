@@ -354,16 +354,24 @@ pub trait Context: Clone + std::fmt::Debug {
         samples: u32,
     ) -> Self::Renderbuffer;
 
-    /// Binds the given texture to the given target.
-    unsafe fn bind_texture(&self, target: u32, texture: Option<&Self::Texture>);
+    /// Makes `texture` available to the current program's sampler uniform at `location`, which is
+    /// the `unit`-th texture used by that program. This combines what used to be the separate
+    /// `active_texture`, `bind_texture` and sampler-index uniform calls; how the texture is actually
+    /// made available to the shader (a bound texture unit for GL, a bind group entry for wgpu) is an
+    /// internal detail of each backend.
+    unsafe fn use_texture(
+        &self,
+        location: &Self::UniformLocation,
+        unit: u32,
+        target: u32,
+        texture: &Self::Texture,
+    );
 
-    /// Activates the given texture unit.
-    unsafe fn active_texture(&self, unit: u32);
-
-    /// Sets the sampling parameters for the texture bound to the given target.
+    /// Sets the sampling parameters for the given texture (binding it internally as needed).
     fn set_parameters(
         &self,
         target: u32,
+        texture: &Self::Texture,
         min_filter: Interpolation,
         mag_filter: Interpolation,
         mipmap: Option<Mipmap>,
@@ -425,8 +433,8 @@ pub trait Context: Clone + std::fmt::Debug {
         pixels: &[u8],
     );
 
-    /// Generates mip maps for the texture bound to the given target.
-    unsafe fn generate_mipmap(&self, target: u32);
+    /// Generates mip maps for the given texture (binding it internally as needed).
+    unsafe fn generate_mipmap(&self, target: u32, texture: &Self::Texture);
 
     /// Creates a new render buffer.
     unsafe fn create_renderbuffer(&self) -> Result<Self::Renderbuffer, String>;

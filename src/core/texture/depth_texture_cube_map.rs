@@ -68,10 +68,10 @@ impl<C: Context> DepthTextureCubeMap<C> {
         }
     }
 
-    pub(in crate::core) fn bind(&self) {
+    pub(in crate::core) fn use_as_uniform(&self, location: &C::UniformLocation, unit: u32) {
         unsafe {
             self.context
-                .bind_texture(crate::context::TEXTURE_CUBE_MAP, Some(&self.id));
+                .use_texture(location, unit, crate::context::TEXTURE_CUBE_MAP, &self.id);
         }
     }
 }

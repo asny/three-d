@@ -61,10 +61,10 @@ impl<C: Context> DepthTexture2D<C> {
         }
     }
 
-    pub(in crate::core) fn bind(&self) {
+    pub(in crate::core) fn use_as_uniform(&self, location: &C::UniformLocation, unit: u32) {
         unsafe {
             self.context
-                .bind_texture(crate::context::TEXTURE_2D, Some(&self.id));
+                .use_texture(location, unit, crate::context::TEXTURE_2D, &self.id);
         }
     }
 }

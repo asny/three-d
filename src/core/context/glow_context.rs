@@ -169,10 +169,9 @@ impl Context for GlowContext {
                 .context
                 .create_texture()
                 .expect("Failed creating texture");
-            self.context
-                .bind_texture(crate::context::TEXTURE_2D, Some(texture));
             self.set_parameters(
                 crate::context::TEXTURE_2D,
+                &texture,
                 min_filter,
                 mag_filter,
                 if mip_levels == 1 { None } else { mipmap },
@@ -240,10 +239,9 @@ impl Context for GlowContext {
                 .context
                 .create_texture()
                 .expect("Failed creating texture");
-            self.context
-                .bind_texture(crate::context::TEXTURE_2D_ARRAY, Some(texture));
             self.set_parameters(
                 crate::context::TEXTURE_2D_ARRAY,
+                &texture,
                 min_filter,
                 mag_filter,
                 if mip_levels == 1 { None } else { mipmap },
@@ -319,10 +317,9 @@ impl Context for GlowContext {
                 .context
                 .create_texture()
                 .expect("Failed creating texture");
-            self.context
-                .bind_texture(crate::context::TEXTURE_3D, Some(texture));
             self.set_parameters(
                 crate::context::TEXTURE_3D,
+                &texture,
                 min_filter,
                 mag_filter,
                 if mip_levels == 1 { None } else { mipmap },
@@ -394,10 +391,9 @@ impl Context for GlowContext {
                 .context
                 .create_texture()
                 .expect("Failed creating texture");
-            self.context
-                .bind_texture(crate::context::TEXTURE_CUBE_MAP, Some(texture));
             self.set_parameters(
                 crate::context::TEXTURE_CUBE_MAP,
+                &texture,
                 min_filter,
                 mag_filter,
                 if mip_levels == 1 { None } else { mipmap },
@@ -465,10 +461,9 @@ impl Context for GlowContext {
                 .context
                 .create_texture()
                 .expect("Failed creating texture");
-            self.context
-                .bind_texture(crate::context::TEXTURE_2D, Some(texture));
             self.set_parameters(
                 crate::context::TEXTURE_2D,
+                &texture,
                 Interpolation::Nearest,
                 Interpolation::Nearest,
                 None,
@@ -502,10 +497,9 @@ impl Context for GlowContext {
                 .context
                 .create_texture()
                 .expect("Failed creating texture");
-            self.context
-                .bind_texture(crate::context::TEXTURE_2D_ARRAY, Some(texture));
             self.set_parameters(
                 crate::context::TEXTURE_2D_ARRAY,
+                &texture,
                 Interpolation::Nearest,
                 Interpolation::Nearest,
                 None,
@@ -541,10 +535,9 @@ impl Context for GlowContext {
                 .context
                 .create_texture()
                 .expect("Failed creating texture");
-            self.context
-                .bind_texture(crate::context::TEXTURE_CUBE_MAP, Some(texture));
             self.set_parameters(
                 crate::context::TEXTURE_CUBE_MAP,
+                &texture,
                 Interpolation::Nearest,
                 Interpolation::Nearest,
                 None,
@@ -592,17 +585,22 @@ impl Context for GlowContext {
         }
     }
 
-    unsafe fn bind_texture(&self, target: u32, texture: Option<&Self::Texture>) {
-        self.context.bind_texture(target, texture.copied());
-    }
-
-    unsafe fn active_texture(&self, unit: u32) {
-        self.context.active_texture(unit);
+    unsafe fn use_texture(
+        &self,
+        location: &Self::UniformLocation,
+        unit: u32,
+        target: u32,
+        texture: &Self::Texture,
+    ) {
+        self.context.uniform_1_i32(Some(location), unit as i32);
+        self.context.active_texture(crate::context::TEXTURE0 + unit);
+        self.context.bind_texture(target, Some(*texture));
     }
 
     fn set_parameters(
         &self,
         target: u32,
+        texture: &Self::Texture,
         min_filter: Interpolation,
         mag_filter: Interpolation,
         mipmap: Option<Mipmap>,
@@ -611,6 +609,7 @@ impl Context for GlowContext {
         wrap_r: Option<Wrapping>,
     ) {
         unsafe {
+            self.context.bind_texture(target, Some(*texture));
             match mipmap {
                 None => self.context.tex_parameter_i32(
                     target,
@@ -779,7 +778,8 @@ impl Context for GlowContext {
         );
     }
 
-    unsafe fn generate_mipmap(&self, target: u32) {
+    unsafe fn generate_mipmap(&self, target: u32, texture: &Self::Texture) {
+        self.context.bind_texture(target, Some(*texture));
         self.context.generate_mipmap(target);
     }
 

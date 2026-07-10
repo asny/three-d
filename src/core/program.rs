@@ -100,8 +100,10 @@ impl<C: Context> Program<C> {
     /// In the latter case the variable is removed by the shader compiler.
     ///
     pub fn use_texture(&self, name: &str, texture: &Texture2D<C>) {
-        self.use_texture_internal(name);
-        texture.bind();
+        let unit = self.assign_texture_unit(name);
+        let location = self.get_uniform_location(name);
+        texture.use_as_uniform(location, unit);
+        self.unuse_program();
     }
 
     ///
@@ -113,8 +115,10 @@ impl<C: Context> Program<C> {
     /// In the latter case the variable is removed by the shader compiler.
     ///
     pub fn use_depth_texture(&self, name: &str, texture: &DepthTexture2D<C>) {
-        self.use_texture_internal(name);
-        texture.bind();
+        let unit = self.assign_texture_unit(name);
+        let location = self.get_uniform_location(name);
+        texture.use_as_uniform(location, unit);
+        self.unuse_program();
     }
 
     ///
@@ -126,8 +130,10 @@ impl<C: Context> Program<C> {
     /// In the latter case the variable is removed by the shader compiler.
     ///
     pub fn use_texture_array(&self, name: &str, texture: &Texture2DArray<C>) {
-        self.use_texture_internal(name);
-        texture.bind();
+        let unit = self.assign_texture_unit(name);
+        let location = self.get_uniform_location(name);
+        texture.use_as_uniform(location, unit);
+        self.unuse_program();
     }
 
     ///
@@ -139,8 +145,10 @@ impl<C: Context> Program<C> {
     /// In the latter case the variable is removed by the shader compiler.
     ///
     pub fn use_depth_texture_array(&self, name: &str, texture: &DepthTexture2DArray<C>) {
-        self.use_texture_internal(name);
-        texture.bind();
+        let unit = self.assign_texture_unit(name);
+        let location = self.get_uniform_location(name);
+        texture.use_as_uniform(location, unit);
+        self.unuse_program();
     }
 
     ///
@@ -152,8 +160,10 @@ impl<C: Context> Program<C> {
     /// In the latter case the variable is removed by the shader compiler.
     ///
     pub fn use_texture_cube(&self, name: &str, texture: &TextureCubeMap<C>) {
-        self.use_texture_internal(name);
-        texture.bind();
+        let unit = self.assign_texture_unit(name);
+        let location = self.get_uniform_location(name);
+        texture.use_as_uniform(location, unit);
+        self.unuse_program();
     }
 
     ///
@@ -165,8 +175,10 @@ impl<C: Context> Program<C> {
     /// In the latter case the variable is removed by the shader compiler.
     ///
     pub fn use_depth_texture_cube(&self, name: &str, texture: &DepthTextureCubeMap<C>) {
-        self.use_texture_internal(name);
-        texture.bind();
+        let unit = self.assign_texture_unit(name);
+        let location = self.get_uniform_location(name);
+        texture.use_as_uniform(location, unit);
+        self.unuse_program();
     }
 
     ///
@@ -178,8 +190,10 @@ impl<C: Context> Program<C> {
     /// In the latter case the variable is removed by the shader compiler.
     ///
     pub fn use_texture_3d(&self, name: &str, texture: &Texture3D<C>) {
-        self.use_texture_internal(name);
-        texture.bind();
+        let unit = self.assign_texture_unit(name);
+        let location = self.get_uniform_location(name);
+        texture.use_as_uniform(location, unit);
+        self.unuse_program();
     }
 
     ///
@@ -188,25 +202,23 @@ impl<C: Context> Program<C> {
     ///
     #[deprecated = "Instead, create normal textures, eg. Texture2D, using the new_unchecked() methods, eg. Texture2D::new_unchecked()"]
     pub fn use_raw_texture(&self, name: &str, target: u32, id: C::Texture) {
-        self.use_texture_internal(name);
+        let unit = self.assign_texture_unit(name);
+        let location = self.get_uniform_location(name);
         unsafe {
-            self.context.bind_texture(target, Some(&id));
+            self.context.use_texture(location, unit, target, &id);
         }
+        self.unuse_program();
     }
 
-    fn use_texture_internal(&self, name: &str) -> u32 {
+    /// Assigns (or looks up) the texture unit index used for the sampler with the given name. Each
+    /// distinct sampler name gets its own stable unit for the lifetime of this program.
+    fn assign_texture_unit(&self, name: &str) -> u32 {
         if !self.textures.read().unwrap().contains_key(name) {
             let mut map = self.textures.write().unwrap();
             let index = map.len() as u32;
             map.insert(name.to_owned(), index);
         };
-        let index = *self.textures.read().unwrap().get(name).unwrap();
-        self.use_uniform(name, index as i32);
-        unsafe {
-            self.context
-                .active_texture(crate::context::TEXTURE0 + index);
-        }
-        index
+        *self.textures.read().unwrap().get(name).unwrap()
     }
 
     ///

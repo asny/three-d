@@ -147,16 +147,16 @@ impl<C: Context> Texture3D<C> {
 
     fn generate_mip_maps(&self) {
         if self.number_of_mip_maps > 1 {
-            self.bind();
             unsafe {
-                self.context.generate_mipmap(crate::context::TEXTURE_3D);
+                self.context
+                    .generate_mipmap(crate::context::TEXTURE_3D, &self.id);
             }
         }
     }
-    pub(in crate::core) fn bind(&self) {
+    pub(in crate::core) fn use_as_uniform(&self, location: &C::UniformLocation, unit: u32) {
         unsafe {
             self.context
-                .bind_texture(crate::context::TEXTURE_3D, Some(&self.id));
+                .use_texture(location, unit, crate::context::TEXTURE_3D, &self.id);
         }
     }
 
@@ -195,9 +195,9 @@ impl<C: Context> Texture3D<C> {
             number_of_mip_maps,
             data_byte_size: std::mem::size_of::<T>(),
         };
-        texture.bind();
         context.set_parameters(
             crate::context::TEXTURE_3D,
+            &texture.id,
             min_filter,
             mag_filter,
             if number_of_mip_maps == 1 {

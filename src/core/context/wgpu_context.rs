@@ -105,13 +105,8 @@ struct DrawState {
     attributes: Vec<RecordedAttribute>,
     /// CPU staging for each `_Globals` uniform block, keyed by block binding.
     globals: HashMap<u32, Vec<u8>>,
-    /// The currently active texture unit (set by `active_texture`).
-    active_unit: u32,
-    /// Texture views bound per texture unit (set by `bind_texture`).
+    /// Texture views bound per sampler binding (set by `use_texture`).
     textures: HashMap<u32, wgpu::TextureView>,
-    /// Maps a texture unit to the sampler binding it should be bound to (set when a sampler uniform
-    /// is assigned its unit via `use_uniform`).
-    unit_to_sampler_binding: HashMap<u32, u32>,
     render_states: RenderStates,
     write_mask: WriteMask,
     viewport: Option<Viewport>,
@@ -1041,29 +1036,29 @@ impl Context for WgpuContext {
         })
     }
 
-    unsafe fn bind_texture(&self, _target: u32, texture: Option<&Self::Texture>) {
-        // Recorder: bind the texture's default view to the currently active texture unit.
-        let mut state = self.draw_state.write().unwrap();
-        let unit = state.active_unit;
-        match texture {
-            Some(texture) => {
-                let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-                state.textures.insert(unit, view);
-            }
-            None => {
-                state.textures.remove(&unit);
-            }
+    unsafe fn use_texture(
+        &self,
+        location: &Self::UniformLocation,
+        _unit: u32,
+        _target: u32,
+        texture: &Self::Texture,
+    ) {
+        // Recorder: bind the texture's default view directly to the sampler's binding. The GL texture
+        // unit is irrelevant for wgpu; the sampler binding comes from the reflected location.
+        if let WgpuUniformLocation::Sampler { binding } = location {
+            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+            self.draw_state
+                .write()
+                .unwrap()
+                .textures
+                .insert(*binding, view);
         }
-    }
-
-    unsafe fn active_texture(&self, unit: u32) {
-        // Recorder: `unit` is TEXTURE0 + index; store the zero-based index.
-        self.draw_state.write().unwrap().active_unit = unit - crate::context::TEXTURE0;
     }
 
     fn set_parameters(
         &self,
         _target: u32,
+        _texture: &Self::Texture,
         _min_filter: Interpolation,
         _mag_filter: Interpolation,
         _mipmap: Option<Mipmap>,
@@ -1071,7 +1066,8 @@ impl Context for WgpuContext {
         _wrap_t: Wrapping,
         _wrap_r: Option<Wrapping>,
     ) {
-        todo!()
+        // Sampling parameters belong to a wgpu Sampler used at draw time; deferred with sampled
+        // textures.
     }
 
     unsafe fn tex_storage_2d(
@@ -1129,8 +1125,8 @@ impl Context for WgpuContext {
         todo!()
     }
 
-    unsafe fn generate_mipmap(&self, _target: u32) {
-        todo!()
+    unsafe fn generate_mipmap(&self, _target: u32, _texture: &Self::Texture) {
+        // Deferred: wgpu mip generation is a follow-up alongside sampled textures.
     }
 
     unsafe fn create_renderbuffer(&self) -> Result<Self::Renderbuffer, String> {
@@ -1619,8 +1615,8 @@ impl WgpuContext {
         }
     }
 
-    /// Writes uniform bytes into the appropriate `_Globals` staging buffer, or records a sampler's
-    /// texture unit -> binding mapping.
+    /// Writes uniform bytes into the appropriate `_Globals` staging buffer. Samplers never reach
+    /// here: they are bound via [Context::use_texture], not as loose integer uniforms.
     fn set_uniform_bytes(&self, location: Option<&WgpuUniformLocation>, bytes: &[u8]) {
         let mut state = self.draw_state.write().unwrap();
         match location {
@@ -1633,13 +1629,7 @@ impl WgpuContext {
                     }
                 }
             }
-            Some(WgpuUniformLocation::Sampler { binding }) => {
-                if bytes.len() >= 4 {
-                    let unit = u32::from_ne_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
-                    state.unit_to_sampler_binding.insert(unit, *binding);
-                }
-            }
-            None => {}
+            Some(WgpuUniformLocation::Sampler { .. }) | None => {}
         }
     }
 
