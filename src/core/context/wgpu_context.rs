@@ -110,26 +110,84 @@ struct DrawState {
     write_mask: WriteMask,
     viewport: Option<Viewport>,
     scissor: Option<ScissorBox>,
+    /// The framebuffer bound as `DRAW_FRAMEBUFFER` (`None` = the screen).
+    draw_framebuffer: Option<WgpuFramebuffer>,
+    /// The framebuffer bound as `READ_FRAMEBUFFER` (`None` = the screen), used by `read_pixels`.
+    read_framebuffer: Option<WgpuFramebuffer>,
 }
 
-/// The per-frame render pass state for the screen target, driving the lazy (re)begin described in
-/// the plan: `clear` sets `pending_clear`, the first draw begins the pass, and a trailing clear is
-/// flushed in [WgpuContext::end_render_pass].
-struct FrameState {
+/// A single texture attachment of a wgpu "framebuffer": the backing texture (kept for readback and
+/// copies), a view to render into, and its format.
+#[derive(Clone, Debug)]
+pub struct Attachment {
+    texture: wgpu::Texture,
     view: wgpu::TextureView,
     format: wgpu::TextureFormat,
+}
+
+/// The attachments of an offscreen framebuffer, populated by `framebuffer_texture_2d`/
+/// `framebuffer_texture_layer` after the framebuffer has been bound. Shared via `Arc` so the handle
+/// stored in a three-d `RenderTarget` and the recorder's "currently bound framebuffer" refer to the
+/// same mutable set.
+#[derive(Clone, Debug, Default)]
+pub struct FramebufferAttachments {
+    /// Color attachments keyed by attachment slot (`COLOR_ATTACHMENT0 + i`).
+    color: Vec<Option<Attachment>>,
+    depth: Option<Attachment>,
+    width: u32,
+    height: u32,
+}
+
+/// The backend handle for a framebuffer: a shared, mutable attachment set.
+pub type WgpuFramebuffer = Arc<RwLock<FramebufferAttachments>>;
+
+/// Identifies which render target the active render pass renders to, so a target switch can be
+/// detected and the pass restarted.
+#[derive(Clone, Copy, PartialEq)]
+enum TargetId {
+    Screen,
+    Framebuffer(usize),
+}
+
+/// The per-frame render pass state. A frame owns a single command encoder; within it, contiguous
+/// runs of draws/clears to the same render target become one wgpu render pass. `clear` stages load
+/// ops, the first following draw begins the pass (see [WgpuContext::ensure_pass]), and switching
+/// targets or ending the frame finishes the pass.
+struct FrameState {
+    /// The screen surface view + format, or `None` for a frame created solely to host offscreen
+    /// passes (no screen involved).
+    screen: Option<(wgpu::TextureView, wgpu::TextureFormat)>,
     encoder: wgpu::CommandEncoder,
     pass: Option<wgpu::RenderPass<'static>>,
-    pending_clear: Option<wgpu::Color>,
-    /// The clear color accumulated by `clear_color` before the `clear` call commits it.
+    /// The target the active `pass` renders to.
+    current_target: Option<TargetId>,
+    /// Attachment views the active pass borrows; kept alive here for the (forgotten) pass lifetime.
+    pass_color_views: Vec<wgpu::TextureView>,
+    pass_depth_view: Option<wgpu::TextureView>,
+    pending_clear_color: Option<wgpu::Color>,
+    pending_clear_depth: Option<f32>,
+    /// Clear values accumulated by `clear_color`/`clear_depth_f32` before `clear` commits them.
     staged_clear_color: wgpu::Color,
+    staged_clear_depth: f32,
+}
+
+/// The attachments resolved for the currently bound render target: what a pass should render into.
+struct ResolvedTarget {
+    id: TargetId,
+    color: Vec<wgpu::TextureView>,
+    color_formats: Vec<wgpu::TextureFormat>,
+    depth: Option<wgpu::TextureView>,
+    depth_format: Option<wgpu::TextureFormat>,
 }
 
 /// A hashable key identifying a unique [wgpu::RenderPipeline] configuration.
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct PipelineKey {
     program: usize,
-    color_format: wgpu::TextureFormat,
+    color_formats: Vec<wgpu::TextureFormat>,
+    depth_format: Option<wgpu::TextureFormat>,
+    depth_compare: u8,
+    depth_write: bool,
     cull: u8,
     blend: u8,
     write_mask: u8,
@@ -189,6 +247,7 @@ fn create_wgpu_texture(
     } else {
         wgpu::TextureUsages::TEXTURE_BINDING
             | wgpu::TextureUsages::COPY_DST
+            | wgpu::TextureUsages::COPY_SRC
             | wgpu::TextureUsages::RENDER_ATTACHMENT
     };
     device.create_texture(&wgpu::TextureDescriptor {
@@ -691,7 +750,7 @@ impl Context for WgpuContext {
     type Buffer = wgpu::Buffer;
     type Texture = wgpu::Texture;
     type Renderbuffer = wgpu::Texture;
-    type Framebuffer = wgpu::TextureView;
+    type Framebuffer = WgpuFramebuffer;
     type Shader = wgpu::ShaderModule;
     type Program = WgpuProgram;
     type UniformLocation = WgpuUniformLocation;
@@ -1123,7 +1182,10 @@ impl Context for WgpuContext {
     }
 
     unsafe fn create_renderbuffer(&self) -> Result<Self::Renderbuffer, String> {
-        todo!()
+        // Renderbuffers are only used for multisample (MSAA) targets, whose resolve-on-store and
+        // two-step (create, then allocate storage) lifecycle does not map onto wgpu's immutable
+        // textures. MSAA render targets are a deferred follow-up.
+        Err("multisample render targets are not yet supported on the wgpu backend".to_string())
     }
 
     fn delete_renderbuffer(&self, _renderbuffer: &Self::Renderbuffer) {
@@ -1131,7 +1193,7 @@ impl Context for WgpuContext {
     }
 
     unsafe fn bind_renderbuffer(&self, _target: u32, _renderbuffer: Option<&Self::Renderbuffer>) {
-        todo!()
+        // Unreachable: `create_renderbuffer` fails, so no renderbuffer is ever bound.
     }
 
     unsafe fn renderbuffer_storage_multisample(
@@ -1142,45 +1204,76 @@ impl Context for WgpuContext {
         _width: i32,
         _height: i32,
     ) {
-        todo!()
+        // Unreachable: `create_renderbuffer` fails, so no renderbuffer storage is allocated.
     }
 
     unsafe fn create_framebuffer(&self) -> Result<Self::Framebuffer, String> {
-        todo!()
+        Ok(Arc::new(RwLock::new(FramebufferAttachments::default())))
     }
 
     fn delete_framebuffer(&self, _framebuffer: &Self::Framebuffer) {
         // No-op: wgpu resources are freed via RAII when the handle is dropped.
     }
 
-    unsafe fn bind_framebuffer(&self, _target: u32, _framebuffer: Option<&Self::Framebuffer>) {
-        todo!()
+    unsafe fn bind_framebuffer(&self, target: u32, framebuffer: Option<&Self::Framebuffer>) {
+        let binds_draw =
+            target == crate::context::DRAW_FRAMEBUFFER || target == crate::context::FRAMEBUFFER;
+        let binds_read =
+            target == crate::context::READ_FRAMEBUFFER || target == crate::context::FRAMEBUFFER;
+        if binds_draw {
+            let changed = {
+                let state = self.draw_state.read().unwrap();
+                target_ptr(state.draw_framebuffer.as_ref()) != target_ptr(framebuffer)
+            };
+            // Switching the draw target ends the current pass so the next clear/draw begins a fresh
+            // pass for the new attachments; a clear left pending on the old target is applied first.
+            if changed {
+                self.flush_pending_clear();
+                self.draw_state.write().unwrap().draw_framebuffer = framebuffer.cloned();
+                if let Some(frame) = self.frame.write().unwrap().as_mut() {
+                    frame.pass = None;
+                    frame.current_target = None;
+                }
+            }
+        }
+        if binds_read {
+            self.draw_state.write().unwrap().read_framebuffer = framebuffer.cloned();
+        }
     }
 
     unsafe fn draw_buffers(&self, _buffers: &[u32]) {
-        todo!()
+        // wgpu derives the draw buffers from the color attachments supplied when the render pass is
+        // begun (see `ensure_pass`), so the explicit GL draw-buffer list is not needed.
     }
 
     unsafe fn framebuffer_texture_2d(
         &self,
         _target: u32,
-        _attachment: u32,
-        _texture_target: u32,
-        _texture: Option<&Self::Texture>,
-        _level: i32,
+        attachment: u32,
+        texture_target: u32,
+        texture: Option<&Self::Texture>,
+        level: i32,
     ) {
-        todo!()
+        // For cube maps the GL face constant selects the array layer; a plain 2D texture uses 0.
+        let layer = if texture_target >= crate::context::TEXTURE_CUBE_MAP_POSITIVE_X
+            && texture_target <= crate::context::TEXTURE_CUBE_MAP_NEGATIVE_Z
+        {
+            texture_target - crate::context::TEXTURE_CUBE_MAP_POSITIVE_X
+        } else {
+            0
+        };
+        self.attach(attachment, texture, level, layer);
     }
 
     unsafe fn framebuffer_texture_layer(
         &self,
         _target: u32,
-        _attachment: u32,
-        _texture: Option<&Self::Texture>,
-        _level: i32,
-        _layer: i32,
+        attachment: u32,
+        texture: Option<&Self::Texture>,
+        level: i32,
+        layer: i32,
     ) {
-        todo!()
+        self.attach(attachment, texture, level, layer.max(0) as u32);
     }
 
     unsafe fn framebuffer_renderbuffer(
@@ -1190,20 +1283,20 @@ impl Context for WgpuContext {
         _renderbuffer_target: u32,
         _renderbuffer: Option<&Self::Renderbuffer>,
     ) {
-        todo!()
+        // Unreachable: renderbuffers are unsupported (see `create_renderbuffer`).
     }
 
     unsafe fn read_pixels(
         &self,
-        _x: i32,
-        _y: i32,
-        _width: i32,
-        _height: i32,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
         _format: u32,
         _gltype: u32,
-        _pixels: &mut [u8],
+        pixels: &mut [u8],
     ) {
-        todo!()
+        self.read_color_pixels(x, y, width, height, pixels);
     }
 
     unsafe fn blit_framebuffer(
@@ -1219,7 +1312,8 @@ impl Context for WgpuContext {
         _mask: u32,
         _filter: u32,
     ) {
-        todo!()
+        // Only used to resolve multisample targets, which are a deferred follow-up (see
+        // `create_renderbuffer`).
     }
 
     fn create_program(
@@ -1456,6 +1550,7 @@ impl Context for WgpuContext {
     }
 
     unsafe fn clear_color(&self, red: f32, green: f32, blue: f32, alpha: f32) {
+        self.ensure_frame();
         if let Some(frame) = self.frame.write().unwrap().as_mut() {
             frame.staged_clear_color = wgpu::Color {
                 r: red as f64,
@@ -1466,18 +1561,28 @@ impl Context for WgpuContext {
         }
     }
 
-    unsafe fn clear_depth_f32(&self, _depth: f32) {
-        // The screen target has no depth attachment in the walking skeleton, so depth clears are
-        // ignored for now.
+    unsafe fn clear_depth_f32(&self, depth: f32) {
+        self.ensure_frame();
+        if let Some(frame) = self.frame.write().unwrap().as_mut() {
+            frame.staged_clear_depth = depth;
+        }
     }
 
-    unsafe fn clear(&self, _mask: u32) {
-        // Commit the staged clear color: end any active pass and mark the clear pending so the next
-        // draw (or `end_render_pass`) begins a pass with `LoadOp::Clear`.
+    unsafe fn clear(&self, mask: u32) {
+        // Commit the staged clear values: end any active pass and mark the requested channels as
+        // pending so the next draw (or a target switch / `end_render_pass`) begins a pass with the
+        // matching `LoadOp::Clear`.
+        self.ensure_frame();
         let mut guard = self.frame.write().unwrap();
         if let Some(frame) = guard.as_mut() {
             frame.pass = None;
-            frame.pending_clear = Some(frame.staged_clear_color);
+            frame.current_target = None;
+            if mask & crate::context::COLOR_BUFFER_BIT != 0 {
+                frame.pending_clear_color = Some(frame.staged_clear_color);
+            }
+            if mask & crate::context::DEPTH_BUFFER_BIT != 0 {
+                frame.pending_clear_depth = Some(frame.staged_clear_depth);
+            }
         }
     }
 
@@ -1494,6 +1599,26 @@ impl Context for WgpuContext {
 /// Reinterprets a slice of `Copy` values as raw bytes (used to stage uniform data).
 fn slice_bytes<T: Copy>(v: &[T]) -> &[u8] {
     unsafe { std::slice::from_raw_parts(v.as_ptr() as *const u8, std::mem::size_of_val(v)) }
+}
+
+/// A stable identity for a framebuffer handle (`None` = the default/screen framebuffer), used to
+/// detect whether `bind_framebuffer` actually changes the bound target.
+fn target_ptr(framebuffer: Option<&WgpuFramebuffer>) -> Option<usize> {
+    framebuffer.map(|fb| Arc::as_ptr(fb) as usize)
+}
+
+/// Maps a GL depth comparison function to the wgpu equivalent.
+fn depth_test_to_wgpu(depth_test: DepthTest) -> wgpu::CompareFunction {
+    match depth_test {
+        DepthTest::Never => wgpu::CompareFunction::Never,
+        DepthTest::Less => wgpu::CompareFunction::Less,
+        DepthTest::Equal => wgpu::CompareFunction::Equal,
+        DepthTest::LessOrEqual => wgpu::CompareFunction::LessEqual,
+        DepthTest::Greater => wgpu::CompareFunction::Greater,
+        DepthTest::NotEqual => wgpu::CompareFunction::NotEqual,
+        DepthTest::GreaterOrEqual => wgpu::CompareFunction::GreaterEqual,
+        DepthTest::Always => wgpu::CompareFunction::Always,
+    }
 }
 
 impl std::fmt::Debug for WgpuContext {
@@ -1524,12 +1649,16 @@ impl WgpuContext {
     pub fn start_render_pass(&self, surface_texture: wgpu::TextureView, format: wgpu::TextureFormat) {
         let encoder = self.device.create_command_encoder(&Default::default());
         *self.frame.write().unwrap() = Some(FrameState {
-            view: surface_texture,
-            format,
+            screen: Some((surface_texture, format)),
             encoder,
             pass: None,
-            pending_clear: None,
+            current_target: None,
+            pass_color_views: Vec::new(),
+            pass_depth_view: None,
+            pending_clear_color: None,
+            pending_clear_depth: None,
             staged_clear_color: wgpu::Color::BLACK,
+            staged_clear_depth: 1.0,
         });
     }
 
@@ -1538,47 +1667,301 @@ impl WgpuContext {
     /// active render pass, and submits the recorded commands.
     ///
     pub fn end_render_pass(&self) {
+        // A clear that was never followed by a draw still needs a pass to take effect.
+        self.flush_pending_clear();
         let Some(mut frame) = self.frame.write().unwrap().take() else {
             return;
         };
-        // A clear that was never followed by a draw still needs a pass to take effect.
-        if frame.pass.is_none() && frame.pending_clear.is_some() {
-            self.ensure_pass(&mut frame);
-        }
         frame.pass = None;
         self.queue.submit([frame.encoder.finish()]);
     }
 
-    /// Begins a render pass on the frame's encoder if one is not already active, using the pending
-    /// clear as the load op (or `Load` to preserve existing contents).
-    fn ensure_pass(&self, frame: &mut FrameState) {
-        if frame.pass.is_some() {
+    /// Creates a screenless frame (a bare command encoder) if none is active, so offscreen clears
+    /// and draws issued outside of a `start_render_pass`/`end_render_pass` pair have somewhere to
+    /// record.
+    fn ensure_frame(&self) {
+        let mut guard = self.frame.write().unwrap();
+        if guard.is_none() {
+            let encoder = self.device.create_command_encoder(&Default::default());
+            *guard = Some(FrameState {
+                screen: None,
+                encoder,
+                pass: None,
+                current_target: None,
+                pass_color_views: Vec::new(),
+                pass_depth_view: None,
+                pending_clear_color: None,
+                pending_clear_depth: None,
+                staged_clear_color: wgpu::Color::BLACK,
+                staged_clear_depth: 1.0,
+            });
+        }
+    }
+
+    /// Resolves the attachments for the currently bound `DRAW_FRAMEBUFFER` (or the screen), or
+    /// `None` if there is nothing to render into (e.g. the screen for a screenless frame).
+    fn resolve_draw_target(state: &DrawState, frame: &FrameState) -> Option<ResolvedTarget> {
+        if let Some(fb) = &state.draw_framebuffer {
+            let att = fb.read().unwrap();
+            let mut color = Vec::new();
+            let mut color_formats = Vec::new();
+            for slot in att.color.iter().flatten() {
+                color.push(slot.view.clone());
+                color_formats.push(slot.format);
+            }
+            let (depth, depth_format) = match &att.depth {
+                Some(a) => (Some(a.view.clone()), Some(a.format)),
+                None => (None, None),
+            };
+            Some(ResolvedTarget {
+                id: TargetId::Framebuffer(Arc::as_ptr(fb) as usize),
+                color,
+                color_formats,
+                depth,
+                depth_format,
+            })
+        } else {
+            let (view, format) = frame.screen.as_ref()?;
+            Some(ResolvedTarget {
+                id: TargetId::Screen,
+                color: vec![view.clone()],
+                color_formats: vec![*format],
+                depth: None,
+                depth_format: None,
+            })
+        }
+    }
+
+    /// If a clear is pending, begins (and immediately ends) a pass on the current draw target so
+    /// the clear is recorded even without a following draw.
+    fn flush_pending_clear(&self) {
+        let target = {
+            let state = self.draw_state.read().unwrap();
+            let guard = self.frame.read().unwrap();
+            let Some(frame) = guard.as_ref() else {
+                return;
+            };
+            if frame.pending_clear_color.is_none() && frame.pending_clear_depth.is_none() {
+                return;
+            }
+            Self::resolve_draw_target(&state, frame)
+        };
+        if let Some(target) = target {
+            let mut guard = self.frame.write().unwrap();
+            if let Some(frame) = guard.as_mut() {
+                self.ensure_pass(frame, &target);
+                frame.pass = None;
+            }
+        }
+    }
+
+    /// Begins a render pass for `target` if one is not already active for it (ending any pass that
+    /// targets something else), using the pending clears as load ops (or `Load` otherwise).
+    fn ensure_pass(&self, frame: &mut FrameState, target: &ResolvedTarget) {
+        if frame.pass.is_some() && frame.current_target == Some(target.id) {
             return;
         }
-        let load = match frame.pending_clear.take() {
+        // A pass for a different target is active: end it before beginning the new one.
+        frame.pass = None;
+
+        let color_load = match frame.pending_clear_color.take() {
             Some(color) => wgpu::LoadOp::Clear(color),
             None => wgpu::LoadOp::Load,
         };
+        let depth_load = match frame.pending_clear_depth.take() {
+            Some(depth) => wgpu::LoadOp::Clear(depth),
+            None => wgpu::LoadOp::Load,
+        };
+
+        // Keep the views alive for the (forgotten-lifetime) pass by moving them into the frame; the
+        // pass records raw references into the `Vec`/`Option` heap slots, which stay put on move.
+        let color_views = target.color.clone();
+        let depth_view = target.depth.clone();
+        let color_attachments: Vec<Option<wgpu::RenderPassColorAttachment>> = color_views
+            .iter()
+            .map(|view| {
+                Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: color_load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })
+            })
+            .collect();
+        let depth_stencil_attachment =
+            depth_view
+                .as_ref()
+                .map(|view| wgpu::RenderPassDepthStencilAttachment {
+                    view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: depth_load,
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                });
         let pass = frame
             .encoder
             .begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: None,
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &frame.view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load,
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
+                color_attachments: &color_attachments,
+                depth_stencil_attachment,
                 timestamp_writes: None,
                 occlusion_query_set: None,
                 multiview_mask: None,
             })
             .forget_lifetime();
+        drop(color_attachments);
+        frame.pass_color_views = color_views;
+        frame.pass_depth_view = depth_view;
         frame.pass = Some(pass);
+        frame.current_target = Some(target.id);
+    }
+
+    /// Sets or clears a color/depth attachment on the currently bound `DRAW_FRAMEBUFFER`.
+    fn attach(&self, attachment: u32, texture: Option<&wgpu::Texture>, level: i32, layer: u32) {
+        let fb = {
+            let state = self.draw_state.read().unwrap();
+            state.draw_framebuffer.clone()
+        };
+        // Attaching to the default framebuffer (the screen) is meaningless in wgpu.
+        let Some(fb) = fb else {
+            return;
+        };
+        let value = texture.map(|tex| {
+            let format = tex.format();
+            let view = tex.create_view(&wgpu::TextureViewDescriptor {
+                dimension: Some(wgpu::TextureViewDimension::D2),
+                base_mip_level: level.max(0) as u32,
+                mip_level_count: Some(1),
+                base_array_layer: layer,
+                array_layer_count: Some(1),
+                ..Default::default()
+            });
+            Attachment {
+                texture: tex.clone(),
+                view,
+                format,
+            }
+        });
+        // Track the target size from the attachment being set (mip level accounted for).
+        let mip = level.max(0) as u32;
+        let size = value
+            .as_ref()
+            .map(|a| ((a.texture.width() >> mip).max(1), (a.texture.height() >> mip).max(1)));
+
+        let mut att = fb.write().unwrap();
+        if attachment == crate::context::DEPTH_ATTACHMENT
+            || attachment == crate::context::DEPTH_STENCIL_ATTACHMENT
+        {
+            att.depth = value;
+        } else {
+            let slot = (attachment - crate::context::COLOR_ATTACHMENT0) as usize;
+            if att.color.len() <= slot {
+                att.color.resize(slot + 1, None);
+            }
+            att.color[slot] = value;
+        }
+        if let Some((w, h)) = size {
+            att.width = w;
+            att.height = h;
+        }
+    }
+
+    /// Reads back a rectangle of the color attachment bound as `READ_FRAMEBUFFER` into `pixels`
+    /// (tightly packed, top-left origin as GL `read_pixels` expects the caller to flip afterwards).
+    fn read_color_pixels(&self, x: i32, y: i32, width: i32, height: i32, pixels: &mut [u8]) {
+        if width <= 0 || height <= 0 || pixels.is_empty() {
+            return;
+        }
+        let src = {
+            let state = self.draw_state.read().unwrap();
+            state
+                .read_framebuffer
+                .as_ref()
+                .and_then(|fb| fb.read().unwrap().color.first().cloned().flatten())
+        };
+        let Some(src) = src else {
+            panic!("wgpu read_pixels: only offscreen color targets are currently supported");
+        };
+        let width = width as u32;
+        let height = height as u32;
+        let src_bpp = src
+            .format
+            .block_copy_size(None)
+            .expect("color attachment format has no block copy size") as usize;
+        // wgpu requires each copied row to be padded to a 256-byte multiple.
+        let unpadded = width as usize * src_bpp;
+        let padded = unpadded.div_ceil(256) * 256;
+
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: (padded * height as usize) as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+
+        // Ensure prior draws are recorded, then copy the requested region and submit.
+        self.flush_pending_clear();
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut guard = self.frame.write().unwrap();
+            if let Some(frame) = guard.as_mut() {
+                frame.pass = None;
+                frame.current_target = None;
+                std::mem::swap(&mut frame.encoder, &mut encoder);
+            }
+        }
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: &src.texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d {
+                    x: x.max(0) as u32,
+                    y: y.max(0) as u32,
+                    z: 0,
+                },
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded as u32),
+                    rows_per_image: Some(height),
+                },
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.queue.submit([encoder.finish()]);
+
+        let slice = buffer.slice(..);
+        slice.map_async(wgpu::MapMode::Read, |r| {
+            r.expect("failed to map read-back buffer");
+        });
+        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+        let mapped = slice.get_mapped_range();
+
+        // De-pad rows and truncate/expand per pixel to match the caller's buffer stride.
+        let dst_bpp = pixels.len() / (width as usize * height as usize);
+        let copy_bpp = dst_bpp.min(src_bpp);
+        for row in 0..height as usize {
+            let src_row = &mapped[row * padded..row * padded + unpadded];
+            for col in 0..width as usize {
+                let s = &src_row[col * src_bpp..col * src_bpp + copy_bpp];
+                let d = &mut pixels[(row * width as usize + col) * dst_bpp
+                    ..(row * width as usize + col) * dst_bpp + copy_bpp];
+                d.copy_from_slice(s);
+            }
+        }
+        drop(mapped);
+        buffer.unmap();
     }
 
     /// Records a vertex attribute referencing the currently bound array buffer.
@@ -1625,12 +2008,14 @@ impl WgpuContext {
         }
     }
 
-    /// Builds (or fetches from cache) the render pipeline matching the current recorder state.
+    /// Builds (or fetches from cache) the render pipeline matching the current recorder state and
+    /// the resolved render target's color/depth formats.
     fn get_or_create_pipeline(
         &self,
         program: &WgpuProgram,
         state: &DrawState,
-        color_format: wgpu::TextureFormat,
+        color_formats: &[wgpu::TextureFormat],
+        depth_format: Option<wgpu::TextureFormat>,
     ) -> Arc<wgpu::RenderPipeline> {
         let (cull_mode, cull_id) = cull_to_wgpu(state.render_states.cull);
         let (blend, blend_id) = blend_to_wgpu(state.render_states.blend);
@@ -1639,6 +2024,7 @@ impl WgpuContext {
             | ((state.write_mask.green as u8) << 1)
             | ((state.write_mask.blue as u8) << 2)
             | ((state.write_mask.alpha as u8) << 3);
+        let depth_compare = depth_test_to_wgpu(state.render_states.depth_test);
         let attr_key: Vec<(u32, u32, u8)> = state
             .attributes
             .iter()
@@ -1652,7 +2038,10 @@ impl WgpuContext {
             .collect();
         let key = PipelineKey {
             program: program.id(),
-            color_format,
+            color_formats: color_formats.to_vec(),
+            depth_format,
+            depth_compare: depth_compare as u8,
+            depth_write: state.write_mask.depth,
             cull: cull_id,
             blend: blend_id,
             write_mask: write_bits,
@@ -1661,6 +2050,24 @@ impl WgpuContext {
         if let Some(pipeline) = self.pipelines.read().unwrap().get(&key) {
             return pipeline.clone();
         }
+
+        let depth_stencil = depth_format.map(|format| wgpu::DepthStencilState {
+            format,
+            depth_write_enabled: Some(state.write_mask.depth),
+            depth_compare: Some(depth_compare),
+            stencil: wgpu::StencilState::default(),
+            bias: wgpu::DepthBiasState::default(),
+        });
+        let color_targets: Vec<Option<wgpu::ColorTargetState>> = color_formats
+            .iter()
+            .map(|format| {
+                Some(wgpu::ColorTargetState {
+                    format: *format,
+                    blend,
+                    write_mask: color_writes,
+                })
+            })
+            .collect();
 
         // Each three-d attribute is its own vertex buffer, so build one layout per attribute.
         let attr_descs: Vec<[wgpu::VertexAttribute; 1]> = state
@@ -1705,17 +2112,13 @@ impl WgpuContext {
                     polygon_mode: wgpu::PolygonMode::Fill,
                     conservative: false,
                 },
-                depth_stencil: None,
+                depth_stencil,
                 multisample: wgpu::MultisampleState::default(),
                 fragment: Some(wgpu::FragmentState {
                     module: &program.fragment,
                     entry_point: Some("main"),
                     compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: color_format,
-                        blend,
-                        write_mask: color_writes,
-                    })],
+                    targets: &color_targets,
                 }),
                 multiview_mask: None,
                 cache: None,
@@ -1785,12 +2188,19 @@ impl WgpuContext {
         let Some(frame) = guard.as_mut() else {
             return;
         };
-        let color_format = frame.format;
+        let Some(target) = Self::resolve_draw_target(&state, frame) else {
+            return;
+        };
 
-        let pipeline = self.get_or_create_pipeline(&program, &state, color_format);
+        let pipeline = self.get_or_create_pipeline(
+            &program,
+            &state,
+            &target.color_formats,
+            target.depth_format,
+        );
         let bind_group = self.build_bind_group(&pipeline, &program, &state);
 
-        self.ensure_pass(frame);
+        self.ensure_pass(frame, &target);
         let pass = frame.pass.as_mut().unwrap();
         pass.set_pipeline(&pipeline);
         if let Some(bind_group) = &bind_group {
@@ -1985,6 +2395,129 @@ void main() {
             context.use_program(None);
         }
         context.end_render_pass();
+
+        let error = pollster::block_on(error_scope.pop());
+        assert!(error.is_none(), "wgpu validation error: {error:?}");
+    }
+
+    /// Drives the recorder against an offscreen color + depth render target built through the GL
+    /// framebuffer API (`create_framebuffer`/`bind_framebuffer`/`framebuffer_texture_2d`), then
+    /// reads back a covered and an uncovered pixel to confirm the draw and clear landed.
+    #[test]
+    fn headless_offscreen_color_depth_target_reads_back() {
+        let instance =
+            wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+        let Ok(adapter) =
+            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+        else {
+            eprintln!("skipping: no wgpu adapter available");
+            return;
+        };
+        let (device, queue) =
+            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+
+        let context = WgpuContext::new(device, queue);
+        let error_scope = context.device.push_error_scope(wgpu::ErrorFilter::Validation);
+
+        let compiled = context.create_program(VERT, FRAG).unwrap();
+        let program = compiled.program;
+
+        const SIZE: u32 = 16;
+        let color = context.create_texture_2d(
+            TextureFormat::Rgba8,
+            SIZE,
+            SIZE,
+            1,
+            Interpolation::Nearest,
+            Interpolation::Nearest,
+            None,
+            Wrapping::ClampToEdge,
+            Wrapping::ClampToEdge,
+        );
+        let depth = context.create_depth_texture_2d(
+            TextureFormat::Depth32F,
+            SIZE,
+            SIZE,
+            Wrapping::ClampToEdge,
+            Wrapping::ClampToEdge,
+        );
+
+        let positions: [f32; 9] = [-0.5, -0.5, 0.0, 0.5, -0.5, 0.0, 0.0, 0.5, 0.0];
+        let vbo = context.create_buffer(BufferTarget::Vertex, 36, false);
+        context.write_buffer(&vbo, 0, slice_bytes(&positions));
+
+        let fb = unsafe { context.create_framebuffer() }.unwrap();
+        unsafe {
+            // Attach the color + depth textures to the framebuffer, mirroring RenderTarget::bind.
+            context.bind_framebuffer(crate::context::DRAW_FRAMEBUFFER, Some(&fb));
+            context.framebuffer_texture_2d(
+                crate::context::DRAW_FRAMEBUFFER,
+                crate::context::COLOR_ATTACHMENT0,
+                crate::context::TEXTURE_2D,
+                Some(&color),
+                0,
+            );
+            context.framebuffer_texture_2d(
+                crate::context::DRAW_FRAMEBUFFER,
+                crate::context::DEPTH_ATTACHMENT,
+                crate::context::TEXTURE_2D,
+                Some(&depth),
+                0,
+            );
+
+            // Clear color + depth.
+            context.set_write_mask(WriteMask::COLOR_AND_DEPTH);
+            context.clear_color(0.1, 0.2, 0.3, 1.0);
+            context.clear_depth_f32(1.0);
+            context.clear(crate::context::COLOR_BUFFER_BIT | crate::context::DEPTH_BUFFER_BIT);
+
+            // Draw the triangle.
+            context.use_program(Some(&program));
+            let loc = compiled.attributes["position"];
+            context.use_vertex_buffer(loc, &vbo, crate::context::FLOAT, 3, false);
+            let identity: [f32; 16] = [
+                1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+            ];
+            context.uniform_matrix_4_f32_slice(compiled.uniforms.get("viewProjection"), false, &identity);
+            context.uniform_matrix_4_f32_slice(compiled.uniforms.get("modelMatrix"), false, &identity);
+            context.uniform_4_f32_slice(compiled.uniforms.get("surfaceColor"), &[1.0, 0.5, 0.2, 1.0]);
+            context.uniform_1_u32_slice(compiled.uniforms.get("ColorMappingType"), &[1]);
+            context.set_viewport(Viewport::new_at_origo(SIZE, SIZE));
+            context.set_render_states(RenderStates::default());
+            context.draw_arrays(crate::context::TRIANGLES, 0, 3);
+            context.clear_vertex_attributes(&[loc]);
+            context.use_program(None);
+
+            // Read the whole target back through the read-framebuffer path.
+            context.bind_framebuffer(crate::context::READ_FRAMEBUFFER, Some(&fb));
+            let mut pixels = vec![0u8; (SIZE * SIZE * 4) as usize];
+            context.read_pixels(
+                0,
+                0,
+                SIZE as i32,
+                SIZE as i32,
+                crate::context::RGBA,
+                crate::context::UNSIGNED_BYTE,
+                &mut pixels,
+            );
+
+            let px = |x: u32, y: u32| {
+                let i = ((y * SIZE + x) * 4) as usize;
+                [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]]
+            };
+            // Center is covered by the triangle -> surfaceColor (roughly 255, 128, 51).
+            let center = px(SIZE / 2, SIZE / 2);
+            assert!(
+                center[0] > 200 && center[1] > 90 && center[1] < 170 && center[2] < 110,
+                "center pixel should be the triangle color, got {center:?}"
+            );
+            // A bottom corner is outside the triangle -> clear color (roughly 26, 51, 76).
+            let corner = px(0, 0);
+            assert!(
+                corner[0] < 60 && corner[2] > 50 && corner[2] < 110,
+                "corner pixel should be the clear color, got {corner:?}"
+            );
+        }
 
         let error = pollster::block_on(error_scope.pop());
         assert!(error.is_none(), "wgpu validation error: {error:?}");
