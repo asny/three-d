@@ -201,7 +201,7 @@ impl<C: Context> Program<C> {
     /// This function is only needed in special cases for example if you have a special source of texture data.
     ///
     #[deprecated = "Instead, create normal textures, eg. Texture2D, using the new_unchecked() methods, eg. Texture2D::new_unchecked()"]
-    pub fn use_raw_texture(&self, name: &str, target: u32, id: C::Texture) {
+    pub fn use_raw_texture(&self, name: &str, target: TextureTarget, id: C::Texture) {
         let unit = self.assign_texture_unit(name);
         let location = self.get_uniform_location(name);
         unsafe {
@@ -241,8 +241,7 @@ impl<C: Context> Program<C> {
             self.context
                 .uniform_block_binding(&self.id, location, index);
             buffer.bind(index);
-            self.context
-                .bind_buffer(crate::context::UNIFORM_BUFFER, None);
+            self.context.bind_buffer(BufferTarget::Uniform, None);
         }
     }
 
@@ -294,7 +293,7 @@ impl<C: Context> Program<C> {
     pub fn draw_arrays(&self, render_states: RenderStates, viewport: Viewport, count: u32) {
         self.draw_with(render_states, viewport, move || unsafe {
             self.context
-                .draw_arrays(crate::context::TRIANGLES, 0, count as i32);
+                .draw_arrays(Primitive::Triangles, 0, count as i32);
         })
     }
 
@@ -311,13 +310,12 @@ impl<C: Context> Program<C> {
     ) {
         self.draw_with(render_states, viewport, move || unsafe {
             self.context.draw_arrays_instanced(
-                crate::context::TRIANGLES,
+                Primitive::Triangles,
                 0,
                 count as i32,
                 instance_count as i32,
             );
-            self.context
-                .bind_buffer(crate::context::ELEMENT_ARRAY_BUFFER, None);
+            self.context.bind_buffer(BufferTarget::Element, None);
         })
     }
 
@@ -357,7 +355,7 @@ impl<C: Context> Program<C> {
     ) {
         self.draw_elements_with(render_states, viewport, element_buffer, move || unsafe {
             self.context.draw_elements(
-                crate::context::TRIANGLES,
+                Primitive::Triangles,
                 count as i32,
                 T::data_type(),
                 first as i32,
@@ -401,7 +399,7 @@ impl<C: Context> Program<C> {
     ) {
         self.draw_elements_with(render_states, viewport, element_buffer, move || unsafe {
             self.context.draw_elements_instanced(
-                crate::context::TRIANGLES,
+                Primitive::Triangles,
                 count as i32,
                 T::data_type(),
                 first as i32,
@@ -449,8 +447,7 @@ impl<C: Context> Program<C> {
             element_buffer.bind();
             draw();
             unsafe {
-                self.context
-                    .bind_buffer(crate::context::ELEMENT_ARRAY_BUFFER, None);
+                self.context.bind_buffer(BufferTarget::Element, None);
             }
         })
     }

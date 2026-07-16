@@ -17,7 +17,6 @@ pub trait PrimitiveDataType: DataType + Copy + Default {
         data: &[Self],
         type_: UniformType,
     );
-    fn internal_format_with_size(size: u32) -> u32;
     ///
     /// The backend-neutral [TextureFormat] for this primitive type with the given number of
     /// channels (1-4). Only implemented for the primitive types that can back a texture
@@ -27,16 +26,6 @@ pub trait PrimitiveDataType: DataType + Copy + Default {
 }
 
 impl PrimitiveDataType for u8 {
-    fn internal_format_with_size(size: u32) -> u32 {
-        match size {
-            1 => crate::context::R8,
-            2 => crate::context::RG8,
-            3 => crate::context::RGB8,
-            4 => crate::context::RGBA8,
-            _ => unreachable!(),
-        }
-    }
-
     fn texture_format_with_channels(channels: u32) -> TextureFormat {
         match channels {
             1 => TextureFormat::R8,
@@ -58,16 +47,6 @@ impl PrimitiveDataType for u8 {
     }
 }
 impl PrimitiveDataType for u16 {
-    fn internal_format_with_size(size: u32) -> u32 {
-        match size {
-            1 => crate::context::R16UI,
-            2 => crate::context::RG16UI,
-            3 => crate::context::RGB16UI,
-            4 => crate::context::RGBA16UI,
-            _ => unreachable!(),
-        }
-    }
-
     fn texture_format_with_channels(_channels: u32) -> TextureFormat {
         unreachable!("u16 is not a valid texture format")
     }
@@ -83,16 +62,6 @@ impl PrimitiveDataType for u16 {
     }
 }
 impl PrimitiveDataType for u32 {
-    fn internal_format_with_size(size: u32) -> u32 {
-        match size {
-            1 => crate::context::R32UI,
-            2 => crate::context::RG32UI,
-            3 => crate::context::RGB32UI,
-            4 => crate::context::RGBA32UI,
-            _ => unreachable!(),
-        }
-    }
-
     fn texture_format_with_channels(_channels: u32) -> TextureFormat {
         unreachable!("u32 is not a valid texture format")
     }
@@ -115,16 +84,6 @@ impl PrimitiveDataType for u32 {
     }
 }
 impl PrimitiveDataType for i8 {
-    fn internal_format_with_size(size: u32) -> u32 {
-        match size {
-            1 => crate::context::R8I,
-            2 => crate::context::RG8I,
-            3 => crate::context::RGB8I,
-            4 => crate::context::RGBA8I,
-            _ => unreachable!(),
-        }
-    }
-
     fn texture_format_with_channels(_channels: u32) -> TextureFormat {
         unreachable!("i8 is not a valid texture format")
     }
@@ -140,16 +99,6 @@ impl PrimitiveDataType for i8 {
     }
 }
 impl PrimitiveDataType for i16 {
-    fn internal_format_with_size(size: u32) -> u32 {
-        match size {
-            1 => crate::context::R16I,
-            2 => crate::context::RG16I,
-            3 => crate::context::RGB16I,
-            4 => crate::context::RGBA16I,
-            _ => unreachable!(),
-        }
-    }
-
     fn texture_format_with_channels(_channels: u32) -> TextureFormat {
         unreachable!("i16 is not a valid texture format")
     }
@@ -165,16 +114,6 @@ impl PrimitiveDataType for i16 {
     }
 }
 impl PrimitiveDataType for i32 {
-    fn internal_format_with_size(size: u32) -> u32 {
-        match size {
-            1 => crate::context::R32I,
-            2 => crate::context::RG32I,
-            3 => crate::context::RGB32I,
-            4 => crate::context::RGBA32I,
-            _ => unreachable!(),
-        }
-    }
-
     fn texture_format_with_channels(_channels: u32) -> TextureFormat {
         unreachable!("i32 is not a valid texture format")
     }
@@ -197,16 +136,6 @@ impl PrimitiveDataType for i32 {
     }
 }
 impl PrimitiveDataType for f16 {
-    fn internal_format_with_size(size: u32) -> u32 {
-        match size {
-            1 => crate::context::R16F,
-            2 => crate::context::RG16F,
-            3 => crate::context::RGB16F,
-            4 => crate::context::RGBA16F,
-            _ => unreachable!(),
-        }
-    }
-
     fn texture_format_with_channels(channels: u32) -> TextureFormat {
         match channels {
             1 => TextureFormat::R16F,
@@ -228,16 +157,6 @@ impl PrimitiveDataType for f16 {
     }
 }
 impl PrimitiveDataType for f32 {
-    fn internal_format_with_size(size: u32) -> u32 {
-        match size {
-            1 => crate::context::R32F,
-            2 => crate::context::RG32F,
-            3 => crate::context::RGB32F,
-            4 => crate::context::RGBA32F,
-            _ => unreachable!(),
-        }
-    }
-
     fn texture_format_with_channels(channels: u32) -> TextureFormat {
         match channels {
             1 => TextureFormat::R32F,
@@ -275,8 +194,7 @@ impl PrimitiveDataType for f32 {
 }
 
 pub trait DataType: std::fmt::Debug + Clone {
-    fn internal_format() -> u32;
-    fn data_type() -> u32;
+    fn data_type() -> ComponentType;
     fn size() -> u32;
     fn normalized() -> bool {
         false
@@ -285,10 +203,7 @@ pub trait DataType: std::fmt::Debug + Clone {
 }
 
 impl<T: DataType> DataType for &T {
-    fn internal_format() -> u32 {
-        T::internal_format()
-    }
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
     fn size() -> u32 {
@@ -308,12 +223,8 @@ impl<T: DataType> DataType for &T {
 }
 
 impl DataType for u8 {
-    fn internal_format() -> u32 {
-        Self::internal_format_with_size(1)
-    }
-
-    fn data_type() -> u32 {
-        crate::context::UNSIGNED_BYTE
+    fn data_type() -> ComponentType {
+        ComponentType::U8
     }
 
     fn size() -> u32 {
@@ -326,11 +237,8 @@ impl DataType for u8 {
 }
 
 impl DataType for u16 {
-    fn internal_format() -> u32 {
-        Self::internal_format_with_size(1)
-    }
-    fn data_type() -> u32 {
-        crate::context::UNSIGNED_SHORT
+    fn data_type() -> ComponentType {
+        ComponentType::U16
     }
 
     fn size() -> u32 {
@@ -343,12 +251,8 @@ impl DataType for u16 {
 }
 
 impl DataType for u32 {
-    fn internal_format() -> u32 {
-        Self::internal_format_with_size(1)
-    }
-
-    fn data_type() -> u32 {
-        crate::context::UNSIGNED_INT
+    fn data_type() -> ComponentType {
+        ComponentType::U32
     }
 
     fn size() -> u32 {
@@ -361,12 +265,8 @@ impl DataType for u32 {
 }
 
 impl DataType for i8 {
-    fn internal_format() -> u32 {
-        Self::internal_format_with_size(1)
-    }
-
-    fn data_type() -> u32 {
-        crate::context::BYTE
+    fn data_type() -> ComponentType {
+        ComponentType::I8
     }
 
     fn size() -> u32 {
@@ -379,12 +279,8 @@ impl DataType for i8 {
 }
 
 impl DataType for i16 {
-    fn internal_format() -> u32 {
-        Self::internal_format_with_size(1)
-    }
-
-    fn data_type() -> u32 {
-        crate::context::SHORT
+    fn data_type() -> ComponentType {
+        ComponentType::I16
     }
 
     fn size() -> u32 {
@@ -397,12 +293,8 @@ impl DataType for i16 {
 }
 
 impl DataType for i32 {
-    fn internal_format() -> u32 {
-        Self::internal_format_with_size(1)
-    }
-
-    fn data_type() -> u32 {
-        crate::context::INT
+    fn data_type() -> ComponentType {
+        ComponentType::I32
     }
 
     fn size() -> u32 {
@@ -415,11 +307,8 @@ impl DataType for i32 {
 }
 
 impl DataType for f16 {
-    fn internal_format() -> u32 {
-        Self::internal_format_with_size(1)
-    }
-    fn data_type() -> u32 {
-        crate::context::HALF_FLOAT
+    fn data_type() -> ComponentType {
+        ComponentType::F16
     }
 
     fn size() -> u32 {
@@ -432,12 +321,8 @@ impl DataType for f16 {
 }
 
 impl DataType for f32 {
-    fn internal_format() -> u32 {
-        Self::internal_format_with_size(1)
-    }
-
-    fn data_type() -> u32 {
-        crate::context::FLOAT
+    fn data_type() -> ComponentType {
+        ComponentType::F32
     }
 
     fn size() -> u32 {
@@ -450,11 +335,7 @@ impl DataType for f32 {
 }
 
 impl<T: PrimitiveDataType> DataType for Vector2<T> {
-    fn internal_format() -> u32 {
-        T::internal_format_with_size(Self::size())
-    }
-
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
 
@@ -469,11 +350,7 @@ impl<T: PrimitiveDataType> DataType for Vector2<T> {
 }
 
 impl<T: PrimitiveDataType> DataType for [T; 2] {
-    fn internal_format() -> u32 {
-        T::internal_format_with_size(Self::size())
-    }
-
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
 
@@ -488,10 +365,7 @@ impl<T: PrimitiveDataType> DataType for [T; 2] {
 }
 
 impl<T: PrimitiveDataType> DataType for Vector3<T> {
-    fn internal_format() -> u32 {
-        T::internal_format_with_size(Self::size())
-    }
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
 
@@ -509,10 +383,7 @@ impl<T: PrimitiveDataType> DataType for Vector3<T> {
 }
 
 impl<T: PrimitiveDataType> DataType for [T; 3] {
-    fn internal_format() -> u32 {
-        T::internal_format_with_size(Self::size())
-    }
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
 
@@ -527,11 +398,7 @@ impl<T: PrimitiveDataType> DataType for [T; 3] {
 }
 
 impl<T: PrimitiveDataType> DataType for Vector4<T> {
-    fn internal_format() -> u32 {
-        T::internal_format_with_size(Self::size())
-    }
-
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
 
@@ -549,11 +416,7 @@ impl<T: PrimitiveDataType> DataType for Vector4<T> {
 }
 
 impl<T: PrimitiveDataType> DataType for [T; 4] {
-    fn internal_format() -> u32 {
-        T::internal_format_with_size(Self::size())
-    }
-
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
 
@@ -568,11 +431,7 @@ impl<T: PrimitiveDataType> DataType for [T; 4] {
 }
 
 impl<T: PrimitiveDataType> DataType for Quaternion<T> {
-    fn internal_format() -> u32 {
-        T::internal_format_with_size(Self::size())
-    }
-
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
 
@@ -590,11 +449,7 @@ impl<T: PrimitiveDataType> DataType for Quaternion<T> {
 }
 
 impl<T: PrimitiveDataType> DataType for Matrix2<T> {
-    fn internal_format() -> u32 {
-        T::internal_format_with_size(Self::size())
-    }
-
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
 
@@ -612,11 +467,7 @@ impl<T: PrimitiveDataType> DataType for Matrix2<T> {
 }
 
 impl<T: PrimitiveDataType> DataType for Matrix3<T> {
-    fn internal_format() -> u32 {
-        T::internal_format_with_size(Self::size())
-    }
-
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
 
@@ -638,11 +489,7 @@ impl<T: PrimitiveDataType> DataType for Matrix3<T> {
 }
 
 impl<T: PrimitiveDataType> DataType for Matrix4<T> {
-    fn internal_format() -> u32 {
-        T::internal_format_with_size(Self::size())
-    }
-
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
 
@@ -664,22 +511,8 @@ impl<T: PrimitiveDataType> DataType for Matrix4<T> {
     }
 }
 
-pub trait DepthDataType {
-    fn internal_format() -> u32;
-}
+pub trait DepthDataType {}
 
-impl DepthDataType for f16 {
-    fn internal_format() -> u32 {
-        crate::context::DEPTH_COMPONENT16
-    }
-}
-impl DepthDataType for f24 {
-    fn internal_format() -> u32 {
-        crate::context::DEPTH_COMPONENT24
-    }
-}
-impl DepthDataType for f32 {
-    fn internal_format() -> u32 {
-        crate::context::DEPTH_COMPONENT32F
-    }
-}
+impl DepthDataType for f16 {}
+impl DepthDataType for f24 {}
+impl DepthDataType for f32 {}

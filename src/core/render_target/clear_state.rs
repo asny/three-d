@@ -96,11 +96,11 @@ impl ClearState {
                 context.clear_depth_f32(depth);
             }
             context.clear(if clear_color && self.depth.is_some() {
-                crate::context::COLOR_BUFFER_BIT | crate::context::DEPTH_BUFFER_BIT
+                ClearMask::COLOR_AND_DEPTH
             } else if clear_color {
-                crate::context::COLOR_BUFFER_BIT
+                ClearMask::COLOR
             } else {
-                crate::context::DEPTH_BUFFER_BIT
+                ClearMask::DEPTH
             });
         }
     }

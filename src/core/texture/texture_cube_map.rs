@@ -65,14 +65,14 @@ impl CubeMapSide {
         CubeMapSideIterator::new()
     }
 
-    pub(in crate::core) fn to_const(self) -> u32 {
+    pub(in crate::core) fn to_target(self) -> TextureTarget {
         match self {
-            CubeMapSide::Right => crate::context::TEXTURE_CUBE_MAP_POSITIVE_X,
-            CubeMapSide::Left => crate::context::TEXTURE_CUBE_MAP_NEGATIVE_X,
-            CubeMapSide::Top => crate::context::TEXTURE_CUBE_MAP_POSITIVE_Y,
-            CubeMapSide::Bottom => crate::context::TEXTURE_CUBE_MAP_NEGATIVE_Y,
-            CubeMapSide::Front => crate::context::TEXTURE_CUBE_MAP_POSITIVE_Z,
-            CubeMapSide::Back => crate::context::TEXTURE_CUBE_MAP_NEGATIVE_Z,
+            CubeMapSide::Right => TextureTarget::TextureCubeMapPositiveX,
+            CubeMapSide::Left => TextureTarget::TextureCubeMapNegativeX,
+            CubeMapSide::Top => TextureTarget::TextureCubeMapPositiveY,
+            CubeMapSide::Bottom => TextureTarget::TextureCubeMapNegativeY,
+            CubeMapSide::Front => TextureTarget::TextureCubeMapPositiveZ,
+            CubeMapSide::Back => TextureTarget::TextureCubeMapNegativeZ,
         }
     }
 
@@ -511,7 +511,7 @@ impl<C: Context> TextureCubeMap<C> {
         if self.number_of_mip_maps > 1 {
             unsafe {
                 self.context
-                    .generate_mipmap(crate::context::TEXTURE_CUBE_MAP, &self.id);
+                    .generate_mipmap(TextureTarget::TextureCubeMap, &self.id);
             }
         }
     }
@@ -522,7 +522,7 @@ impl<C: Context> TextureCubeMap<C> {
         mip_level: u32,
     ) -> FramebufferAttachment<'_, C> {
         FramebufferAttachment::Texture {
-            texture_target: side.to_const(),
+            texture_target: side.to_target(),
             texture: &self.id,
             level: mip_level,
         }
@@ -531,7 +531,7 @@ impl<C: Context> TextureCubeMap<C> {
     pub(in crate::core) fn use_as_uniform(&self, location: &C::UniformLocation, unit: u32) {
         unsafe {
             self.context
-                .use_texture(location, unit, crate::context::TEXTURE_CUBE_MAP, &self.id);
+                .use_texture(location, unit, TextureTarget::TextureCubeMap, &self.id);
         }
     }
 
@@ -568,7 +568,7 @@ impl<C: Context> TextureCubeMap<C> {
             data_byte_size: std::mem::size_of::<T>(),
         };
         context.set_parameters(
-            crate::context::TEXTURE_CUBE_MAP,
+            TextureTarget::TextureCubeMap,
             &texture.id,
             min_filter,
             mag_filter,

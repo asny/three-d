@@ -43,7 +43,7 @@ impl<C: Context> UniformBuffer<C> {
     pub(crate) fn bind(&self, id: u32) {
         unsafe {
             self.context
-                .bind_buffer_base(crate::context::UNIFORM_BUFFER, id, Some(&self.id))
+                .bind_buffer_base(BufferTarget::Uniform, id, Some(&self.id))
         };
     }
 

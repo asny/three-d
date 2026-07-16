@@ -66,10 +66,8 @@ mod inner {
                 .map_err(|e| WindowError::OESTextureFloatNotSupported(format!(": {:?}", e)))?;
 
             Ok(Self {
-                context: GlowContext::new(crate::context::Context::from_webgl2_context(
-                    webgl_context,
-                ))
-                .map_err(crate::core::CoreError::ContextCreation)?,
+                context: GlowContext::new(glow::Context::from_webgl2_context(webgl_context))
+                    .map_err(crate::core::CoreError::ContextCreation)?,
                 canvas,
             })
         }
@@ -220,7 +218,7 @@ mod inner {
 
             Ok(Self {
                 context: GlowContext::new(unsafe {
-                    crate::context::Context::from_loader_function(|s| {
+                    glow::Context::from_loader_function(|s| {
                         let s = std::ffi::CString::new(s)
                             .expect("failed to construct C string from string for gl proc address");
 

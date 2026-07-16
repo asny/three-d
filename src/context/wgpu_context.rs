@@ -1,4 +1,7 @@
 use super::*;
+// TODO: temporary, see the note on the same import in `src/context.rs`. `::wgpu` below is imported
+// explicitly so the extern crate takes precedence over the `core::wgpu` type-alias module.
+use crate::core::{CoreError, Program};
 use ::wgpu;
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -637,28 +640,32 @@ fn preprocess_glsl(vertex_src: &str, fragment_src: &str) -> (String, String, Ref
     )
 }
 
-/// Maps a GL attribute (component count + GL data type) to the matching [wgpu::VertexFormat].
-fn gl_to_vertex_format(size: i32, data_type: u32, _normalized: bool) -> wgpu::VertexFormat {
+/// Maps an attribute (component count + [ComponentType]) to the matching [wgpu::VertexFormat].
+fn component_type_to_vertex_format(
+    size: i32,
+    data_type: ComponentType,
+    _normalized: bool,
+) -> wgpu::VertexFormat {
     use wgpu::VertexFormat::*;
     match (data_type, size) {
-        (crate::context::FLOAT, 1) => Float32,
-        (crate::context::FLOAT, 2) => Float32x2,
-        (crate::context::FLOAT, 3) => Float32x3,
-        (crate::context::FLOAT, 4) => Float32x4,
-        (crate::context::UNSIGNED_BYTE, 2) => Uint8x2,
-        (crate::context::UNSIGNED_BYTE, 4) => Uint8x4,
-        (crate::context::BYTE, 2) => Sint8x2,
-        (crate::context::BYTE, 4) => Sint8x4,
-        (crate::context::UNSIGNED_SHORT, 2) => Uint16x2,
-        (crate::context::UNSIGNED_SHORT, 4) => Uint16x4,
-        (crate::context::UNSIGNED_INT, 1) => Uint32,
-        (crate::context::UNSIGNED_INT, 2) => Uint32x2,
-        (crate::context::UNSIGNED_INT, 3) => Uint32x3,
-        (crate::context::UNSIGNED_INT, 4) => Uint32x4,
-        (crate::context::INT, 1) => Sint32,
-        (crate::context::INT, 2) => Sint32x2,
-        (crate::context::INT, 3) => Sint32x3,
-        (crate::context::INT, 4) => Sint32x4,
+        (ComponentType::F32, 1) => Float32,
+        (ComponentType::F32, 2) => Float32x2,
+        (ComponentType::F32, 3) => Float32x3,
+        (ComponentType::F32, 4) => Float32x4,
+        (ComponentType::U8, 2) => Uint8x2,
+        (ComponentType::U8, 4) => Uint8x4,
+        (ComponentType::I8, 2) => Sint8x2,
+        (ComponentType::I8, 4) => Sint8x4,
+        (ComponentType::U16, 2) => Uint16x2,
+        (ComponentType::U16, 4) => Uint16x4,
+        (ComponentType::U32, 1) => Uint32,
+        (ComponentType::U32, 2) => Uint32x2,
+        (ComponentType::U32, 3) => Uint32x3,
+        (ComponentType::U32, 4) => Uint32x4,
+        (ComponentType::I32, 1) => Sint32,
+        (ComponentType::I32, 2) => Sint32x2,
+        (ComponentType::I32, 3) => Sint32x3,
+        (ComponentType::I32, 4) => Sint32x4,
         // Fall back to a float vector of the requested width.
         (_, 1) => Float32,
         (_, 2) => Float32x2,
@@ -774,15 +781,20 @@ impl Context for WgpuContext {
         }
     }
 
-    unsafe fn bind_buffer(&self, target: u32, buffer: Option<&Self::Buffer>) {
+    unsafe fn bind_buffer(&self, target: BufferTarget, buffer: Option<&Self::Buffer>) {
         // Recorder: remember the bound element buffer so the draw path can pick it up. Vertex
         // buffers are recorded directly by `use_vertex_buffer`/`use_instance_buffer`.
-        if target == crate::context::ELEMENT_ARRAY_BUFFER {
+        if target == BufferTarget::Element {
             self.draw_state.write().unwrap().element_buffer = buffer.cloned();
         }
     }
 
-    unsafe fn bind_buffer_base(&self, _target: u32, _index: u32, _buffer: Option<&Self::Buffer>) {
+    unsafe fn bind_buffer_base(
+        &self,
+        _target: BufferTarget,
+        _index: u32,
+        _buffer: Option<&Self::Buffer>,
+    ) {
         // Uniform block (UBO) binding for `use_uniform_block`. Not needed by the walking-skeleton
         // materials (which use loose uniforms), so it is a no-op for now.
     }
@@ -1083,7 +1095,7 @@ impl Context for WgpuContext {
         &self,
         location: &Self::UniformLocation,
         _unit: u32,
-        _target: u32,
+        _target: TextureTarget,
         texture: &Self::Texture,
     ) {
         // Recorder: bind the texture's default view directly to the sampler's binding. The GL texture
@@ -1100,7 +1112,7 @@ impl Context for WgpuContext {
 
     fn set_parameters(
         &self,
-        _target: u32,
+        _target: TextureTarget,
         _texture: &Self::Texture,
         _min_filter: Interpolation,
         _mag_filter: Interpolation,
@@ -1113,89 +1125,12 @@ impl Context for WgpuContext {
         // textures.
     }
 
-    unsafe fn tex_storage_2d(
-        &self,
-        _target: u32,
-        _levels: i32,
-        _internal_format: u32,
-        _width: i32,
-        _height: i32,
-    ) {
-        todo!()
-    }
-
-    unsafe fn tex_storage_3d(
-        &self,
-        _target: u32,
-        _levels: i32,
-        _internal_format: u32,
-        _width: i32,
-        _height: i32,
-        _depth: i32,
-    ) {
-        todo!()
-    }
-
-    unsafe fn tex_sub_image_2d(
-        &self,
-        _target: u32,
-        _level: i32,
-        _x_offset: i32,
-        _y_offset: i32,
-        _width: i32,
-        _height: i32,
-        _format: u32,
-        _ty: u32,
-        _pixels: &[u8],
-    ) {
-        todo!()
-    }
-
-    unsafe fn tex_sub_image_3d(
-        &self,
-        _target: u32,
-        _level: i32,
-        _x_offset: i32,
-        _y_offset: i32,
-        _z_offset: i32,
-        _width: i32,
-        _height: i32,
-        _depth: i32,
-        _format: u32,
-        _ty: u32,
-        _pixels: &[u8],
-    ) {
-        todo!()
-    }
-
-    unsafe fn generate_mipmap(&self, _target: u32, _texture: &Self::Texture) {
+    unsafe fn generate_mipmap(&self, _target: TextureTarget, _texture: &Self::Texture) {
         // Deferred: wgpu mip generation is a follow-up alongside sampled textures.
-    }
-
-    unsafe fn create_renderbuffer(&self) -> Result<Self::Renderbuffer, String> {
-        // Renderbuffers are only used for multisample (MSAA) targets, whose resolve-on-store and
-        // two-step (create, then allocate storage) lifecycle does not map onto wgpu's immutable
-        // textures. MSAA render targets are a deferred follow-up.
-        Err("multisample render targets are not yet supported on the wgpu backend".to_string())
     }
 
     fn delete_renderbuffer(&self, _renderbuffer: &Self::Renderbuffer) {
         // No-op: wgpu resources are freed via RAII when the handle is dropped.
-    }
-
-    unsafe fn bind_renderbuffer(&self, _target: u32, _renderbuffer: Option<&Self::Renderbuffer>) {
-        // Unreachable: `create_renderbuffer` fails, so no renderbuffer is ever bound.
-    }
-
-    unsafe fn renderbuffer_storage_multisample(
-        &self,
-        _target: u32,
-        _samples: i32,
-        _internal_format: u32,
-        _width: i32,
-        _height: i32,
-    ) {
-        // Unreachable: `create_renderbuffer` fails, so no renderbuffer storage is allocated.
     }
 
     unsafe fn create_framebuffer(&self) -> Result<Self::Framebuffer, String> {
@@ -1208,7 +1143,7 @@ impl Context for WgpuContext {
 
     unsafe fn use_framebuffer(
         &self,
-        target: u32,
+        target: FramebufferTarget,
         framebuffer: Option<&Self::Framebuffer>,
         color_attachments: &[FramebufferAttachment<'_, Self>],
         depth_attachment: Option<FramebufferAttachment<'_, Self>>,
@@ -1239,10 +1174,10 @@ impl Context for WgpuContext {
 
         // Select it as the draw and/or read target. For the draw target a switch ends the current
         // pass so the next clear/draw begins a fresh pass for the new attachments.
-        if target == crate::context::DRAW_FRAMEBUFFER || target == crate::context::FRAMEBUFFER {
+        if target == FramebufferTarget::Draw {
             self.set_draw_framebuffer(framebuffer);
         }
-        if target == crate::context::READ_FRAMEBUFFER || target == crate::context::FRAMEBUFFER {
+        if target == FramebufferTarget::Read {
             self.draw_state.write().unwrap().read_framebuffer = framebuffer.cloned();
         }
     }
@@ -1253,8 +1188,8 @@ impl Context for WgpuContext {
         y: i32,
         width: i32,
         height: i32,
-        _format: u32,
-        _gltype: u32,
+        _format: PixelFormat,
+        _data_type: ComponentType,
         pixels: &mut [u8],
     ) {
         self.read_color_pixels(x, y, width, height, pixels);
@@ -1270,8 +1205,8 @@ impl Context for WgpuContext {
         _dst_y0: i32,
         _dst_x1: i32,
         _dst_y1: i32,
-        _mask: u32,
-        _filter: u32,
+        _mask: ClearMask,
+        _filter: Interpolation,
     ) {
         // Only used to resolve multisample targets, which are a deferred follow-up (see
         // `create_renderbuffer`).
@@ -1346,7 +1281,7 @@ impl Context for WgpuContext {
         &self,
         location: u32,
         buffer: &Self::Buffer,
-        data_type: u32,
+        data_type: ComponentType,
         size: u32,
         normalized: bool,
     ) {
@@ -1364,7 +1299,7 @@ impl Context for WgpuContext {
         &self,
         location: u32,
         buffer: &Self::Buffer,
-        data_type: u32,
+        data_type: ComponentType,
         size: u32,
         normalized: bool,
     ) {
@@ -1383,13 +1318,13 @@ impl Context for WgpuContext {
         self.draw_state.write().unwrap().attributes.clear();
     }
 
-    unsafe fn draw_arrays(&self, _mode: u32, first: i32, count: i32) {
+    unsafe fn draw_arrays(&self, _mode: Primitive, first: i32, count: i32) {
         self.issue_draw(first as u32, count as u32, 1, None);
     }
 
     unsafe fn draw_arrays_instanced(
         &self,
-        _mode: u32,
+        _mode: Primitive,
         first: i32,
         count: i32,
         instance_count: i32,
@@ -1397,7 +1332,13 @@ impl Context for WgpuContext {
         self.issue_draw(first as u32, count as u32, instance_count as u32, None);
     }
 
-    unsafe fn draw_elements(&self, _mode: u32, count: i32, element_type: u32, offset: i32) {
+    unsafe fn draw_elements(
+        &self,
+        _mode: Primitive,
+        count: i32,
+        element_type: ComponentType,
+        offset: i32,
+    ) {
         self.issue_draw(
             offset as u32,
             count as u32,
@@ -1408,9 +1349,9 @@ impl Context for WgpuContext {
 
     unsafe fn draw_elements_instanced(
         &self,
-        _mode: u32,
+        _mode: Primitive,
         count: i32,
-        element_type: u32,
+        element_type: ComponentType,
         offset: i32,
         instance_count: i32,
     ) {
@@ -1529,7 +1470,7 @@ impl Context for WgpuContext {
         }
     }
 
-    unsafe fn clear(&self, mask: u32) {
+    unsafe fn clear(&self, mask: ClearMask) {
         // Commit the staged clear values: end any active pass and mark the requested channels as
         // pending so the next draw (or a target switch / `end_render_pass`) begins a pass with the
         // matching `LoadOp::Clear`.
@@ -1538,18 +1479,18 @@ impl Context for WgpuContext {
         if let Some(frame) = guard.as_mut() {
             frame.pass = None;
             frame.current_target = None;
-            if mask & crate::context::COLOR_BUFFER_BIT != 0 {
+            if mask.color {
                 frame.pending_clear_color = Some(frame.staged_clear_color);
             }
-            if mask & crate::context::DEPTH_BUFFER_BIT != 0 {
+            if mask.depth {
                 frame.pending_clear_depth = Some(frame.staged_clear_depth);
             }
         }
     }
 
-    unsafe fn get_parameter_i32(&self, _parameter: u32) -> i32 {
+    fn max_samples(&self) -> u32 {
         // Only used for multisample sanity checks; report a permissive value.
-        i32::MAX
+        u32::MAX
     }
 
     fn error_check(&self) -> Result<(), CoreError> {
@@ -1811,13 +1752,15 @@ impl WgpuContext {
                 texture,
                 level,
             } => {
-                // For cube maps the GL face constant selects the array layer; a 2D texture uses 0.
-                let cube_faces = crate::context::TEXTURE_CUBE_MAP_POSITIVE_X
-                    ..=crate::context::TEXTURE_CUBE_MAP_NEGATIVE_Z;
-                let layer = if cube_faces.contains(&texture_target) {
-                    texture_target - crate::context::TEXTURE_CUBE_MAP_POSITIVE_X
-                } else {
-                    0
+                // For cube maps the face selects the array layer; a 2D texture uses layer 0.
+                let layer = match texture_target {
+                    TextureTarget::TextureCubeMapPositiveX => 0,
+                    TextureTarget::TextureCubeMapNegativeX => 1,
+                    TextureTarget::TextureCubeMapPositiveY => 2,
+                    TextureTarget::TextureCubeMapNegativeY => 3,
+                    TextureTarget::TextureCubeMapPositiveZ => 4,
+                    TextureTarget::TextureCubeMapNegativeZ => 5,
+                    _ => 0,
                 };
                 self.make_attachment(texture, level, layer)
             }
@@ -1961,11 +1904,11 @@ impl WgpuContext {
         location: u32,
         buffer: &wgpu::Buffer,
         size: i32,
-        data_type: u32,
+        data_type: ComponentType,
         normalized: bool,
         step_mode: wgpu::VertexStepMode,
     ) {
-        let format = gl_to_vertex_format(size, data_type, normalized);
+        let format = component_type_to_vertex_format(size, data_type, normalized);
         let mut state = self.draw_state.write().unwrap();
         if let Some(attr) = state.attributes.iter_mut().find(|a| a.location == location) {
             attr.buffer = buffer.clone();
@@ -2168,8 +2111,14 @@ impl WgpuContext {
     }
 
     /// Materializes the recorded state into a pipeline + bind group and issues the draw on the
-    /// active render pass. `indexed` is `Some((gl_element_type, first_index))` for indexed draws.
-    fn issue_draw(&self, first: u32, count: u32, instances: u32, indexed: Option<(u32, u32)>) {
+    /// active render pass. `indexed` is `Some((element_type, first_index))` for indexed draws.
+    fn issue_draw(
+        &self,
+        first: u32,
+        count: u32,
+        instances: u32,
+        indexed: Option<(ComponentType, u32)>,
+    ) {
         let state = self.draw_state.read().unwrap();
         let Some(program) = state.program.clone() else {
             return;
@@ -2228,7 +2177,7 @@ impl WgpuContext {
                 let Some(index_buffer) = &state.element_buffer else {
                     return;
                 };
-                let index_format = if element_type == crate::context::UNSIGNED_INT {
+                let index_format = if element_type == ComponentType::U32 {
                     wgpu::IndexFormat::Uint32
                 } else {
                     wgpu::IndexFormat::Uint16
@@ -2352,12 +2301,12 @@ void main() {
             // Clear.
             context.set_write_mask(WriteMask::COLOR_AND_DEPTH);
             context.clear_color(0.0, 0.0, 0.0, 1.0);
-            context.clear(crate::context::COLOR_BUFFER_BIT);
+            context.clear(ClearMask::COLOR);
 
             // Bind program + attribute exactly as Program::use_vertex_attribute does.
             context.use_program(Some(&program));
             let loc = compiled.attributes["position"];
-            context.use_vertex_buffer(loc, &vbo, crate::context::FLOAT, 3, false);
+            context.use_vertex_buffer(loc, &vbo, ComponentType::F32, 3, false);
 
             // Uniforms.
             let identity: [f32; 16] = [
@@ -2381,7 +2330,7 @@ void main() {
             context.set_render_states(RenderStates::default());
 
             // Draw + teardown (mirrors Program::draw_with).
-            context.draw_arrays(crate::context::TRIANGLES, 0, 3);
+            context.draw_arrays(Primitive::Triangles, 0, 3);
             context.clear_vertex_attributes(&[loc]);
             context.use_program(None);
         }
@@ -2443,15 +2392,15 @@ void main() {
         unsafe {
             // Attach the color + depth textures to the framebuffer, mirroring RenderTarget::bind.
             context.use_framebuffer(
-                crate::context::DRAW_FRAMEBUFFER,
+                FramebufferTarget::Draw,
                 Some(&fb),
                 &[FramebufferAttachment::Texture {
-                    texture_target: crate::context::TEXTURE_2D,
+                    texture_target: TextureTarget::Texture2D,
                     texture: &color,
                     level: 0,
                 }],
                 Some(FramebufferAttachment::Texture {
-                    texture_target: crate::context::TEXTURE_2D,
+                    texture_target: TextureTarget::Texture2D,
                     texture: &depth,
                     level: 0,
                 }),
@@ -2461,12 +2410,12 @@ void main() {
             context.set_write_mask(WriteMask::COLOR_AND_DEPTH);
             context.clear_color(0.1, 0.2, 0.3, 1.0);
             context.clear_depth_f32(1.0);
-            context.clear(crate::context::COLOR_BUFFER_BIT | crate::context::DEPTH_BUFFER_BIT);
+            context.clear(ClearMask::COLOR_AND_DEPTH);
 
             // Draw the triangle.
             context.use_program(Some(&program));
             let loc = compiled.attributes["position"];
-            context.use_vertex_buffer(loc, &vbo, crate::context::FLOAT, 3, false);
+            context.use_vertex_buffer(loc, &vbo, ComponentType::F32, 3, false);
             let identity: [f32; 16] = [
                 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
             ];
@@ -2485,22 +2434,22 @@ void main() {
             context.uniform_1_u32_slice(compiled.uniforms.get("ColorMappingType"), &[1]);
             context.set_viewport(Viewport::new_at_origo(SIZE, SIZE));
             context.set_render_states(RenderStates::default());
-            context.draw_arrays(crate::context::TRIANGLES, 0, 3);
+            context.draw_arrays(Primitive::Triangles, 0, 3);
             context.clear_vertex_attributes(&[loc]);
             context.use_program(None);
 
             // Read the whole target back through the read-framebuffer path. As in RenderTarget::bind,
             // the same attachments are supplied when binding for reading.
             context.use_framebuffer(
-                crate::context::READ_FRAMEBUFFER,
+                FramebufferTarget::Read,
                 Some(&fb),
                 &[FramebufferAttachment::Texture {
-                    texture_target: crate::context::TEXTURE_2D,
+                    texture_target: TextureTarget::Texture2D,
                     texture: &color,
                     level: 0,
                 }],
                 Some(FramebufferAttachment::Texture {
-                    texture_target: crate::context::TEXTURE_2D,
+                    texture_target: TextureTarget::Texture2D,
                     texture: &depth,
                     level: 0,
                 }),
@@ -2511,8 +2460,8 @@ void main() {
                 0,
                 SIZE as i32,
                 SIZE as i32,
-                crate::context::RGBA,
-                crate::context::UNSIGNED_BYTE,
+                PixelFormat::Rgba,
+                ComponentType::U8,
                 &mut pixels,
             );
 

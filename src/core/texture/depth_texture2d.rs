@@ -56,7 +56,7 @@ impl<C: Context> DepthTexture2D<C> {
 
     pub(in crate::core) fn as_depth_attachment(&self) -> FramebufferAttachment<'_, C> {
         FramebufferAttachment::Texture {
-            texture_target: crate::context::TEXTURE_2D,
+            texture_target: TextureTarget::Texture2D,
             texture: &self.id,
             level: 0,
         }
@@ -65,7 +65,7 @@ impl<C: Context> DepthTexture2D<C> {
     pub(in crate::core) fn use_as_uniform(&self, location: &C::UniformLocation, unit: u32) {
         unsafe {
             self.context
-                .use_texture(location, unit, crate::context::TEXTURE_2D, &self.id);
+                .use_texture(location, unit, TextureTarget::Texture2D, &self.id);
         }
     }
 }

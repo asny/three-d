@@ -103,7 +103,7 @@ impl<T: ElementBufferDataType, C: Context> ElementBuffer<T, C> {
     pub(crate) fn bind(&self) {
         unsafe {
             self.context
-                .bind_buffer(crate::context::ELEMENT_ARRAY_BUFFER, Some(&self.id));
+                .bind_buffer(BufferTarget::Element, Some(&self.id));
         }
     }
 }

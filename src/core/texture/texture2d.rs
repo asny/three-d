@@ -145,7 +145,7 @@ impl<C: Context> Texture2D<C> {
         if self.number_of_mip_maps > 1 {
             unsafe {
                 self.context
-                    .generate_mipmap(crate::context::TEXTURE_2D, &self.id);
+                    .generate_mipmap(TextureTarget::Texture2D, &self.id);
             }
         }
     }
@@ -155,7 +155,7 @@ impl<C: Context> Texture2D<C> {
         mip_level: u32,
     ) -> FramebufferAttachment<'_, C> {
         FramebufferAttachment::Texture {
-            texture_target: crate::context::TEXTURE_2D,
+            texture_target: TextureTarget::Texture2D,
             texture: &self.id,
             level: mip_level,
         }
@@ -163,7 +163,7 @@ impl<C: Context> Texture2D<C> {
     pub(in crate::core) fn use_as_uniform(&self, location: &C::UniformLocation, unit: u32) {
         unsafe {
             self.context
-                .use_texture(location, unit, crate::context::TEXTURE_2D, &self.id);
+                .use_texture(location, unit, TextureTarget::Texture2D, &self.id);
         }
     }
 
@@ -199,7 +199,7 @@ impl<C: Context> Texture2D<C> {
             data_byte_size: std::mem::size_of::<T>(),
         };
         context.set_parameters(
-            crate::context::TEXTURE_2D,
+            TextureTarget::Texture2D,
             &texture.id,
             min_filter,
             mag_filter,

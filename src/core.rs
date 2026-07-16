@@ -4,24 +4,24 @@
 //!
 #![allow(unsafe_code)]
 
-mod context;
-#[doc(inline)]
-pub use context::*;
-
 #[cfg(feature = "gl")]
 pub mod glow;
 
 #[cfg(feature = "wgpu")]
 pub mod wgpu;
 
+// Re-export the graphics context abstraction (the [Context](crate::context::Context) trait and its
+// backend-neutral helper types such as [ComponentType](crate::context::ComponentType),
+// [TextureFormat](crate::context::TextureFormat) and [BufferTarget](crate::context::BufferTarget))
+// so the core types can refer to them directly. This does not re-export the `glow`/`wgpu` extern
+// crates.
+pub use crate::context::*;
+
 pub mod buffer;
 pub use buffer::*;
 
 pub mod texture;
 pub use texture::*;
-
-pub mod render_states;
-pub use render_states::*;
 
 pub mod render_target;
 pub use render_target::*;
@@ -33,10 +33,6 @@ pub use uniform::*;
 mod program;
 #[doc(inline)]
 pub use program::*;
-
-mod scissor_box;
-#[doc(inline)]
-pub use scissor_box::*;
 
 pub mod prelude {
 
@@ -113,12 +109,12 @@ fn from_byte_slice<T: DataType>(data: &[u8]) -> &[T] {
     }
 }
 
-fn format_from_data_type<T: DataType>() -> u32 {
+fn format_from_data_type<T: DataType>() -> PixelFormat {
     match T::size() {
-        1 => crate::context::RED,
-        2 => crate::context::RG,
-        3 => crate::context::RGB,
-        4 => crate::context::RGBA,
+        1 => PixelFormat::R,
+        2 => PixelFormat::Rg,
+        3 => PixelFormat::Rgb,
+        4 => PixelFormat::Rgba,
         _ => unreachable!(),
     }
 }

@@ -61,7 +61,7 @@ impl<C: Context> DepthTextureCubeMap<C> {
         side: CubeMapSide,
     ) -> FramebufferAttachment<'_, C> {
         FramebufferAttachment::Texture {
-            texture_target: side.to_const(),
+            texture_target: side.to_target(),
             texture: &self.id,
             level: 0,
         }
@@ -70,7 +70,7 @@ impl<C: Context> DepthTextureCubeMap<C> {
     pub(in crate::core) fn use_as_uniform(&self, location: &C::UniformLocation, unit: u32) {
         unsafe {
             self.context
-                .use_texture(location, unit, crate::context::TEXTURE_CUBE_MAP, &self.id);
+                .use_texture(location, unit, TextureTarget::TextureCubeMap, &self.id);
         }
     }
 }

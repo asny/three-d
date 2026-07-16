@@ -351,7 +351,7 @@ fn calculate_number_of_mip_maps<T: TextureDataType>(
     depth: Option<u32>,
 ) -> u32 {
     // Cannot generate mip maps for RGB16F or RGB32F textures on web (https://registry.khronos.org/webgl/extensions/EXT_color_buffer_float/)
-    if (T::data_type() == crate::context::FLOAT || T::data_type() == crate::context::HALF_FLOAT)
+    if (T::data_type() == ComponentType::F32 || T::data_type() == ComponentType::F16)
         && T::size() == 3
     {
         return 1;
