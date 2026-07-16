@@ -50,8 +50,8 @@ impl ScissorBox {
     }
 }
 
-impl From<crate::context::Viewport> for ScissorBox {
-    fn from(viewport: crate::context::Viewport) -> Self {
+impl From<super::Viewport> for ScissorBox {
+    fn from(viewport: super::Viewport) -> Self {
         Self {
             x: viewport.x,
             y: viewport.y,
@@ -61,8 +61,8 @@ impl From<crate::context::Viewport> for ScissorBox {
     }
 }
 
-impl From<crate::context::ScissorBox> for crate::context::Viewport {
-    fn from(viewport: crate::context::ScissorBox) -> Self {
+impl From<ScissorBox> for super::Viewport {
+    fn from(viewport: ScissorBox) -> Self {
         Self {
             x: viewport.x,
             y: viewport.y,
