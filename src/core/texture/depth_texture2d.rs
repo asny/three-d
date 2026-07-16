@@ -21,8 +21,13 @@ impl<C: Context> DepthTexture2D<C> {
         wrap_s: Wrapping,
         wrap_t: Wrapping,
     ) -> Self {
-        let id =
-            context.create_depth_texture_2d(T::depth_texture_format(), width, height, wrap_s, wrap_t);
+        let id = context.create_depth_texture_2d(
+            T::depth_texture_format(),
+            width,
+            height,
+            wrap_s,
+            wrap_t,
+        );
         Self {
             context: context.clone(),
             id,

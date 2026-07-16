@@ -67,7 +67,11 @@ impl TextureFormat {
         match self {
             Self::R8 | Self::Rg8 | Self::Rgb8 | Self::Rgba8 => 1,
             Self::R16F | Self::Rg16F | Self::Rgb16F | Self::Rgba16F | Self::Depth16 => 2,
-            Self::R32F | Self::Rg32F | Self::Rgb32F | Self::Rgba32F | Self::Depth24
+            Self::R32F
+            | Self::Rg32F
+            | Self::Rgb32F
+            | Self::Rgba32F
+            | Self::Depth24
             | Self::Depth32F => 4,
         }
     }

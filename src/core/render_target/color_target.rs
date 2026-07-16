@@ -227,7 +227,11 @@ impl<'a, C: Context> ColorTarget<'a, C> {
                     .collect(),
             }
         } else {
-            vec![self.multisample_target.as_ref().unwrap().as_color_attachment()]
+            vec![self
+                .multisample_target
+                .as_ref()
+                .unwrap()
+                .as_color_attachment()]
         }
     }
 }

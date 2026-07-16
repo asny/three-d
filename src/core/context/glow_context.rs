@@ -132,8 +132,11 @@ impl Context for GlowContext {
         unsafe {
             self.context
                 .bind_buffer(crate::context::ARRAY_BUFFER, Some(*buffer));
-            self.context
-                .buffer_sub_data_u8_slice(crate::context::ARRAY_BUFFER, offset_bytes as i32, data);
+            self.context.buffer_sub_data_u8_slice(
+                crate::context::ARRAY_BUFFER,
+                offset_bytes as i32,
+                data,
+            );
             self.context.bind_buffer(crate::context::ARRAY_BUFFER, None);
         }
     }
@@ -933,12 +936,17 @@ impl Context for GlowContext {
             let vertex_shader_source = format!("{}{}", header, vertex_shader_source);
             let fragment_shader_source = format!("{}{}", header, fragment_shader_source);
 
-            self.context.shader_source(vert_shader, &vertex_shader_source);
-            self.context.shader_source(frag_shader, &fragment_shader_source);
+            self.context
+                .shader_source(vert_shader, &vertex_shader_source);
+            self.context
+                .shader_source(frag_shader, &fragment_shader_source);
             self.context.compile_shader(vert_shader);
             self.context.compile_shader(frag_shader);
 
-            let id = self.context.create_program().expect("Failed creating program");
+            let id = self
+                .context
+                .create_program()
+                .expect("Failed creating program");
             self.context.attach_shader(id, vert_shader);
             self.context.attach_shader(id, frag_shader);
             self.context.link_program(id);
@@ -946,7 +954,11 @@ impl Context for GlowContext {
             if !self.context.get_program_link_status(id) {
                 let log = self.context.get_shader_info_log(vert_shader);
                 if !log.is_empty() {
-                    return Err(shader_compilation_error("vertex", log, &vertex_shader_source));
+                    return Err(shader_compilation_error(
+                        "vertex",
+                        log,
+                        &vertex_shader_source,
+                    ));
                 }
                 let log = self.context.get_shader_info_log(frag_shader);
                 if !log.is_empty() {
@@ -1332,8 +1344,14 @@ impl GlowContext {
             self.context
                 .vertex_attrib_pointer_i32(location, size as i32, data_type, 0, 0);
         } else {
-            self.context
-                .vertex_attrib_pointer_f32(location, size as i32, data_type, normalized, 0, 0);
+            self.context.vertex_attrib_pointer_f32(
+                location,
+                size as i32,
+                data_type,
+                normalized,
+                0,
+                0,
+            );
         }
         self.context.vertex_attrib_divisor(location, divisor);
         self.context.bind_buffer(crate::context::ARRAY_BUFFER, None);

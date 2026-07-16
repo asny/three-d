@@ -26,7 +26,8 @@ impl<C: Context> Material<C> for UVMaterial {
         include_str!("shaders/uv_material.frag").to_string()
     }
 
-    fn use_uniforms(&self, _program: &Program<C>, _viewer: &dyn Viewer, _lights: &[&dyn Light<C>]) {}
+    fn use_uniforms(&self, _program: &Program<C>, _viewer: &dyn Viewer, _lights: &[&dyn Light<C>]) {
+    }
 
     fn render_states(&self) -> RenderStates {
         self.render_states

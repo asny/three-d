@@ -10,7 +10,12 @@ macro_rules! impl_material_body {
         fn fragment_shader_source(&self, lights: &[&dyn Light<C>]) -> String {
             self.$inner().fragment_shader_source(lights)
         }
-        fn use_uniforms(&self, program: &Program<C>, viewer: &dyn Viewer, lights: &[&dyn Light<C>]) {
+        fn use_uniforms(
+            &self,
+            program: &Program<C>,
+            viewer: &dyn Viewer,
+            lights: &[&dyn Light<C>],
+        ) {
             self.$inner().use_uniforms(program, viewer, lights)
         }
         fn render_states(&self) -> RenderStates {

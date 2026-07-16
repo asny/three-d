@@ -20,12 +20,7 @@ pub struct DirectionalLight<C: Context> {
 
 impl<C: Context> DirectionalLight<C> {
     /// Creates a new directional light.
-    pub fn new(
-        context: &C,
-        intensity: f32,
-        color: Srgba,
-        direction: Vec3,
-    ) -> DirectionalLight<C> {
+    pub fn new(context: &C, intensity: f32, color: Srgba, direction: Vec3) -> DirectionalLight<C> {
         DirectionalLight {
             context: context.clone(),
             shadow_matrix: Mat4::identity(),

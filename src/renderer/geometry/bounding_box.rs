@@ -22,11 +22,7 @@ impl<C: Context> BoundingBox<C> {
     /// Creates a bounding box object from an axis aligned bounding box with a specified line
     /// thickness.
     ///
-    pub fn new_with_thickness(
-        context: &C,
-        aabb: AxisAlignedBoundingBox,
-        thickness: f32,
-    ) -> Self {
+    pub fn new_with_thickness(context: &C, aabb: AxisAlignedBoundingBox, thickness: f32) -> Self {
         let max = aabb.max();
         let min = aabb.min();
         let size = aabb.size();

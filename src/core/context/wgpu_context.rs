@@ -548,10 +548,7 @@ fn preprocess_glsl(vertex_src: &str, fragment_src: &str) -> (String, String, Ref
                     let binding = next_sampler;
                     next_sampler += 1;
                     uniforms.insert(name, WgpuUniformLocation::Sampler { binding });
-                    vlines.push(inject_prefix(
-                        line,
-                        &format!("layout(binding = {binding})"),
-                    ));
+                    vlines.push(inject_prefix(line, &format!("layout(binding = {binding})")));
                 } else if let Some((align, size)) = std140_align_size(&ty) {
                     let offset = vblock.add(&ty, &name, align, size);
                     uniforms.insert(
@@ -600,10 +597,7 @@ fn preprocess_glsl(vertex_src: &str, fragment_src: &str) -> (String, String, Ref
                     let binding = next_sampler;
                     next_sampler += 1;
                     uniforms.insert(name, WgpuUniformLocation::Sampler { binding });
-                    flines.push(inject_prefix(
-                        line,
-                        &format!("layout(binding = {binding})"),
-                    ));
+                    flines.push(inject_prefix(line, &format!("layout(binding = {binding})")));
                 } else if let Some((align, size)) = std140_align_size(&ty) {
                     let offset = fblock.add(&ty, &name, align, size);
                     uniforms.insert(
@@ -1616,7 +1610,11 @@ impl WgpuContext {
     /// Begins recording a frame that renders into the given screen surface texture view. The render
     /// pass itself is created lazily on the first clear/draw (see [Self::ensure_pass]).
     ///
-    pub fn start_render_pass(&self, surface_texture: wgpu::TextureView, format: wgpu::TextureFormat) {
+    pub fn start_render_pass(
+        &self,
+        surface_texture: wgpu::TextureView,
+        format: wgpu::TextureFormat,
+    ) {
         let encoder = self.device.create_command_encoder(&Default::default());
         *self.frame.write().unwrap() = Some(FrameState {
             screen: Some((surface_texture, format)),
@@ -1838,7 +1836,12 @@ impl WgpuContext {
     }
 
     /// Creates a single-mip, single-layer view of `texture` for use as a render pass attachment.
-    fn make_attachment(&self, texture: &wgpu::Texture, level: u32, layer: u32) -> (Attachment, u32, u32) {
+    fn make_attachment(
+        &self,
+        texture: &wgpu::Texture,
+        level: u32,
+        layer: u32,
+    ) -> (Attachment, u32, u32) {
         let format = texture.format();
         let view = texture.create_view(&wgpu::TextureViewDescriptor {
             dimension: Some(wgpu::TextureViewDimension::D2),
@@ -1879,10 +1882,10 @@ impl WgpuContext {
         };
         let width = width as u32;
         let height = height as u32;
-        let src_bpp = src
-            .format
-            .block_copy_size(None)
-            .expect("color attachment format has no block copy size") as usize;
+        let src_bpp =
+            src.format
+                .block_copy_size(None)
+                .expect("color attachment format has no block copy size") as usize;
         // wgpu requires each copied row to be padded to a 256-byte multiple.
         let unpadded = width as usize * src_bpp;
         let padded = unpadded.div_ceil(256) * 256;
@@ -2115,7 +2118,10 @@ impl WgpuContext {
                 cache: None,
             });
         let pipeline = Arc::new(pipeline);
-        self.pipelines.write().unwrap().insert(key, pipeline.clone());
+        self.pipelines
+            .write()
+            .unwrap()
+            .insert(key, pipeline.clone());
         pipeline
     }
 
@@ -2302,9 +2308,8 @@ void main() {
     /// catching any wgpu validation error from pipeline/bind-group/draw. Skips if no adapter.
     #[test]
     fn headless_untextured_draw_has_no_validation_error() {
-        let instance = wgpu::Instance::new(
-            wgpu::InstanceDescriptor::new_without_display_handle_from_env(),
-        );
+        let instance =
+            wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
         let Ok(adapter) =
             pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
         else {
@@ -2371,10 +2376,8 @@ void main() {
                 false,
                 &identity,
             );
-            context.uniform_4_f32_slice(
-                compiled.uniforms.get("surfaceColor"),
-                &[1.0, 0.5, 0.2, 1.0],
-            );
+            context
+                .uniform_4_f32_slice(compiled.uniforms.get("surfaceColor"), &[1.0, 0.5, 0.2, 1.0]);
             context.uniform_1_u32_slice(compiled.uniforms.get("ColorMappingType"), &[1]);
 
             context.set_viewport(Viewport::new_at_origo(16, 16));
@@ -2408,7 +2411,9 @@ void main() {
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
 
         let context = WgpuContext::new(device, queue);
-        let error_scope = context.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let error_scope = context
+            .device
+            .push_error_scope(wgpu::ErrorFilter::Validation);
 
         let compiled = context.create_program(VERT, FRAG).unwrap();
         let program = compiled.program;
@@ -2468,9 +2473,18 @@ void main() {
             let identity: [f32; 16] = [
                 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
             ];
-            context.uniform_matrix_4_f32_slice(compiled.uniforms.get("viewProjection"), false, &identity);
-            context.uniform_matrix_4_f32_slice(compiled.uniforms.get("modelMatrix"), false, &identity);
-            context.uniform_4_f32_slice(compiled.uniforms.get("surfaceColor"), &[1.0, 0.5, 0.2, 1.0]);
+            context.uniform_matrix_4_f32_slice(
+                compiled.uniforms.get("viewProjection"),
+                false,
+                &identity,
+            );
+            context.uniform_matrix_4_f32_slice(
+                compiled.uniforms.get("modelMatrix"),
+                false,
+                &identity,
+            );
+            context
+                .uniform_4_f32_slice(compiled.uniforms.get("surfaceColor"), &[1.0, 0.5, 0.2, 1.0]);
             context.uniform_1_u32_slice(compiled.uniforms.get("ColorMappingType"), &[1]);
             context.set_viewport(Viewport::new_at_origo(SIZE, SIZE));
             context.set_render_states(RenderStates::default());

@@ -238,7 +238,8 @@ impl<C: Context> Program<C> {
         };
         let (location, index) = *self.uniform_blocks.read().unwrap().get(name).unwrap();
         unsafe {
-            self.context.uniform_block_binding(&self.id, location, index);
+            self.context
+                .uniform_block_binding(&self.id, location, index);
             buffer.bind(index);
             self.context
                 .bind_buffer(crate::context::UNIFORM_BUFFER, None);

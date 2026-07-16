@@ -86,12 +86,7 @@ impl<C: Context> ParticleSystem<C> {
     /// Creates a new particle system with the given geometry and the given attributes for each particle.
     /// The acceleration is applied to all particles defined in the world coordinate system.
     ///
-    pub fn new(
-        context: &C,
-        particles: &Particles,
-        acceleration: Vec3,
-        cpu_mesh: &CpuMesh,
-    ) -> Self {
+    pub fn new(context: &C, particles: &Particles, acceleration: Vec3, cpu_mesh: &CpuMesh) -> Self {
         #[cfg(debug_assertions)]
         cpu_mesh.validate().expect("invalid cpu mesh");
 
