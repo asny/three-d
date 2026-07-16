@@ -194,8 +194,7 @@ impl Context for GlowContext {
             } else {
                 glow::STATIC_DRAW
             };
-            self.context
-                .bind_buffer(glow::ARRAY_BUFFER, Some(buffer));
+            self.context.bind_buffer(glow::ARRAY_BUFFER, Some(buffer));
             self.context
                 .buffer_data_size(glow::ARRAY_BUFFER, size_bytes as i32, usage);
             self.context.bind_buffer(glow::ARRAY_BUFFER, None);
@@ -211,13 +210,9 @@ impl Context for GlowContext {
 
     fn write_buffer(&self, buffer: &Self::Buffer, offset_bytes: u32, data: &[u8]) {
         unsafe {
+            self.context.bind_buffer(glow::ARRAY_BUFFER, Some(*buffer));
             self.context
-                .bind_buffer(glow::ARRAY_BUFFER, Some(*buffer));
-            self.context.buffer_sub_data_u8_slice(
-                glow::ARRAY_BUFFER,
-                offset_bytes as i32,
-                data,
-            );
+                .buffer_sub_data_u8_slice(glow::ARRAY_BUFFER, offset_bytes as i32, data);
             self.context.bind_buffer(glow::ARRAY_BUFFER, None);
         }
     }
@@ -300,8 +295,7 @@ impl Context for GlowContext {
         data: &[u8],
     ) {
         unsafe {
-            self.context
-                .bind_texture(glow::TEXTURE_2D, Some(*texture));
+            self.context.bind_texture(glow::TEXTURE_2D, Some(*texture));
             self.context.tex_sub_image_2d(
                 glow::TEXTURE_2D,
                 0,
@@ -356,8 +350,7 @@ impl Context for GlowContext {
                 height as i32,
                 depth as i32,
             );
-            self.context
-                .bind_texture(glow::TEXTURE_2D_ARRAY, None);
+            self.context.bind_texture(glow::TEXTURE_2D_ARRAY, None);
             texture
         }
     }
@@ -389,11 +382,9 @@ impl Context for GlowContext {
                 glow::PixelUnpackData::Slice(Some(data)),
             );
             if mip_levels > 1 {
-                self.context
-                    .generate_mipmap(glow::TEXTURE_2D_ARRAY);
+                self.context.generate_mipmap(glow::TEXTURE_2D_ARRAY);
             }
-            self.context
-                .bind_texture(glow::TEXTURE_2D_ARRAY, None);
+            self.context.bind_texture(glow::TEXTURE_2D_ARRAY, None);
         }
     }
 
@@ -450,8 +441,7 @@ impl Context for GlowContext {
         data: &[u8],
     ) {
         unsafe {
-            self.context
-                .bind_texture(glow::TEXTURE_3D, Some(*texture));
+            self.context.bind_texture(glow::TEXTURE_3D, Some(*texture));
             self.context.tex_sub_image_3d(
                 glow::TEXTURE_3D,
                 0,
@@ -507,8 +497,7 @@ impl Context for GlowContext {
                 width as i32,
                 height as i32,
             );
-            self.context
-                .bind_texture(glow::TEXTURE_CUBE_MAP, None);
+            self.context.bind_texture(glow::TEXTURE_CUBE_MAP, None);
             texture
         }
     }
@@ -539,11 +528,9 @@ impl Context for GlowContext {
                 );
             }
             if mip_levels > 1 {
-                self.context
-                    .generate_mipmap(glow::TEXTURE_CUBE_MAP);
+                self.context.generate_mipmap(glow::TEXTURE_CUBE_MAP);
             }
-            self.context
-                .bind_texture(glow::TEXTURE_CUBE_MAP, None);
+            self.context.bind_texture(glow::TEXTURE_CUBE_MAP, None);
         }
     }
 
@@ -614,8 +601,7 @@ impl Context for GlowContext {
                 height as i32,
                 depth as i32,
             );
-            self.context
-                .bind_texture(glow::TEXTURE_2D_ARRAY, None);
+            self.context.bind_texture(glow::TEXTURE_2D_ARRAY, None);
             texture
         }
     }
@@ -651,8 +637,7 @@ impl Context for GlowContext {
                 width as i32,
                 height as i32,
             );
-            self.context
-                .bind_texture(glow::TEXTURE_CUBE_MAP, None);
+            self.context.bind_texture(glow::TEXTURE_CUBE_MAP, None);
             texture
         }
     }
@@ -678,8 +663,7 @@ impl Context for GlowContext {
                 width as i32,
                 height as i32,
             );
-            self.context
-                .bind_renderbuffer(glow::RENDERBUFFER, None);
+            self.context.bind_renderbuffer(glow::RENDERBUFFER, None);
             renderbuffer
         }
     }
@@ -780,22 +764,13 @@ impl Context for GlowContext {
                 glow::TEXTURE_MAG_FILTER,
                 interpolation_from(mag_filter),
             );
-            self.context.tex_parameter_i32(
-                target,
-                glow::TEXTURE_WRAP_S,
-                wrapping_from(wrap_s),
-            );
-            self.context.tex_parameter_i32(
-                target,
-                glow::TEXTURE_WRAP_T,
-                wrapping_from(wrap_t),
-            );
+            self.context
+                .tex_parameter_i32(target, glow::TEXTURE_WRAP_S, wrapping_from(wrap_s));
+            self.context
+                .tex_parameter_i32(target, glow::TEXTURE_WRAP_T, wrapping_from(wrap_t));
             if let Some(r) = wrap_r {
-                self.context.tex_parameter_i32(
-                    target,
-                    glow::TEXTURE_WRAP_R,
-                    wrapping_from(r),
-                );
+                self.context
+                    .tex_parameter_i32(target, glow::TEXTURE_WRAP_R, wrapping_from(r));
             }
         }
     }
@@ -832,11 +807,7 @@ impl Context for GlowContext {
         let target = framebuffer_target_to_gl(target);
         self.context.bind_framebuffer(target, framebuffer.copied());
         for (channel, attachment) in color_attachments.iter().enumerate() {
-            self.attach_image(
-                target,
-                glow::COLOR_ATTACHMENT0 + channel as u32,
-                attachment,
-            );
+            self.attach_image(target, glow::COLOR_ATTACHMENT0 + channel as u32, attachment);
         }
         if !color_attachments.is_empty() {
             let buffers: Vec<u32> = (0..color_attachments.len() as u32)
@@ -1079,7 +1050,8 @@ impl Context for GlowContext {
     }
 
     unsafe fn draw_arrays(&self, mode: Primitive, first: i32, count: i32) {
-        self.context.draw_arrays(primitive_to_gl(mode), first, count);
+        self.context
+            .draw_arrays(primitive_to_gl(mode), first, count);
     }
 
     unsafe fn draw_arrays_instanced(
@@ -1371,8 +1343,7 @@ impl GlowContext {
         normalized: bool,
         divisor: u32,
     ) {
-        self.context
-            .bind_buffer(glow::ARRAY_BUFFER, Some(*buffer));
+        self.context.bind_buffer(glow::ARRAY_BUFFER, Some(*buffer));
         self.context.enable_vertex_attrib_array(location);
         if !normalized && is_integer_attribute(data_type) {
             self.context
