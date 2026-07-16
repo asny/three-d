@@ -1,4 +1,3 @@
-use crate::context::Context;
 use crate::control::*;
 use crate::core::*;
 use std::cell::RefCell;
@@ -7,57 +6,25 @@ use std::cell::RefCell;
 pub use egui;
 
 ///
-/// A graphics [Context] that is able to paint an [egui](https://crates.io/crates/egui) GUI.
-///
-/// This is implemented per graphics backend (for example using
-/// [egui_glow](https://crates.io/crates/egui_glow) for [GlowContext]) and is what makes [GUI]
-/// generic over the backend, similar to how [Surface](crate::Surface) makes the window generic.
-/// The associated [Painter](Self::Painter) owns all backend specific state needed to paint, so the
-/// [GUI] itself only has to store the painter.
-///
-pub trait GuiContext: Context {
-    /// The backend specific egui painter.
-    type Painter;
-
-    /// Creates a new [Painter](Self::Painter) for this context.
-    fn new_gui_painter(&self) -> Self::Painter;
-
-    /// Paints the tessellated egui `clipped_meshes` and applies the `textures_delta` to the
-    /// currently bound render target.
-    fn paint_gui(
-        painter: &mut Self::Painter,
-        viewport: Viewport,
-        scale: f32,
-        clipped_meshes: &[egui::ClippedPrimitive],
-        textures_delta: &egui::TexturesDelta,
-    );
-
-    /// Destroys the painter, freeing any GPU resources it holds.
-    fn destroy_gui_painter(painter: &mut Self::Painter);
-}
-
-///
 /// Integration of [egui](https://crates.io/crates/egui), an immediate mode GUI.
 ///
-/// Generic over the graphics backend via [GuiContext], so it works with any [Context] that knows
-/// how to paint egui (currently [GlowContext]).
+/// Generic over the backend specific egui painter `P`, so the event handling and frame logic can be
+/// shared while backend specific setup and painting is implemented per backend (see
+/// [`GUI<GlowPainter>`](GUI#impl-GUI<GlowPainter>) for the [glow](::glow) backend).
 ///
-pub struct GUI<C: GuiContext> {
-    painter: RefCell<C::Painter>,
+pub struct GUI<P> {
+    painter: RefCell<P>,
     egui_context: egui::Context,
     output: RefCell<Option<egui::FullOutput>>,
     viewport: Viewport,
     modifiers: Modifiers,
 }
 
-impl<C: GuiContext> GUI<C> {
-    ///
-    /// Creates a new GUI from a mid-level [Context].
-    ///
-    pub fn new(context: &C) -> Self {
+impl<P> GUI<P> {
+    fn from_painter(painter: P) -> Self {
         GUI {
             egui_context: egui::Context::default(),
-            painter: RefCell::new(context.new_gui_painter()),
+            painter: RefCell::new(painter),
             output: RefCell::new(None),
             viewport: Viewport::new_at_origo(1, 1),
             modifiers: Modifiers::default(),
@@ -284,6 +251,40 @@ impl<C: GuiContext> GUI<C> {
             || self.egui_context.egui_wants_keyboard_input()
     }
 
+}
+
+///
+/// The [egui_glow] painter used by the [glow](::glow) backend, wrapped so that its GPU resources
+/// are released (via [`egui_glow::Painter::destroy`]) when the [GUI] is dropped.
+///
+#[cfg(feature = "glow")]
+pub struct GlowPainter(egui_glow::Painter);
+
+#[cfg(feature = "glow")]
+impl Drop for GlowPainter {
+    fn drop(&mut self) {
+        self.0.destroy();
+    }
+}
+
+#[cfg(feature = "glow")]
+impl GUI<GlowPainter> {
+    ///
+    /// Creates a new GUI from a mid-level [GlowContext].
+    ///
+    pub fn new(context: &GlowContext) -> Self {
+        Self::from_gl_context(context.context.clone())
+    }
+
+    ///
+    /// Creates a new GUI from a low-level graphics [Context](::glow::Context).
+    ///
+    pub fn from_gl_context(context: std::sync::Arc<::glow::Context>) -> Self {
+        Self::from_painter(GlowPainter(
+            egui_glow::Painter::new(context, "", None, true).unwrap(),
+        ))
+    }
+
     ///
     /// Render the GUI defined in the [update](Self::update) function.
     /// Must be called in the callback given as input to a [RenderTarget], [ColorTarget] or [DepthTarget] write method.
@@ -296,78 +297,20 @@ impl<C: GuiContext> GUI<C> {
             .expect("need to call GUI::update before GUI::render");
         let scale = self.egui_context.pixels_per_point();
         let clipped_meshes = self.egui_context.tessellate(output.shapes, scale);
-        C::paint_gui(
-            &mut self.painter.borrow_mut(),
-            self.viewport,
+        let mut painter = self.painter.borrow_mut();
+        painter.0.paint_and_update_textures(
+            [self.viewport.width, self.viewport.height],
             scale,
             &clipped_meshes,
             &output.textures_delta,
-        );
-        Ok(())
-    }
-}
-
-///
-/// Creating a GUI from a low-level [glow](::glow) context.
-///
-#[cfg(feature = "glow")]
-impl GUI<GlowContext> {
-    ///
-    /// Creates a new GUI from a low-level graphics [Context](::glow::Context).
-    ///
-    #[deprecated("Use GUI::new instead")]
-    pub fn from_gl_context(context: std::sync::Arc<::glow::Context>) -> Self {
-        GUI {
-            egui_context: egui::Context::default(),
-            painter: RefCell::new(egui_glow::Painter::new(context, "", None, true).unwrap()),
-            output: RefCell::new(None),
-            viewport: Viewport::new_at_origo(1, 1),
-            modifiers: Modifiers::default(),
-        }
-    }
-}
-
-impl<C: GuiContext> Drop for GUI<C> {
-    fn drop(&mut self) {
-        C::destroy_gui_painter(&mut self.painter.borrow_mut());
-    }
-}
-
-///
-/// [GuiContext] implementation for the [glow](::glow) backend, using
-/// [egui_glow](https://crates.io/crates/egui_glow) to paint.
-///
-#[cfg(feature = "glow")]
-impl GuiContext for GlowContext {
-    type Painter = egui_glow::Painter;
-
-    fn new_gui_painter(&self) -> Self::Painter {
-        egui_glow::Painter::new(self.context.clone(), "", None, true).unwrap()
-    }
-
-    fn paint_gui(
-        painter: &mut Self::Painter,
-        viewport: Viewport,
-        scale: f32,
-        clipped_meshes: &[egui::ClippedPrimitive],
-        textures_delta: &egui::TexturesDelta,
-    ) {
-        painter.paint_and_update_textures(
-            [viewport.width, viewport.height],
-            scale,
-            clipped_meshes,
-            textures_delta,
         );
         #[cfg(not(target_arch = "wasm32"))]
         #[allow(unsafe_code)]
         unsafe {
             use ::glow::HasContext as _;
-            painter.gl().disable(::glow::FRAMEBUFFER_SRGB);
+            painter.0.gl().disable(::glow::FRAMEBUFFER_SRGB);
         }
-    }
-
-    fn destroy_gui_painter(painter: &mut Self::Painter) {
-        painter.destroy();
+        Ok(())
     }
 }
 
