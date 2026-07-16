@@ -315,6 +315,7 @@ impl GUI<GlowContext> {
     ///
     /// Creates a new GUI from a low-level graphics [Context](::glow::Context).
     ///
+    #[deprecated("Use GUI::new instead")]
     pub fn from_gl_context(context: std::sync::Arc<::glow::Context>) -> Self {
         GUI {
             egui_context: egui::Context::default(),

@@ -14,15 +14,8 @@ pub use frame_io::*;
 mod frame_input_generator;
 pub use frame_input_generator::*;
 
-#[cfg(feature = "glow")]
-mod windowed_context;
-#[cfg(feature = "glow")]
-pub use windowed_context::*;
-
-#[cfg(feature = "wgpu")]
-mod wgpu_surface;
-#[cfg(feature = "wgpu")]
-pub use wgpu_surface::*;
+mod surface;
+pub use surface::*;
 
 use thiserror::Error;
 ///
@@ -65,36 +58,12 @@ pub enum WindowError {
     OESTextureFloatNotSupported(String),
 }
 
-pub trait Surface {
-    type C: Context;
-
-    /// Creates a new surface from a [winit] window.
-    fn from_winit_window(
-        winit_window: &Arc<window::Window>,
-        event_loop: &EventLoop<()>,
-        surface_settings: SurfaceSettings,
-    ) -> Result<Self, WindowError>
-    where
-        Self: Sized;
-
-    fn resize(&mut self, physical_size: winit::dpi::PhysicalSize<u32>);
-
-    fn render_pass<F: 'static + FnMut(FrameInput<Self::C>) -> FrameOutput>(
-        &mut self,
-        frame_input: FrameInput<Self::C>,
-        callback: &mut F,
-    ) -> FrameOutput;
-
-    fn swap_buffers(&mut self) -> Result<(), WindowError>;
-
-    fn context(&self) -> Self::C;
-}
 ///
 /// Default window, context and event handling which uses [winit](https://crates.io/crates/winit).
 ///
 /// To get full control over the creation of the [winit](https://crates.io/crates/winit) window, use [Window::from_winit_window].
 /// To take control over everything, including the context creation and [winit](https://crates.io/crates/winit) event loop,
-/// use [WindowedContext::from_winit_window] and [FrameInputGenerator].
+/// use [GlowSurface::from_winit_window] and [FrameInputGenerator].
 ///
 pub struct Window<S: Surface> {
     window: std::sync::Arc<winit::window::Window>,
@@ -183,7 +152,7 @@ impl<S: Surface> Window<S> {
     ///
     /// Creates a new window from a [winit](https://crates.io/crates/winit) window and event loop with the given surface settings, giving the user full
     /// control over the creation of the window.
-    /// This method takes ownership of the winit window and event loop, if this is not desired, use a [WindowedContext] instead.
+    /// This method takes ownership of the winit window and event loop, if this is not desired, use a [GlowSurface] instead.
     ///
     pub fn from_winit_window(
         winit_window: window::Window,
@@ -290,7 +259,7 @@ impl<S: Surface> Window<S> {
 }
 
 #[cfg(feature = "glow")]
-impl Window<WindowedContext> {
+impl Window<GlowSurface> {
     ///
     /// Returns the graphics context for this window.
     ///

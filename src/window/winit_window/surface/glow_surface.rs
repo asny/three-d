@@ -1,4 +1,4 @@
-use super::{FrameInput, FrameOutput, SurfaceSettings, WindowError};
+use super::super::{FrameInput, FrameOutput, SurfaceSettings, WindowError};
 use crate::GlowContext;
 use std::sync::Arc;
 use winit::window::Window;
@@ -23,12 +23,12 @@ mod inner {
     }
 
     /// A context used for rendering
-    pub struct WindowedContext {
+    pub struct GlowSurface {
         context: GlowContext,
         canvas: HtmlCanvasElement,
     }
 
-    impl WindowedContext {
+    impl GlowSurface {
         /// Creates a new context from a canvas.
         pub fn from_canvas(
             canvas: HtmlCanvasElement,
@@ -78,7 +78,7 @@ mod inner {
         }
     }
 
-    impl super::super::Surface for WindowedContext {
+    impl super::super::Surface for GlowSurface {
         type C = GlowContext;
 
         fn from_winit_window(
@@ -121,13 +121,13 @@ mod inner {
     ///
     /// A windowed graphics context, ie. a graphics context that is associated with a window.
     ///
-    pub struct WindowedContext {
+    pub struct GlowSurface {
         context: GlowContext,
         surface: Surface<WindowSurface>,
         glutin_context: glutin::context::PossiblyCurrentContext,
     }
 
-    impl super::super::Surface for WindowedContext {
+    impl super::super::Surface for GlowSurface {
         type C = GlowContext;
 
         /// Creates a new windowed context from a [winit](https://crates.io/crates/winit) window.
@@ -254,7 +254,7 @@ mod inner {
         }
     }
 
-    impl WindowedContext {
+    impl GlowSurface {
         pub fn screen(&self) -> Option<crate::RenderTarget<'_, GlowContext>> {
             self.surface
                 .width()
