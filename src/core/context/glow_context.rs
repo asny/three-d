@@ -8,7 +8,7 @@ pub use glow::HasContext;
 
 #[derive(Clone)]
 pub struct GlowContext {
-    context: Arc<glow::Context>,
+    pub context: Arc<glow::Context>,
     vao: glow::VertexArray,
     /// A cache of programs to avoid recompiling a [Program] every frame.
     programs: Arc<RwLock<HashMap<Vec<u8>, Program<GlowContext>>>>,
