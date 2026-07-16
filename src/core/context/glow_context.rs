@@ -96,10 +96,6 @@ impl Context for GlowContext {
         &self.programs
     }
 
-    fn is_embedded(&self) -> bool {
-        self.context.version().is_embedded
-    }
-
     fn create_buffer(&self, _target: BufferTarget, size_bytes: u32, dynamic: bool) -> Self::Buffer {
         // GL buffer objects are untyped, so the target is irrelevant here; a scratch binding to
         // ARRAY_BUFFER is enough to allocate the storage.
@@ -917,7 +913,7 @@ impl Context for GlowContext {
                 .create_shader(crate::context::FRAGMENT_SHADER)
                 .expect("Failed creating fragment shader");
 
-            let header: &str = if self.is_embedded() {
+            let header: &str = if self.context.version().is_embedded {
                 "#version 300 es
                     #ifdef GL_FRAGMENT_PRECISION_HIGH
                         precision highp float;

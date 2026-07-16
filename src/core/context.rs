@@ -159,11 +159,6 @@ pub trait Context: Clone + std::fmt::Debug {
     where
         Self: Sized;
 
-    ///
-    /// Whether the underlying context is an embedded (OpenGL ES/WebGL) context.
-    ///
-    fn is_embedded(&self) -> bool;
-
     // ------------------------------------------------------------------
     // Buffers
     // ------------------------------------------------------------------

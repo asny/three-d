@@ -753,10 +753,6 @@ impl Context for WgpuContext {
         &self.programs
     }
 
-    fn is_embedded(&self) -> bool {
-        false
-    }
-
     fn create_buffer(&self, target: BufferTarget, size_bytes: u32, _dynamic: bool) -> Self::Buffer {
         self.device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
