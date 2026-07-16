@@ -18,6 +18,12 @@
 
 pub use crate::core::*;
 
+#[cfg(feature = "gl")]
+pub mod glow;
+
+#[cfg(feature = "wgpu")]
+pub mod wgpu;
+
 use thiserror::Error;
 ///
 /// Error in the [renderer](crate::renderer) module.
