@@ -10,11 +10,6 @@ pub mod glow;
 #[cfg(feature = "wgpu")]
 pub mod wgpu;
 
-// Re-export the graphics context abstraction (the [Context](crate::context::Context) trait and its
-// backend-neutral helper types such as [ComponentType](crate::context::ComponentType),
-// [TextureFormat](crate::context::TextureFormat) and [BufferTarget](crate::context::BufferTarget))
-// so the core types can refer to them directly. This does not re-export the `glow`/`wgpu` extern
-// crates.
 pub use crate::context::*;
 
 pub mod buffer;
