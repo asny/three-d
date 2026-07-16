@@ -28,7 +28,7 @@ impl GUI {
     ///
     /// Creates a new GUI from a low-level graphics [Context](::glow::Context).
     ///
-    #[cfg(feature = "gl")]
+    #[cfg(feature = "glow")]
     pub fn from_gl_context(context: std::sync::Arc<::glow::Context>) -> Self {
         GUI {
             egui_context: egui::Context::default(),

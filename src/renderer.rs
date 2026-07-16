@@ -18,7 +18,7 @@
 
 pub use crate::core::*;
 
-#[cfg(feature = "gl")]
+#[cfg(feature = "glow")]
 pub mod glow;
 
 #[cfg(feature = "wgpu")]

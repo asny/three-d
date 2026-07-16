@@ -14,9 +14,9 @@ pub use frame_io::*;
 mod frame_input_generator;
 pub use frame_input_generator::*;
 
-#[cfg(feature = "gl")]
+#[cfg(feature = "glow")]
 mod windowed_context;
-#[cfg(feature = "gl")]
+#[cfg(feature = "glow")]
 pub use windowed_context::*;
 
 #[cfg(feature = "wgpu")]
@@ -31,7 +31,7 @@ use thiserror::Error;
 #[derive(Error, Debug)]
 #[allow(missing_docs)]
 pub enum WindowError {
-    #[cfg(all(feature = "gl", not(target_arch = "wasm32")))]
+    #[cfg(all(feature = "glow", not(target_arch = "wasm32")))]
     #[error("glutin error")]
     GlutinError(#[from] glutin::error::Error),
     #[error("winit error")]
@@ -289,7 +289,7 @@ impl<S: Surface> Window<S> {
     }
 }
 
-#[cfg(feature = "gl")]
+#[cfg(feature = "glow")]
 impl Window<WindowedContext> {
     ///
     /// Returns the graphics context for this window.

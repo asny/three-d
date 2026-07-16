@@ -17,15 +17,15 @@ rustdoc-args = ["--cfg", "docsrs"]
 targets = ["x86_64-apple-darwin", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
 
 [features]
-default = ["window", "gl"]
+default = ["window", "glow"]
 window = [ "winit", "wasm-bindgen", "serde", "serde-wasm-bindgen", "web-sys"] # Window module
-egui-gui = ["egui_glow", "egui"] # Additional GUI features 
+egui-gui = ["glow", "egui_glow", "egui"] # Additional GUI features 
 text = ["swash", "lyon"] # Text mesh generation features
-gl = ["glutin"]
+glow = ["glutin", "dep:glow"]
 wgpu = ["dep:wgpu", "pollster", "wgpu/glsl"]
 
 [dependencies]
-glow = "0.17"
+glow = { version = "0.17", optional = true }
 cgmath = "0.18"
 three-d-asset = { version = "0.10" }
 thiserror = "2"

@@ -4,7 +4,7 @@
 //!
 #![allow(unsafe_code)]
 
-#[cfg(feature = "gl")]
+#[cfg(feature = "glow")]
 pub mod glow;
 
 #[cfg(feature = "wgpu")]

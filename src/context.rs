@@ -26,9 +26,9 @@ pub use render_states::*;
 mod scissor_box;
 pub use scissor_box::*;
 
-#[cfg(feature = "gl")]
+#[cfg(feature = "glow")]
 mod glow_context;
-#[cfg(feature = "gl")]
+#[cfg(feature = "glow")]
 pub use glow_context::*;
 
 #[cfg(feature = "wgpu")]
