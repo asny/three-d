@@ -243,6 +243,47 @@ impl<C: Context, T: Geometry<C>> Geometry<C> for std::sync::RwLock<T> {
 }
 
 ///
+/// Associates a type with the [Context] it targets, exposing it as an associated type.
+///
+/// This is implemented by all geometries and lets [Gm] recover its context type so that
+/// `&Gm` can be iterated as `&dyn Object<C>` (for example to combine objects with
+/// [Iterator::chain] before a render call). A custom [Geometry] must implement this trait to be
+/// usable as the geometry of a [Gm] in such an iterator.
+///
+pub trait ContextType {
+    /// The [Context] this type targets.
+    type Ctx: Context;
+}
+
+impl<T: ContextType + ?Sized> ContextType for &T {
+    type Ctx = T::Ctx;
+}
+
+impl<T: ContextType + ?Sized> ContextType for &mut T {
+    type Ctx = T::Ctx;
+}
+
+impl<T: ContextType> ContextType for Box<T> {
+    type Ctx = T::Ctx;
+}
+
+impl<T: ContextType> ContextType for std::rc::Rc<T> {
+    type Ctx = T::Ctx;
+}
+
+impl<T: ContextType> ContextType for std::sync::Arc<T> {
+    type Ctx = T::Ctx;
+}
+
+impl<T: ContextType> ContextType for std::cell::RefCell<T> {
+    type Ctx = T::Ctx;
+}
+
+impl<T: ContextType> ContextType for std::sync::RwLock<T> {
+    type Ctx = T::Ctx;
+}
+
+///
 /// Buffer that defines the three vertices for each triangle in a mesh.
 ///
 pub enum TriangleBuffer<C: Context> {

@@ -21,12 +21,16 @@ impl<G, M> Gm<G, M> {
     }
 }
 
-impl<'a, G, M> IntoIterator for &'a Gm<G, M> {
-    type Item = &'a Gm<G, M>;
-    type IntoIter = std::iter::Once<&'a Gm<G, M>>;
+impl<'a, G, M> IntoIterator for &'a Gm<G, M>
+where
+    G: ContextType,
+    Gm<G, M>: Object<G::Ctx>,
+{
+    type Item = &'a dyn Object<G::Ctx>;
+    type IntoIter = std::iter::Once<&'a dyn Object<G::Ctx>>;
 
     fn into_iter(self) -> Self::IntoIter {
-        std::iter::once(self)
+        std::iter::once(self as &dyn Object<G::Ctx>)
     }
 }
 
@@ -69,4 +73,45 @@ impl<C: Context, G: Geometry<C>, M: Material<C>> Object<C> for Gm<G, M> {
     fn material_type(&self) -> MaterialType {
         self.material.material_type()
     }
+}
+
+impl<G: ContextType, M> ContextType for Gm<G, M> {
+    type Ctx = G::Ctx;
+}
+
+macro_rules! impl_context_type {
+    ($($ty:ident),* $(,)?) => {
+        $(
+            impl<C: Context> ContextType for $ty<C> {
+                type Ctx = C;
+            }
+        )*
+    };
+}
+
+impl_context_type!(
+    Mesh,
+    InstancedMesh,
+    Sprites,
+    ParticleSystem,
+    BoundingBox,
+    Line,
+    Rectangle,
+    Circle,
+    Skybox,
+    Imposters,
+    Wireframe,
+    Axes,
+);
+
+impl<C: Context, M: Material<C>> ContextType for ModelPart<C, M> {
+    type Ctx = C;
+}
+
+impl<C: Context, M: Material<C>> ContextType for InstancedModelPart<C, M> {
+    type Ctx = C;
+}
+
+impl<C: Context, M: Material<C>> ContextType for VoxelGrid<C, M> {
+    type Ctx = C;
 }
