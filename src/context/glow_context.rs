@@ -232,14 +232,6 @@ impl Context for GlowContext {
             .bind_buffer_base(buffer_target_to_gl(target), index, buffer.copied());
     }
 
-    fn create_texture(&self) -> Self::Texture {
-        unsafe {
-            self.context
-                .create_texture()
-                .expect("Failed creating texture")
-        }
-    }
-
     fn delete_texture(&self, texture: &Self::Texture) {
         unsafe {
             self.context.delete_texture(*texture);
@@ -252,27 +244,13 @@ impl Context for GlowContext {
         width: u32,
         height: u32,
         mip_levels: u32,
-        min_filter: Interpolation,
-        mag_filter: Interpolation,
-        mipmap: Option<Mipmap>,
-        wrap_s: Wrapping,
-        wrap_t: Wrapping,
     ) -> Self::Texture {
         unsafe {
             let texture = self
                 .context
                 .create_texture()
                 .expect("Failed creating texture");
-            self.set_parameters(
-                TextureTarget::Texture2D,
-                &texture,
-                min_filter,
-                mag_filter,
-                if mip_levels == 1 { None } else { mipmap },
-                wrap_s,
-                wrap_t,
-                None,
-            );
+            self.context.bind_texture(glow::TEXTURE_2D, Some(texture));
             self.context.tex_storage_2d(
                 glow::TEXTURE_2D,
                 mip_levels as i32,
@@ -321,27 +299,14 @@ impl Context for GlowContext {
         height: u32,
         depth: u32,
         mip_levels: u32,
-        min_filter: Interpolation,
-        mag_filter: Interpolation,
-        mipmap: Option<Mipmap>,
-        wrap_s: Wrapping,
-        wrap_t: Wrapping,
     ) -> Self::Texture {
         unsafe {
             let texture = self
                 .context
                 .create_texture()
                 .expect("Failed creating texture");
-            self.set_parameters(
-                TextureTarget::Texture2DArray,
-                &texture,
-                min_filter,
-                mag_filter,
-                if mip_levels == 1 { None } else { mipmap },
-                wrap_s,
-                wrap_t,
-                None,
-            );
+            self.context
+                .bind_texture(glow::TEXTURE_2D_ARRAY, Some(texture));
             self.context.tex_storage_3d(
                 glow::TEXTURE_2D_ARRAY,
                 mip_levels as i32,
@@ -395,28 +360,13 @@ impl Context for GlowContext {
         height: u32,
         depth: u32,
         mip_levels: u32,
-        min_filter: Interpolation,
-        mag_filter: Interpolation,
-        mipmap: Option<Mipmap>,
-        wrap_s: Wrapping,
-        wrap_t: Wrapping,
-        wrap_r: Wrapping,
     ) -> Self::Texture {
         unsafe {
             let texture = self
                 .context
                 .create_texture()
                 .expect("Failed creating texture");
-            self.set_parameters(
-                TextureTarget::Texture3D,
-                &texture,
-                min_filter,
-                mag_filter,
-                if mip_levels == 1 { None } else { mipmap },
-                wrap_s,
-                wrap_t,
-                Some(wrap_r),
-            );
+            self.context.bind_texture(glow::TEXTURE_3D, Some(texture));
             self.context.tex_storage_3d(
                 glow::TEXTURE_3D,
                 mip_levels as i32,
@@ -468,28 +418,14 @@ impl Context for GlowContext {
         width: u32,
         height: u32,
         mip_levels: u32,
-        min_filter: Interpolation,
-        mag_filter: Interpolation,
-        mipmap: Option<Mipmap>,
-        wrap_s: Wrapping,
-        wrap_t: Wrapping,
-        wrap_r: Wrapping,
     ) -> Self::Texture {
         unsafe {
             let texture = self
                 .context
                 .create_texture()
                 .expect("Failed creating texture");
-            self.set_parameters(
-                TextureTarget::TextureCubeMap,
-                &texture,
-                min_filter,
-                mag_filter,
-                if mip_levels == 1 { None } else { mipmap },
-                wrap_s,
-                wrap_t,
-                Some(wrap_r),
-            );
+            self.context
+                .bind_texture(glow::TEXTURE_CUBE_MAP, Some(texture));
             self.context.tex_storage_2d(
                 glow::TEXTURE_CUBE_MAP,
                 mip_levels as i32,

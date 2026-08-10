@@ -348,28 +348,19 @@ pub trait Context: Clone + std::fmt::Debug {
     // Textures and render buffers
     // ------------------------------------------------------------------
 
-    /// Creates a new texture.
-    fn create_texture(&self) -> Self::Texture;
-
     /// Deletes the given texture.
     fn delete_texture(&self, texture: &Self::Texture);
 
     ///
     /// Creates a 2D texture with immutable storage for the given format, size and number of mip
-    /// levels, and configures its sampling parameters.
+    /// levels. Sampling parameters are configured separately with [Context::set_parameters].
     ///
-    #[allow(clippy::too_many_arguments)]
     fn create_texture_2d(
         &self,
         format: TextureFormat,
         width: u32,
         height: u32,
         mip_levels: u32,
-        min_filter: Interpolation,
-        mag_filter: Interpolation,
-        mipmap: Option<Mipmap>,
-        wrap_s: Wrapping,
-        wrap_t: Wrapping,
     ) -> Self::Texture;
 
     ///
@@ -388,9 +379,9 @@ pub trait Context: Clone + std::fmt::Debug {
     );
 
     ///
-    /// Creates a 2D array texture with immutable storage and configures its sampling parameters.
+    /// Creates a 2D array texture with immutable storage. Sampling parameters are configured
+    /// separately with [Context::set_parameters].
     ///
-    #[allow(clippy::too_many_arguments)]
     fn create_texture_2d_array(
         &self,
         format: TextureFormat,
@@ -398,11 +389,6 @@ pub trait Context: Clone + std::fmt::Debug {
         height: u32,
         depth: u32,
         mip_levels: u32,
-        min_filter: Interpolation,
-        mag_filter: Interpolation,
-        mipmap: Option<Mipmap>,
-        wrap_s: Wrapping,
-        wrap_t: Wrapping,
     ) -> Self::Texture;
 
     ///
@@ -421,9 +407,9 @@ pub trait Context: Clone + std::fmt::Debug {
     );
 
     ///
-    /// Creates a 3D texture with immutable storage and configures its sampling parameters.
+    /// Creates a 3D texture with immutable storage. Sampling parameters are configured separately
+    /// with [Context::set_parameters].
     ///
-    #[allow(clippy::too_many_arguments)]
     fn create_texture_3d(
         &self,
         format: TextureFormat,
@@ -431,12 +417,6 @@ pub trait Context: Clone + std::fmt::Debug {
         height: u32,
         depth: u32,
         mip_levels: u32,
-        min_filter: Interpolation,
-        mag_filter: Interpolation,
-        mipmap: Option<Mipmap>,
-        wrap_s: Wrapping,
-        wrap_t: Wrapping,
-        wrap_r: Wrapping,
     ) -> Self::Texture;
 
     ///
@@ -455,21 +435,15 @@ pub trait Context: Clone + std::fmt::Debug {
     );
 
     ///
-    /// Creates a cube map texture with immutable storage and configures its sampling parameters.
+    /// Creates a cube map texture with immutable storage. Sampling parameters are configured
+    /// separately with [Context::set_parameters].
     ///
-    #[allow(clippy::too_many_arguments)]
     fn create_texture_cube_map(
         &self,
         format: TextureFormat,
         width: u32,
         height: u32,
         mip_levels: u32,
-        min_filter: Interpolation,
-        mag_filter: Interpolation,
-        mipmap: Option<Mipmap>,
-        wrap_s: Wrapping,
-        wrap_t: Wrapping,
-        wrap_r: Wrapping,
     ) -> Self::Texture;
 
     ///

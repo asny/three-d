@@ -799,10 +799,6 @@ impl Context for WgpuContext {
         // materials (which use loose uniforms), so it is a no-op for now.
     }
 
-    fn create_texture(&self) -> Self::Texture {
-        todo!()
-    }
-
     fn delete_texture(&self, _texture: &Self::Texture) {
         // No-op: wgpu resources are freed via RAII when the handle is dropped.
     }
@@ -813,14 +809,7 @@ impl Context for WgpuContext {
         width: u32,
         height: u32,
         mip_levels: u32,
-        _min_filter: Interpolation,
-        _mag_filter: Interpolation,
-        _mipmap: Option<Mipmap>,
-        _wrap_s: Wrapping,
-        _wrap_t: Wrapping,
     ) -> Self::Texture {
-        // Sampling parameters belong to a wgpu Sampler used at draw time; they are handled by the
-        // (not yet implemented) draw path, so they are ignored here.
         create_wgpu_texture(
             &self.device,
             format,
@@ -862,11 +851,6 @@ impl Context for WgpuContext {
         height: u32,
         depth: u32,
         mip_levels: u32,
-        _min_filter: Interpolation,
-        _mag_filter: Interpolation,
-        _mipmap: Option<Mipmap>,
-        _wrap_s: Wrapping,
-        _wrap_t: Wrapping,
     ) -> Self::Texture {
         create_wgpu_texture(
             &self.device,
@@ -912,12 +896,6 @@ impl Context for WgpuContext {
         height: u32,
         depth: u32,
         mip_levels: u32,
-        _min_filter: Interpolation,
-        _mag_filter: Interpolation,
-        _mipmap: Option<Mipmap>,
-        _wrap_s: Wrapping,
-        _wrap_t: Wrapping,
-        _wrap_r: Wrapping,
     ) -> Self::Texture {
         create_wgpu_texture(
             &self.device,
@@ -958,12 +936,6 @@ impl Context for WgpuContext {
         width: u32,
         height: u32,
         mip_levels: u32,
-        _min_filter: Interpolation,
-        _mag_filter: Interpolation,
-        _mipmap: Option<Mipmap>,
-        _wrap_s: Wrapping,
-        _wrap_t: Wrapping,
-        _wrap_r: Wrapping,
     ) -> Self::Texture {
         // A cube map is a 2D texture with 6 array layers; it is viewed as a cube at draw time.
         create_wgpu_texture(

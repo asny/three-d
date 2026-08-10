@@ -250,7 +250,6 @@ impl<P> GUI<P> {
         self.egui_context.egui_wants_pointer_input()
             || self.egui_context.egui_wants_keyboard_input()
     }
-
 }
 
 ///

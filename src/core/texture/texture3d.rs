@@ -73,29 +73,20 @@ impl<C: Context> Texture3D<C> {
         wrap_t: Wrapping,
         wrap_r: Wrapping,
     ) -> Self {
-        let number_of_mip_maps =
-            calculate_number_of_mip_maps::<T>(mipmap, width, height, Some(depth));
-        let id = context.create_texture_3d(
-            T::texture_format(),
-            width,
-            height,
-            depth,
-            number_of_mip_maps,
-            min_filter,
-            mag_filter,
-            mipmap,
-            wrap_s,
-            wrap_t,
-            wrap_r,
-        );
-        Self {
-            context: context.clone(),
-            id,
-            width,
-            height,
-            depth,
-            number_of_mip_maps,
-            data_byte_size: std::mem::size_of::<T>(),
+        unsafe {
+            Self::new_unchecked::<T>(
+                context,
+                width,
+                height,
+                depth,
+                min_filter,
+                mag_filter,
+                mipmap,
+                wrap_s,
+                wrap_t,
+                wrap_r,
+                |_| {},
+            )
         }
     }
 
@@ -161,14 +152,17 @@ impl<C: Context> Texture3D<C> {
     }
 
     ///
-    /// Creates a new texture where it is up to the caller to allocate and transfer data to the GPU
-    /// using low-level context calls inside the callback.
-    /// This function binds the texture and sets the parameters before calling the callback and generates mip maps afterwards.
+    /// Creates a new texture with immutable storage using the format defined by the generic
+    /// [TextureDataType] parameter, leaving it to the caller to transfer the pixel data to the GPU
+    /// inside the callback, for example using [Self::fill].
+    /// The storage is allocated and the sampling parameters are set before the callback is invoked,
+    /// and mip maps are generated afterwards.
     ///
     /// # Safety
     ///
-    /// This function is unsafe and should only be used in special cases,
-    /// for example when you have an uncommon source of data or the data is in a special format like sRGB.
+    /// This function is unsafe and should only be used in special cases, for example when the pixel
+    /// data comes from an uncommon source. It is up to the caller to fully initialize the texture
+    /// data in the callback; the size and format of the transferred data is not checked.
     ///
     pub unsafe fn new_unchecked<T: TextureDataType>(
         context: &C,
@@ -183,9 +177,15 @@ impl<C: Context> Texture3D<C> {
         wrap_r: Wrapping,
         callback: impl FnOnce(&Self),
     ) -> Self {
-        let id = context.create_texture();
         let number_of_mip_maps =
             calculate_number_of_mip_maps::<T>(mipmap, width, height, Some(depth));
+        let id = context.create_texture_3d(
+            T::texture_format(),
+            width,
+            height,
+            depth,
+            number_of_mip_maps,
+        );
         let texture = Self {
             context: context.clone(),
             id,
