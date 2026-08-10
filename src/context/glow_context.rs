@@ -933,6 +933,13 @@ impl Context for GlowContext {
 
     unsafe fn use_program(&self, program: Option<&Self::Program>) {
         self.context.use_program(program.copied());
+        if program.is_some() {
+            // Re-bind our internal VAO before setting up vertex attributes or drawing. We use a
+            // single VAO for the lifetime of the context, but another library sharing this GL
+            // context (for example egui via egui_glow) may have bound a different vertex array,
+            // so it must be made current again here.
+            self.context.bind_vertex_array(Some(self.vao));
+        }
     }
 
     unsafe fn get_uniform_block_index(&self, program: &Self::Program, name: &str) -> Option<u32> {
