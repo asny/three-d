@@ -986,6 +986,11 @@ impl Context for GlowContext {
         );
     }
 
+    unsafe fn use_index_buffer(&self, buffer: &Self::Buffer) {
+        self.context
+            .bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(*buffer));
+    }
+
     unsafe fn clear_vertex_attributes(&self, locations: &[u32]) {
         for &location in locations {
             self.context.disable_vertex_attrib_array(location);

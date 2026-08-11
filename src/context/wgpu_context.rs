@@ -1285,6 +1285,11 @@ impl Context for WgpuContext {
         );
     }
 
+    unsafe fn use_index_buffer(&self, buffer: &Self::Buffer) {
+        // Recorder: remember the bound element buffer so the draw path can pick it up.
+        self.draw_state.write().unwrap().element_buffer = Some(buffer.clone());
+    }
+
     unsafe fn clear_vertex_attributes(&self, _locations: &[u32]) {
         // Recorder: drop the recorded attributes so the next draw starts clean.
         self.draw_state.write().unwrap().attributes.clear();

@@ -650,6 +650,11 @@ pub trait Context: Clone + std::fmt::Debug {
         normalized: bool,
     );
 
+    /// Associates the given index (element) buffer so it is used as the source of indices by the
+    /// following `draw_elements` call. The vertex array machinery this requires is an internal
+    /// detail of each backend.
+    unsafe fn use_index_buffer(&self, buffer: &Self::Buffer);
+
     /// Tears down the vertex attributes at the given locations after a draw, undoing the state set
     /// up by [Context::use_vertex_buffer] and [Context::use_instance_buffer].
     unsafe fn clear_vertex_attributes(&self, locations: &[u32]);

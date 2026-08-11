@@ -100,10 +100,9 @@ impl<T: ElementBufferDataType, C: Context> ElementBuffer<T, C> {
         self.count / 3
     }
 
-    pub(crate) fn bind(&self) {
+    pub(in crate::core) fn use_index_buffer(&self) {
         unsafe {
-            self.context
-                .bind_buffer(BufferTarget::Element, Some(&self.id));
+            self.context.use_index_buffer(&self.id);
         }
     }
 }

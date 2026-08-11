@@ -315,7 +315,6 @@ impl<C: Context> Program<C> {
                 count as i32,
                 instance_count as i32,
             );
-            self.context.bind_buffer(BufferTarget::Element, None);
         })
     }
 
@@ -444,7 +443,7 @@ impl<C: Context> Program<C> {
         draw: impl FnOnce(),
     ) {
         self.draw_with(render_states, viewport, move || {
-            element_buffer.bind();
+            element_buffer.use_index_buffer();
             draw();
             unsafe {
                 self.context.bind_buffer(BufferTarget::Element, None);
