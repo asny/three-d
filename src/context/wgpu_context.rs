@@ -789,16 +789,6 @@ impl Context for WgpuContext {
         }
     }
 
-    unsafe fn bind_buffer_base(
-        &self,
-        _target: BufferTarget,
-        _index: u32,
-        _buffer: Option<&Self::Buffer>,
-    ) {
-        // Uniform block (UBO) binding for `use_uniform_block`. Not needed by the walking-skeleton
-        // materials (which use loose uniforms), so it is a no-op for now.
-    }
-
     fn delete_texture(&self, _texture: &Self::Texture) {
         // No-op: wgpu resources are freed via RAII when the handle is dropped.
     }
@@ -1288,6 +1278,11 @@ impl Context for WgpuContext {
     unsafe fn use_index_buffer(&self, buffer: &Self::Buffer) {
         // Recorder: remember the bound element buffer so the draw path can pick it up.
         self.draw_state.write().unwrap().element_buffer = Some(buffer.clone());
+    }
+
+    unsafe fn use_uniform_buffer(&self, _index: u32, _buffer: &Self::Buffer) {
+        // Uniform block (UBO) binding for `use_uniform_block`. Not needed by the walking-skeleton
+        // materials (which use loose uniforms), so it is a no-op for now.
     }
 
     unsafe fn clear_vertex_attributes(&self, _locations: &[u32]) {

@@ -335,15 +335,6 @@ pub trait Context: Clone + std::fmt::Debug {
     // NOTE: part of the draw path, which is still GL-shaped and handled in a later milestone.
     unsafe fn bind_buffer(&self, target: BufferTarget, buffer: Option<&Self::Buffer>);
 
-    /// Binds the given buffer to the given indexed target.
-    // NOTE: part of the draw path, which is still GL-shaped and handled in a later milestone.
-    unsafe fn bind_buffer_base(
-        &self,
-        target: BufferTarget,
-        index: u32,
-        buffer: Option<&Self::Buffer>,
-    );
-
     // ------------------------------------------------------------------
     // Textures and render buffers
     // ------------------------------------------------------------------
@@ -654,6 +645,11 @@ pub trait Context: Clone + std::fmt::Debug {
     /// following `draw_elements` call. The vertex array machinery this requires is an internal
     /// detail of each backend.
     unsafe fn use_index_buffer(&self, buffer: &Self::Buffer);
+
+    /// Associates the given uniform buffer with the uniform block binding point at `index`, so it
+    /// is used by the shader's uniform block bound to the same index. How the binding point is
+    /// represented is an internal detail of each backend.
+    unsafe fn use_uniform_buffer(&self, index: u32, buffer: &Self::Buffer);
 
     /// Tears down the vertex attributes at the given locations after a draw, undoing the state set
     /// up by [Context::use_vertex_buffer] and [Context::use_instance_buffer].

@@ -240,8 +240,7 @@ impl<C: Context> Program<C> {
         unsafe {
             self.context
                 .uniform_block_binding(&self.id, location, index);
-            buffer.bind(index);
-            self.context.bind_buffer(BufferTarget::Uniform, None);
+            buffer.use_uniform_buffer(index);
         }
     }
 

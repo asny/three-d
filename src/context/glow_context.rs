@@ -222,16 +222,6 @@ impl Context for GlowContext {
             .bind_buffer(buffer_target_to_gl(target), buffer.copied());
     }
 
-    unsafe fn bind_buffer_base(
-        &self,
-        target: BufferTarget,
-        index: u32,
-        buffer: Option<&Self::Buffer>,
-    ) {
-        self.context
-            .bind_buffer_base(buffer_target_to_gl(target), index, buffer.copied());
-    }
-
     fn delete_texture(&self, texture: &Self::Texture) {
         unsafe {
             self.context.delete_texture(*texture);
@@ -989,6 +979,14 @@ impl Context for GlowContext {
     unsafe fn use_index_buffer(&self, buffer: &Self::Buffer) {
         self.context
             .bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(*buffer));
+    }
+
+    unsafe fn use_uniform_buffer(&self, index: u32, buffer: &Self::Buffer) {
+        self.context
+            .bind_buffer_base(glow::UNIFORM_BUFFER, index, Some(*buffer));
+        // Only the indexed binding point set above is used by the shader; reset the generic
+        // UNIFORM_BUFFER binding point that `bind_buffer_base` also touches.
+        self.context.bind_buffer(glow::UNIFORM_BUFFER, None);
     }
 
     unsafe fn clear_vertex_attributes(&self, locations: &[u32]) {

@@ -40,11 +40,8 @@ impl<C: Context> UniformBuffer<C> {
         buffer
     }
 
-    pub(crate) fn bind(&self, id: u32) {
-        unsafe {
-            self.context
-                .bind_buffer_base(BufferTarget::Uniform, id, Some(&self.id))
-        };
+    pub(crate) fn use_uniform_buffer(&self, index: u32) {
+        unsafe { self.context.use_uniform_buffer(index, &self.id) };
     }
 
     ///
