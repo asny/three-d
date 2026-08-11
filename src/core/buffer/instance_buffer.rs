@@ -1,4 +1,5 @@
-use super::Buffer;
+use std::marker::PhantomData;
+
 use crate::core::*;
 
 ///
@@ -6,7 +7,10 @@ use crate::core::*;
 /// To send this data to a shader, use the [Program::use_instance_attribute] method.
 ///
 pub struct InstanceBuffer<T: BufferDataType, C: Context> {
-    buffer: Buffer<T, C>,
+    context: C,
+    id: C::Buffer,
+    attribute_count: u32,
+    _d: PhantomData<T>,
 }
 
 impl<T: BufferDataType, C: Context> InstanceBuffer<T, C> {
@@ -15,7 +19,10 @@ impl<T: BufferDataType, C: Context> InstanceBuffer<T, C> {
     ///
     pub fn new(context: &C) -> Self {
         Self {
-            buffer: Buffer::new(context),
+            context: context.clone(),
+            id: context.create_buffer(BufferTarget::Vertex, 0, false),
+            attribute_count: 0,
+            _d: PhantomData,
         }
     }
 
@@ -24,9 +31,11 @@ impl<T: BufferDataType, C: Context> InstanceBuffer<T, C> {
     /// As an example, if specified as `vec3` in the shader it needs to be specified as an array of `Vector3<T>` where `T` is a primitive type that implements [BufferDataType], for example can be f16 or f32.
     ///
     pub fn new_with_data(context: &C, data: &[T]) -> Self {
-        Self {
-            buffer: Buffer::new_with_data(context, data),
+        let mut buffer = Self::new(context);
+        if !data.is_empty() {
+            buffer.fill(data);
         }
+        buffer
     }
 
     ///
@@ -35,7 +44,14 @@ impl<T: BufferDataType, C: Context> InstanceBuffer<T, C> {
     /// This function will resize the buffer to have the same size as the data, if that is not desired, use [fill_subset](Self::fill_subset) instead.
     ///
     pub fn fill(&mut self, data: &[T]) {
-        self.buffer.fill(data)
+        let bytes = to_byte_slice(data);
+        let dynamic = self.attribute_count > 0;
+        self.context.delete_buffer(&self.id);
+        self.id = self
+            .context
+            .create_buffer(BufferTarget::Vertex, bytes.len() as u32, dynamic);
+        self.context.write_buffer(&self.id, 0, bytes);
+        self.attribute_count = data.len() as u32;
     }
 
     ///
@@ -43,24 +59,40 @@ impl<T: BufferDataType, C: Context> InstanceBuffer<T, C> {
     /// This will increase the size of the buffer if there's not enough room. Otherwise, the size will remain unchanged.
     ///
     pub fn fill_subset(&mut self, offset: u32, data: &[T]) {
-        self.buffer.fill_subset(offset, data);
+        self.context
+            .write_buffer(&self.id, offset, to_byte_slice(data));
+        self.attribute_count = (offset + data.len() as u32).max(self.attribute_count);
     }
 
     ///
     /// The number of values in the buffer.
     ///
     pub fn count(&self) -> u32 {
-        self.buffer.attribute_count() * T::size()
+        self.attribute_count * T::size()
     }
 
     ///
     /// The number of instance attributes in the buffer.
     ///
     pub fn instance_count(&self) -> u32 {
-        self.buffer.attribute_count()
+        self.attribute_count
     }
 
     pub(in crate::core) fn use_at_location(&self, location: u32) {
-        self.buffer.use_instance_attribute(location);
+        unsafe {
+            self.context.use_instance_buffer(
+                location,
+                &self.id,
+                T::data_type(),
+                T::size(),
+                T::normalized(),
+            );
+        }
+    }
+}
+
+impl<T: BufferDataType, C: Context> Drop for InstanceBuffer<T, C> {
+    fn drop(&mut self) {
+        self.context.delete_buffer(&self.id);
     }
 }
