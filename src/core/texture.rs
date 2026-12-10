@@ -387,13 +387,8 @@ fn calculate_number_of_mip_maps<T: TextureDataType>(
     }
 
     if let Some(Mipmap { max_levels, .. }) = mipmap {
-        let max_size = width.max(height).max(depth.unwrap_or(0));
-        if max_size < 2 {
-            1
-        } else {
-            let power_of_two = max_size.next_power_of_two();
-            ((power_of_two as f64).log2() as u32).min(max_levels.max(1))
-        }
+        let max_size = width.max(height).max(depth.unwrap_or(0)).max(1);
+        (max_size.ilog2() + 1).min(max_levels.max(1))
     } else {
         1
     }
@@ -525,5 +520,30 @@ fn rgbaf32_data(t: &CpuTexture) -> &[[f32; 4]] {
         data
     } else {
         panic!("all of the images used for cube map sides must have the same texture data type")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mipmap_levels_include_the_one_texel_level() {
+        let mipmap = Some(Mipmap::default());
+        assert_eq!(calculate_number_of_mip_maps::<u8>(mipmap, 1, 1, None), 1);
+        assert_eq!(calculate_number_of_mip_maps::<u8>(mipmap, 2, 2, None), 2);
+        assert_eq!(calculate_number_of_mip_maps::<u8>(mipmap, 8, 4, None), 4);
+        assert_eq!(calculate_number_of_mip_maps::<u8>(mipmap, 3, 5, None), 3);
+        assert_eq!(calculate_number_of_mip_maps::<u8>(mipmap, 2, 3, Some(8)), 4);
+    }
+
+    #[test]
+    fn mipmap_levels_respect_the_requested_limit() {
+        let mipmap = Some(Mipmap {
+            max_levels: 2,
+            ..Mipmap::default()
+        });
+        assert_eq!(calculate_number_of_mip_maps::<u8>(mipmap, 8, 4, None), 2);
+        assert_eq!(calculate_number_of_mip_maps::<u8>(None, 8, 4, None), 1);
     }
 }
