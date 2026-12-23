@@ -560,7 +560,7 @@ impl WgpuContext {
         &self,
         texture: &WgpuTexture,
         format: TextureFormat,
-        layer: u32,
+        origin: wgpu::Origin3d,
         size: wgpu::Extent3d,
         data: &[u8],
     ) {
@@ -573,11 +573,7 @@ impl WgpuContext {
             wgpu::TexelCopyTextureInfo {
                 texture: &texture.texture,
                 mip_level: 0,
-                origin: wgpu::Origin3d {
-                    x: 0,
-                    y: 0,
-                    z: layer,
-                },
+                origin,
                 aspect: wgpu::TextureAspect::All,
             },
             &add_alpha(format, data),
@@ -618,6 +614,8 @@ impl WgpuContext {
         &self,
         texture: &WgpuTexture,
         format: TextureFormat,
+        x: u32,
+        y: u32,
         width: u32,
         height: u32,
         data: &[u8],
@@ -627,7 +625,8 @@ impl WgpuContext {
             height,
             depth_or_array_layers: 1,
         };
-        self.write_texture(texture, format, 0, size, data);
+        let origin = wgpu::Origin3d { x, y, z: 0 };
+        self.write_texture(texture, format, origin, size, data);
     }
 
     pub(super) fn create_texture_2d_array(
@@ -656,7 +655,12 @@ impl WgpuContext {
             height,
             depth_or_array_layers: 1,
         };
-        self.write_texture(texture, format, layer, size, data);
+        let origin = wgpu::Origin3d {
+            x: 0,
+            y: 0,
+            z: layer,
+        };
+        self.write_texture(texture, format, origin, size, data);
     }
 
     pub(super) fn create_texture_3d(
@@ -684,7 +688,7 @@ impl WgpuContext {
             height,
             depth_or_array_layers: depth,
         };
-        self.write_texture(texture, format, 0, size, data);
+        self.write_texture(texture, format, wgpu::Origin3d::ZERO, size, data);
     }
 
     pub(super) fn create_texture_cube_map(
@@ -711,7 +715,7 @@ impl WgpuContext {
             height,
             depth_or_array_layers: 6,
         };
-        self.write_texture(texture, format, 0, size, &sides.concat());
+        self.write_texture(texture, format, wgpu::Origin3d::ZERO, size, &sides.concat());
     }
 
     pub(super) fn create_depth_texture(
@@ -1896,6 +1900,28 @@ mod tests {
             |program| program.use_texture("image", &image),
         );
         assert_eq!(result, data);
+    }
+
+    #[test]
+    fn textures_can_be_filled_partially() {
+        let Some(context) = context() else { return };
+        let image = texture(&context);
+        image.fill(&[BLACK; (SIZE * SIZE) as usize]);
+        let scissor_box = ScissorBox {
+            x: 1,
+            y: 0,
+            width: 1,
+            height: 2,
+        };
+        image.fill_partially(scissor_box, &[RED, GREEN]);
+
+        let target = image.as_color_target(None);
+        assert_eq!(target.read_partially::<[u8; 4]>(scissor_box), [RED, GREEN]);
+        // The last two rows of the image are the bottom rows
+        let pixels: Vec<[u8; 4]> = target.read();
+        assert_eq!(pixels[..8], [BLACK; 8]);
+        assert_eq!(pixels[8..12], [BLACK, RED, BLACK, BLACK]);
+        assert_eq!(pixels[12..], [BLACK, GREEN, BLACK, BLACK]);
     }
 
     #[test]

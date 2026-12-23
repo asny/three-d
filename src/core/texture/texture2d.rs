@@ -94,14 +94,40 @@ impl Texture2D {
     /// It is therefore necessary to create a new texture if the texture size or format has changed.
     ///
     pub fn fill<T: TextureDataType>(&self, data: &[T]) {
-        check_data_length::<T>(self.width, self.height, 1, self.data_byte_size, data.len());
+        self.fill_partially(ScissorBox::new_at_origo(self.width, self.height), data);
+    }
+
+    ///
+    /// Fills the part of this texture inside the given scissor box with the given data and generate mip maps if specified at construction.
+    /// Reading the same part with [ColorTarget::read_partially] returns the same data.
+    ///
+    /// # Panic
+    /// Will panic if the scissor box is not inside the texture or if the length of the data does not correspond to
+    /// the size of the scissor box and the format specified at construction.
+    ///
+    pub fn fill_partially<T: TextureDataType>(&self, scissor_box: ScissorBox, data: &[T]) {
+        let ScissorBox {
+            x,
+            y,
+            width,
+            height,
+        } = scissor_box;
+        if x < 0 || y < 0 || x as u32 + width > self.width || y as u32 + height > self.height {
+            panic!(
+                "{scissor_box:?} is not inside the texture of size {}x{}",
+                self.width, self.height
+            );
+        }
+        check_data_length::<T>(width, height, 1, self.data_byte_size, data.len());
         let mut data = data.to_owned();
-        flip_y(&mut data, self.width as usize, self.height as usize);
+        flip_y(&mut data, width as usize, height as usize);
         self.context.write_texture_2d(
             &self.id,
             T::texture_format(),
-            self.width,
-            self.height,
+            x as u32,
+            y as u32,
+            width,
+            height,
             self.number_of_mip_maps,
             to_byte_slice(&data),
         );

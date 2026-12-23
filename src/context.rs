@@ -517,6 +517,8 @@ impl Context {
         &self,
         texture: &Texture,
         format: TextureFormat,
+        x: u32,
+        y: u32,
         width: u32,
         height: u32,
         mip_levels: u32,
@@ -524,12 +526,19 @@ impl Context {
     ) {
         match self {
             #[cfg(feature = "glow")]
-            Self::Glow(context) => {
-                context.write_texture_2d(texture.glow(), format, width, height, mip_levels, data)
-            }
+            Self::Glow(context) => context.write_texture_2d(
+                texture.glow(),
+                format,
+                x,
+                y,
+                width,
+                height,
+                mip_levels,
+                data,
+            ),
             #[cfg(feature = "wgpu")]
             Self::Wgpu(context) => {
-                context.write_texture_2d(texture.wgpu(), format, width, height, data)
+                context.write_texture_2d(texture.wgpu(), format, x, y, width, height, data)
             }
         }
     }
