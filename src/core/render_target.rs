@@ -232,7 +232,7 @@ impl<'a> RenderTarget<'a> {
     }
 
     ///
-    /// Creates a [RenderTarget] with the given low-level [Framebuffer]. Should only be used if the [Framebuffer] is used for something else, ie. to be able
+    /// Creates a [RenderTarget] with the given low-level [Framebuffer](crate::context::Framebuffer). Should only be used if the framebuffer is used for something else, ie. to be able
     /// to combine this crate with functionality of another crate. Also see [Self::into_framebuffer].
     ///
     pub fn from_framebuffer(
@@ -252,7 +252,7 @@ impl<'a> RenderTarget<'a> {
     }
 
     ///
-    /// Transforms this [RenderTarget] into a low-level [Framebuffer]. Should only be used if the [Framebuffer] is used for something else, ie. to be able
+    /// Transforms this [RenderTarget] into a low-level [Framebuffer](crate::context::Framebuffer). Should only be used if the framebuffer is used for something else, ie. to be able
     /// to combine this crate with functionality of another crate. Also see [Self::from_framebuffer].
     ///
     pub fn into_framebuffer(mut self) -> Option<crate::context::Framebuffer> {
