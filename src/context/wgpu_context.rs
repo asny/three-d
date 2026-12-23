@@ -324,6 +324,12 @@ impl WgpuContext {
             color: vec![attachment(wgpu::TextureFormat::Rgba8Unorm)],
             depth: Some(attachment(wgpu::TextureFormat::Depth32Float)),
         };
+        state.draw_framebuffer = None;
+        state.begin_pass(
+            &self.device,
+            wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+            wgpu::LoadOp::Clear(1.0),
+        );
     }
 
     ///
@@ -1861,6 +1867,16 @@ mod tests {
         let depth = target.read_depth();
         assert_eq!(depth[..half], vec![0.25; half]);
         assert_eq!(depth[half..], vec![1.0; half]);
+    }
+
+    #[test]
+    fn new_screen_is_cleared() {
+        let Some(context) = context() else { return };
+        context.wgpu().unwrap().resize_screen(SIZE, SIZE, 1);
+        let screen = RenderTarget::screen(&context, SIZE, SIZE);
+        let pixels = (SIZE * SIZE) as usize;
+        assert_eq!(screen.read_color::<[u8; 4]>(), vec![BLACK; pixels]);
+        assert_eq!(screen.read_depth(), vec![1.0; pixels]);
     }
 
     #[test]
