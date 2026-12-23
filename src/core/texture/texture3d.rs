@@ -105,15 +105,21 @@ impl Texture3D {
             self.data_byte_size,
             data.len(),
         );
-        self.context.write_texture_3d(
+        self.context.write_texture(
+            TextureTarget::Texture3D,
             &self.id,
             T::texture_format(),
-            self.width,
-            self.height,
-            self.depth,
-            self.number_of_mip_maps,
+            TextureRegion {
+                x: 0,
+                y: 0,
+                z: 0,
+                width: self.width,
+                height: self.height,
+                depth: self.depth,
+            },
             to_byte_slice(data),
         );
+        self.generate_mip_maps();
     }
 
     /// The width of this texture.
@@ -179,13 +185,14 @@ impl Texture3D {
     ) -> Self {
         let number_of_mip_maps =
             calculate_number_of_mip_maps::<T>(mipmap, width, height, Some(depth));
-        let id = context.create_texture_3d(
-            T::texture_format(),
+        let id = context.create_texture(TextureDescription {
+            target: TextureTarget::Texture3D,
+            format: T::texture_format(),
             width,
             height,
             depth,
-            number_of_mip_maps,
-        );
+            mip_levels: number_of_mip_maps,
+        });
         let texture = Self {
             context: context.clone(),
             id,

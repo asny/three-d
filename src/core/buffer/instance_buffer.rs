@@ -85,12 +85,13 @@ impl<T: BufferDataType> InstanceBuffer<T> {
     }
 
     pub(in crate::core) fn use_at_location(&self, location: u32) {
-        self.context.use_instance_buffer(
+        self.context.use_vertex_buffer(
             location,
             &self.id,
             T::data_type(),
             T::size(),
             T::normalized(),
+            true,
         );
     }
 }

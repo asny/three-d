@@ -121,16 +121,21 @@ impl Texture2D {
         check_data_length::<T>(width, height, 1, self.data_byte_size, data.len());
         let mut data = data.to_owned();
         flip_y(&mut data, width as usize, height as usize);
-        self.context.write_texture_2d(
+        self.context.write_texture(
+            TextureTarget::Texture2D,
             &self.id,
             T::texture_format(),
-            x as u32,
-            y as u32,
-            width,
-            height,
-            self.number_of_mip_maps,
+            TextureRegion {
+                x: x as u32,
+                y: y as u32,
+                z: 0,
+                width,
+                height,
+                depth: 1,
+            },
             to_byte_slice(&data),
         );
+        self.generate_mip_maps();
     }
 
     ///
@@ -169,9 +174,10 @@ impl Texture2D {
 
     pub(in crate::core) fn as_color_attachment(&self, mip_level: u32) -> FramebufferAttachment<'_> {
         FramebufferAttachment::Texture {
-            texture_target: TextureTarget::Texture2D,
+            target: TextureTarget::Texture2D,
             texture: &self.id,
             level: mip_level,
+            layer: 0,
         }
     }
     pub(in crate::core) fn use_as_uniform(
@@ -208,7 +214,14 @@ impl Texture2D {
         callback: impl FnOnce(&Self),
     ) -> Self {
         let number_of_mip_maps = calculate_number_of_mip_maps::<T>(mipmap, width, height, None);
-        let id = context.create_texture_2d(T::texture_format(), width, height, number_of_mip_maps);
+        let id = context.create_texture(TextureDescription {
+            target: TextureTarget::Texture2D,
+            format: T::texture_format(),
+            width,
+            height,
+            depth: 1,
+            mip_levels: number_of_mip_maps,
+        });
         let texture = Self {
             context: context.clone(),
             id,

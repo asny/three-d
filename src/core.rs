@@ -10,7 +10,8 @@ pub use context::*;
 
 pub(crate) use crate::context::{
     BufferTarget, ClearMask, CompiledProgram, ComponentType, DrawCall, FramebufferAttachment,
-    FramebufferTarget, PixelFormat, Primitive, TextureFormat, TextureTarget, UniformData,
+    FramebufferTarget, PixelFormat, Primitive, TextureDescription, TextureFormat, TextureRegion,
+    TextureTarget, UniformData,
 };
 
 pub mod buffer;

@@ -163,9 +163,7 @@ impl PixelFormat {
 }
 
 ///
-/// A texture "target": either the type of a texture (used when binding, generating mip maps or
-/// setting sampling parameters) or a specific cube map face (used when attaching a single face to a
-/// frame buffer). Each backend maps this to its own representation (a GL texture target for glow).
+/// The type of a texture.
 ///
 #[allow(missing_docs)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -173,13 +171,46 @@ pub enum TextureTarget {
     Texture2D,
     Texture2DArray,
     Texture3D,
+    /// The layers are the sides in the order right, left, top, bottom, front and back.
     TextureCubeMap,
-    TextureCubeMapPositiveX,
-    TextureCubeMapNegativeX,
-    TextureCubeMapPositiveY,
-    TextureCubeMapNegativeY,
-    TextureCubeMapPositiveZ,
-    TextureCubeMapNegativeZ,
+}
+
+///
+/// Describes the storage of a texture, see [Context::create_texture].
+///
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextureDescription {
+    /// The type of the texture.
+    pub target: TextureTarget,
+    /// The format of the texels.
+    pub format: TextureFormat,
+    /// The width in texels.
+    pub width: u32,
+    /// The height in texels.
+    pub height: u32,
+    /// The depth of a 3D texture or the number of layers in a 2D array texture. Not used for other types of textures.
+    pub depth: u32,
+    /// The number of mip levels.
+    pub mip_levels: u32,
+}
+
+///
+/// A part of a texture, see [Context::write_texture].
+///
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextureRegion {
+    /// The first column.
+    pub x: u32,
+    /// The first row.
+    pub y: u32,
+    /// The first layer or, for a 3D texture, the first slice.
+    pub z: u32,
+    /// The number of columns.
+    pub width: u32,
+    /// The number of rows.
+    pub height: u32,
+    /// The number of layers or, for a 3D texture, the number of slices.
+    pub depth: u32,
 }
 
 ///
@@ -258,26 +289,19 @@ pub struct CompiledProgram {
 }
 
 ///
-/// A single image (texture image, texture layer or render buffer) attached to a frame buffer by
+/// A single image (layer in a texture or render buffer) attached to a frame buffer by
 /// [Context::use_framebuffer].
 ///
 pub enum FramebufferAttachment<'a> {
-    /// A 2D texture image, or a specific cube map face selected by `texture_target`, at `level`.
+    /// A mip level of a layer in a texture.
     Texture {
-        /// The texture target selecting the image ([TextureTarget::Texture2D] or a cube map face).
-        texture_target: TextureTarget,
-        /// The texture whose image is attached.
+        /// The type of the texture.
+        target: TextureTarget,
+        /// The texture to attach.
         texture: &'a Texture,
-        /// The mip level of the texture to attach.
+        /// The mip level to attach.
         level: u32,
-    },
-    /// A single `layer` of a layered (array or 3D) texture at `level`.
-    TextureLayer {
-        /// The layered texture whose layer is attached.
-        texture: &'a Texture,
-        /// The mip level of the texture to attach.
-        level: u32,
-        /// The layer of the texture to attach.
+        /// The layer to attach.
         layer: u32,
     },
     /// A (multisample) render buffer.
@@ -500,301 +524,33 @@ impl Context {
         }
     }
 
-    ///
-    /// Creates a 2D texture with immutable storage for the given format, size and number of mip
-    /// levels. Sampling parameters are configured separately with [Context::set_parameters].
-    ///
-    pub fn create_texture_2d(
-        &self,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        mip_levels: u32,
-    ) -> Texture {
+    /// Creates a texture. The sampling parameters are set with [Context::set_parameters].
+    pub fn create_texture(&self, description: TextureDescription) -> Texture {
         match self {
             #[cfg(feature = "glow")]
-            Self::Glow(context) => {
-                Texture::Glow(context.create_texture_2d(format, width, height, mip_levels))
-            }
+            Self::Glow(context) => Texture::Glow(context.create_texture(description)),
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => {
-                Texture::Wgpu(context.create_texture_2d(format, width, height, mip_levels))
-            }
+            Self::Wgpu(context) => Texture::Wgpu(context.create_texture(description)),
         }
     }
 
-    ///
-    /// Writes the given level-0 pixel `data` into the given 2D texture and, if `mip_levels` is
-    /// greater than one, regenerates its mip maps. The `data` must match the given `format` and
-    /// size.
-    ///
-    pub fn write_texture_2d(
+    /// Writes the data, which must have the given format, into the given region of the first mip level of the texture.
+    /// Use [Context::generate_mipmap] to update the other mip levels.
+    pub fn write_texture(
         &self,
+        target: TextureTarget,
         texture: &Texture,
         format: TextureFormat,
-        x: u32,
-        y: u32,
-        width: u32,
-        height: u32,
-        mip_levels: u32,
+        region: TextureRegion,
         data: &[u8],
     ) {
         match self {
             #[cfg(feature = "glow")]
-            Self::Glow(context) => context.write_texture_2d(
-                texture.glow(),
-                format,
-                x,
-                y,
-                width,
-                height,
-                mip_levels,
-                data,
-            ),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => {
-                context.write_texture_2d(texture.wgpu(), format, x, y, width, height, data)
-            }
-        }
-    }
-
-    ///
-    /// Creates a 2D array texture with immutable storage. Sampling parameters are configured
-    /// separately with [Context::set_parameters].
-    ///
-    pub fn create_texture_2d_array(
-        &self,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        depth: u32,
-        mip_levels: u32,
-    ) -> Texture {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => Texture::Glow(
-                context.create_texture_2d_array(format, width, height, depth, mip_levels),
-            ),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => Texture::Wgpu(
-                context.create_texture_2d_array(format, width, height, depth, mip_levels),
-            ),
-        }
-    }
-
-    ///
-    /// Writes level-0 pixel `data` into the given `layer` of a 2D array texture and, if
-    /// `mip_levels` is greater than one, regenerates its mip maps.
-    ///
-    pub fn write_texture_2d_array(
-        &self,
-        texture: &Texture,
-        format: TextureFormat,
-        layer: u32,
-        width: u32,
-        height: u32,
-        mip_levels: u32,
-        data: &[u8],
-    ) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.write_texture_2d_array(
-                texture.glow(),
-                format,
-                layer,
-                width,
-                height,
-                mip_levels,
-                data,
-            ),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => {
-                context.write_texture_2d_array(texture.wgpu(), format, layer, width, height, data)
-            }
-        }
-    }
-
-    ///
-    /// Creates a 3D texture with immutable storage. Sampling parameters are configured separately
-    /// with [Context::set_parameters].
-    ///
-    pub fn create_texture_3d(
-        &self,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        depth: u32,
-        mip_levels: u32,
-    ) -> Texture {
-        match self {
-            #[cfg(feature = "glow")]
             Self::Glow(context) => {
-                Texture::Glow(context.create_texture_3d(format, width, height, depth, mip_levels))
+                context.write_texture(target, texture.glow(), format, region, data)
             }
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => {
-                Texture::Wgpu(context.create_texture_3d(format, width, height, depth))
-            }
-        }
-    }
-
-    ///
-    /// Writes level-0 pixel `data` into the given 3D texture and, if `mip_levels` is greater than
-    /// one, regenerates its mip maps.
-    ///
-    pub fn write_texture_3d(
-        &self,
-        texture: &Texture,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        depth: u32,
-        mip_levels: u32,
-        data: &[u8],
-    ) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.write_texture_3d(
-                texture.glow(),
-                format,
-                width,
-                height,
-                depth,
-                mip_levels,
-                data,
-            ),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => {
-                context.write_texture_3d(texture.wgpu(), format, width, height, depth, data)
-            }
-        }
-    }
-
-    ///
-    /// Creates a cube map texture with immutable storage. Sampling parameters are configured
-    /// separately with [Context::set_parameters].
-    ///
-    pub fn create_texture_cube_map(
-        &self,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        mip_levels: u32,
-    ) -> Texture {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => {
-                Texture::Glow(context.create_texture_cube_map(format, width, height, mip_levels))
-            }
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => {
-                Texture::Wgpu(context.create_texture_cube_map(format, width, height, mip_levels))
-            }
-        }
-    }
-
-    ///
-    /// Writes level-0 pixel data into all 6 sides of a cube map texture and, if `mip_levels` is
-    /// greater than one, regenerates its mip maps. The `sides` are given in the order right, left,
-    /// top, bottom, front, back.
-    ///
-    pub fn write_texture_cube_map(
-        &self,
-        texture: &Texture,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        mip_levels: u32,
-        sides: [&[u8]; 6],
-    ) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.write_texture_cube_map(
-                texture.glow(),
-                format,
-                width,
-                height,
-                mip_levels,
-                sides,
-            ),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => {
-                context.write_texture_cube_map(texture.wgpu(), format, width, height, sides)
-            }
-        }
-    }
-
-    ///
-    /// Creates a 2D depth texture with immutable storage (a single mip level, nearest filtering).
-    ///
-    pub fn create_depth_texture_2d(
-        &self,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        wrap_s: Wrapping,
-        wrap_t: Wrapping,
-    ) -> Texture {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => Texture::Glow(
-                context.create_depth_texture_2d(format, width, height, wrap_s, wrap_t),
-            ),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => Texture::Wgpu(
-                context.create_depth_texture(format, width, height, 1, wrap_s, wrap_t, None),
-            ),
-        }
-    }
-
-    /// Creates a 2D depth array texture with immutable storage (a single mip level).
-    pub fn create_depth_texture_2d_array(
-        &self,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        depth: u32,
-        wrap_s: Wrapping,
-        wrap_t: Wrapping,
-    ) -> Texture {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => Texture::Glow(
-                context.create_depth_texture_2d_array(format, width, height, depth, wrap_s, wrap_t),
-            ),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => Texture::Wgpu(
-                context.create_depth_texture(format, width, height, depth, wrap_s, wrap_t, None),
-            ),
-        }
-    }
-
-    /// Creates a cube map depth texture with immutable storage (a single mip level).
-    pub fn create_depth_texture_cube_map(
-        &self,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        wrap_s: Wrapping,
-        wrap_t: Wrapping,
-        wrap_r: Wrapping,
-    ) -> Texture {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => Texture::Glow(
-                context
-                    .create_depth_texture_cube_map(format, width, height, wrap_s, wrap_t, wrap_r),
-            ),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => Texture::Wgpu(context.create_depth_texture(
-                format,
-                width,
-                height,
-                6,
-                wrap_s,
-                wrap_t,
-                Some(wrap_r),
-            )),
+            Self::Wgpu(context) => context.write_texture(texture.wgpu(), format, region, data),
         }
     }
 
@@ -905,12 +661,12 @@ impl Context {
     // ------------------------------------------------------------------
 
     /// Creates a new frame buffer.
-    pub fn create_framebuffer(&self) -> Result<Framebuffer, String> {
+    pub fn create_framebuffer(&self) -> Framebuffer {
         match self {
             #[cfg(feature = "glow")]
-            Self::Glow(context) => context.create_framebuffer().map(Framebuffer::Glow),
+            Self::Glow(context) => Framebuffer::Glow(context.create_framebuffer()),
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(_) => Ok(Framebuffer::Wgpu(WgpuFramebuffer::default())),
+            Self::Wgpu(_) => Framebuffer::Wgpu(WgpuFramebuffer::default()),
         }
     }
 
@@ -1087,10 +843,8 @@ impl Context {
     // Vertex attributes
     // ------------------------------------------------------------------
 
-    /// Associates the given vertex buffer with the vertex shader attribute at `location`, so that
-    /// each value is used once per vertex. `data_type`, `size` (number of components) and
-    /// `normalized` describe the layout of one attribute value. The vertex array machinery this
-    /// requires is an internal detail of each backend.
+    /// Uses the given buffer for the vertex shader attribute at the given location in the next draw call.
+    /// Each value consists of `size` components of the given type and is used for one vertex or, if `per_instance` is true, for one instance.
     pub fn use_vertex_buffer(
         &self,
         location: u32,
@@ -1098,52 +852,31 @@ impl Context {
         data_type: ComponentType,
         size: u32,
         normalized: bool,
+        per_instance: bool,
     ) {
         match self {
             #[cfg(feature = "glow")]
-            Self::Glow(context) => {
-                context.use_vertex_buffer(location, buffer.glow(), data_type, size, normalized)
-            }
+            Self::Glow(context) => context.use_vertex_buffer(
+                location,
+                buffer.glow(),
+                data_type,
+                size,
+                normalized,
+                per_instance,
+            ),
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.use_attribute_buffer(
+            Self::Wgpu(context) => context.use_vertex_buffer(
                 location,
                 buffer.wgpu(),
                 data_type,
                 size,
                 normalized,
-                wgpu::VertexStepMode::Vertex,
+                per_instance,
             ),
         }
     }
 
-    /// Same as [Context::use_vertex_buffer] except each value is used once per instance.
-    pub fn use_instance_buffer(
-        &self,
-        location: u32,
-        buffer: &Buffer,
-        data_type: ComponentType,
-        size: u32,
-        normalized: bool,
-    ) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => {
-                context.use_instance_buffer(location, buffer.glow(), data_type, size, normalized)
-            }
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.use_attribute_buffer(
-                location,
-                buffer.wgpu(),
-                data_type,
-                size,
-                normalized,
-                wgpu::VertexStepMode::Instance,
-            ),
-        }
-    }
-
-    /// Tears down the vertex attributes at the given locations after a draw, undoing the state set
-    /// up by [Context::use_vertex_buffer] and [Context::use_instance_buffer].
+    /// Stops using the buffers set with [Context::use_vertex_buffer] at the given locations.
     pub fn clear_vertex_attributes(&self, locations: &[u32]) {
         match self {
             #[cfg(feature = "glow")]

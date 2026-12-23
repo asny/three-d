@@ -84,12 +84,6 @@ fn texture_target_to_gl(target: TextureTarget) -> u32 {
         TextureTarget::Texture2DArray => glow::TEXTURE_2D_ARRAY,
         TextureTarget::Texture3D => glow::TEXTURE_3D,
         TextureTarget::TextureCubeMap => glow::TEXTURE_CUBE_MAP,
-        TextureTarget::TextureCubeMapPositiveX => glow::TEXTURE_CUBE_MAP_POSITIVE_X,
-        TextureTarget::TextureCubeMapNegativeX => glow::TEXTURE_CUBE_MAP_NEGATIVE_X,
-        TextureTarget::TextureCubeMapPositiveY => glow::TEXTURE_CUBE_MAP_POSITIVE_Y,
-        TextureTarget::TextureCubeMapNegativeY => glow::TEXTURE_CUBE_MAP_NEGATIVE_Y,
-        TextureTarget::TextureCubeMapPositiveZ => glow::TEXTURE_CUBE_MAP_POSITIVE_Z,
-        TextureTarget::TextureCubeMapNegativeZ => glow::TEXTURE_CUBE_MAP_NEGATIVE_Z,
     }
 }
 
@@ -225,345 +219,101 @@ impl GlowContext {
         }
     }
 
-    pub(super) fn create_texture_2d(
-        &self,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        mip_levels: u32,
-    ) -> glow::Texture {
+    pub(super) fn create_texture(&self, description: TextureDescription) -> glow::Texture {
+        let TextureDescription {
+            target,
+            format,
+            width,
+            height,
+            depth,
+            mip_levels,
+        } = description;
+        let gl_target = texture_target_to_gl(target);
+        let format = texture_format_to_gl_internal(format);
         unsafe {
             let texture = self
                 .context
                 .create_texture()
                 .expect("Failed creating texture");
-            self.context.bind_texture(glow::TEXTURE_2D, Some(texture));
-            self.context.tex_storage_2d(
-                glow::TEXTURE_2D,
-                mip_levels as i32,
-                texture_format_to_gl_internal(format),
-                width as i32,
-                height as i32,
-            );
-            self.context.bind_texture(glow::TEXTURE_2D, None);
+            self.context.bind_texture(gl_target, Some(texture));
+            match target {
+                TextureTarget::Texture2D | TextureTarget::TextureCubeMap => {
+                    self.context.tex_storage_2d(
+                        gl_target,
+                        mip_levels as i32,
+                        format,
+                        width as i32,
+                        height as i32,
+                    )
+                }
+                TextureTarget::Texture2DArray | TextureTarget::Texture3D => {
+                    self.context.tex_storage_3d(
+                        gl_target,
+                        mip_levels as i32,
+                        format,
+                        width as i32,
+                        height as i32,
+                        depth as i32,
+                    )
+                }
+            }
+            self.context.bind_texture(gl_target, None);
             texture
         }
     }
 
-    pub(super) fn write_texture_2d(
+    pub(super) fn write_texture(
         &self,
+        target: TextureTarget,
         texture: &glow::Texture,
         format: TextureFormat,
-        x: u32,
-        y: u32,
-        width: u32,
-        height: u32,
-        mip_levels: u32,
+        region: TextureRegion,
         data: &[u8],
     ) {
-        unsafe {
-            self.context.bind_texture(glow::TEXTURE_2D, Some(*texture));
+        if data.is_empty() {
+            return;
+        }
+        let gl_target = texture_target_to_gl(target);
+        let write_2d = |target, data| unsafe {
             self.context.tex_sub_image_2d(
-                glow::TEXTURE_2D,
+                target,
                 0,
-                x as i32,
-                y as i32,
-                width as i32,
-                height as i32,
+                region.x as i32,
+                region.y as i32,
+                region.width as i32,
+                region.height as i32,
                 texture_format_to_gl_format(format),
                 texture_format_to_gl_type(format),
                 glow::PixelUnpackData::Slice(Some(data)),
-            );
-            if mip_levels > 1 {
-                self.context.generate_mipmap(glow::TEXTURE_2D);
+            )
+        };
+        unsafe {
+            self.context.bind_texture(gl_target, Some(*texture));
+            match target {
+                TextureTarget::Texture2D => write_2d(gl_target, data),
+                TextureTarget::TextureCubeMap => {
+                    let sides = data.chunks(data.len() / region.depth as usize);
+                    for (side, data) in (region.z..).zip(sides) {
+                        write_2d(glow::TEXTURE_CUBE_MAP_POSITIVE_X + side, data);
+                    }
+                }
+                TextureTarget::Texture2DArray | TextureTarget::Texture3D => {
+                    self.context.tex_sub_image_3d(
+                        gl_target,
+                        0,
+                        region.x as i32,
+                        region.y as i32,
+                        region.z as i32,
+                        region.width as i32,
+                        region.height as i32,
+                        region.depth as i32,
+                        texture_format_to_gl_format(format),
+                        texture_format_to_gl_type(format),
+                        glow::PixelUnpackData::Slice(Some(data)),
+                    )
+                }
             }
-            self.context.bind_texture(glow::TEXTURE_2D, None);
-        }
-    }
-
-    pub(super) fn create_texture_2d_array(
-        &self,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        depth: u32,
-        mip_levels: u32,
-    ) -> glow::Texture {
-        unsafe {
-            let texture = self
-                .context
-                .create_texture()
-                .expect("Failed creating texture");
-            self.context
-                .bind_texture(glow::TEXTURE_2D_ARRAY, Some(texture));
-            self.context.tex_storage_3d(
-                glow::TEXTURE_2D_ARRAY,
-                mip_levels as i32,
-                texture_format_to_gl_internal(format),
-                width as i32,
-                height as i32,
-                depth as i32,
-            );
-            self.context.bind_texture(glow::TEXTURE_2D_ARRAY, None);
-            texture
-        }
-    }
-
-    pub(super) fn write_texture_2d_array(
-        &self,
-        texture: &glow::Texture,
-        format: TextureFormat,
-        layer: u32,
-        width: u32,
-        height: u32,
-        mip_levels: u32,
-        data: &[u8],
-    ) {
-        unsafe {
-            self.context
-                .bind_texture(glow::TEXTURE_2D_ARRAY, Some(*texture));
-            self.context.tex_sub_image_3d(
-                glow::TEXTURE_2D_ARRAY,
-                0,
-                0,
-                0,
-                layer as i32,
-                width as i32,
-                height as i32,
-                1,
-                texture_format_to_gl_format(format),
-                texture_format_to_gl_type(format),
-                glow::PixelUnpackData::Slice(Some(data)),
-            );
-            if mip_levels > 1 {
-                self.context.generate_mipmap(glow::TEXTURE_2D_ARRAY);
-            }
-            self.context.bind_texture(glow::TEXTURE_2D_ARRAY, None);
-        }
-    }
-
-    pub(super) fn create_texture_3d(
-        &self,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        depth: u32,
-        mip_levels: u32,
-    ) -> glow::Texture {
-        unsafe {
-            let texture = self
-                .context
-                .create_texture()
-                .expect("Failed creating texture");
-            self.context.bind_texture(glow::TEXTURE_3D, Some(texture));
-            self.context.tex_storage_3d(
-                glow::TEXTURE_3D,
-                mip_levels as i32,
-                texture_format_to_gl_internal(format),
-                width as i32,
-                height as i32,
-                depth as i32,
-            );
-            self.context.bind_texture(glow::TEXTURE_3D, None);
-            texture
-        }
-    }
-
-    pub(super) fn write_texture_3d(
-        &self,
-        texture: &glow::Texture,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        depth: u32,
-        mip_levels: u32,
-        data: &[u8],
-    ) {
-        unsafe {
-            self.context.bind_texture(glow::TEXTURE_3D, Some(*texture));
-            self.context.tex_sub_image_3d(
-                glow::TEXTURE_3D,
-                0,
-                0,
-                0,
-                0,
-                width as i32,
-                height as i32,
-                depth as i32,
-                texture_format_to_gl_format(format),
-                texture_format_to_gl_type(format),
-                glow::PixelUnpackData::Slice(Some(data)),
-            );
-            if mip_levels > 1 {
-                self.context.generate_mipmap(glow::TEXTURE_3D);
-            }
-            self.context.bind_texture(glow::TEXTURE_3D, None);
-        }
-    }
-
-    pub(super) fn create_texture_cube_map(
-        &self,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        mip_levels: u32,
-    ) -> glow::Texture {
-        unsafe {
-            let texture = self
-                .context
-                .create_texture()
-                .expect("Failed creating texture");
-            self.context
-                .bind_texture(glow::TEXTURE_CUBE_MAP, Some(texture));
-            self.context.tex_storage_2d(
-                glow::TEXTURE_CUBE_MAP,
-                mip_levels as i32,
-                texture_format_to_gl_internal(format),
-                width as i32,
-                height as i32,
-            );
-            self.context.bind_texture(glow::TEXTURE_CUBE_MAP, None);
-            texture
-        }
-    }
-
-    pub(super) fn write_texture_cube_map(
-        &self,
-        texture: &glow::Texture,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        mip_levels: u32,
-        sides: [&[u8]; 6],
-    ) {
-        unsafe {
-            self.context
-                .bind_texture(glow::TEXTURE_CUBE_MAP, Some(*texture));
-            for (side, data) in sides.iter().enumerate() {
-                self.context.tex_sub_image_2d(
-                    glow::TEXTURE_CUBE_MAP_POSITIVE_X + side as u32,
-                    0,
-                    0,
-                    0,
-                    width as i32,
-                    height as i32,
-                    texture_format_to_gl_format(format),
-                    texture_format_to_gl_type(format),
-                    glow::PixelUnpackData::Slice(Some(data)),
-                );
-            }
-            if mip_levels > 1 {
-                self.context.generate_mipmap(glow::TEXTURE_CUBE_MAP);
-            }
-            self.context.bind_texture(glow::TEXTURE_CUBE_MAP, None);
-        }
-    }
-
-    pub(super) fn create_depth_texture_2d(
-        &self,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        wrap_s: Wrapping,
-        wrap_t: Wrapping,
-    ) -> glow::Texture {
-        unsafe {
-            let texture = self
-                .context
-                .create_texture()
-                .expect("Failed creating texture");
-            self.set_parameters(
-                TextureTarget::Texture2D,
-                &texture,
-                Interpolation::Nearest,
-                Interpolation::Nearest,
-                None,
-                wrap_s,
-                wrap_t,
-                None,
-            );
-            self.context.tex_storage_2d(
-                glow::TEXTURE_2D,
-                1,
-                texture_format_to_gl_internal(format),
-                width as i32,
-                height as i32,
-            );
-            self.context.bind_texture(glow::TEXTURE_2D, None);
-            texture
-        }
-    }
-
-    pub(super) fn create_depth_texture_2d_array(
-        &self,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        depth: u32,
-        wrap_s: Wrapping,
-        wrap_t: Wrapping,
-    ) -> glow::Texture {
-        unsafe {
-            let texture = self
-                .context
-                .create_texture()
-                .expect("Failed creating texture");
-            self.set_parameters(
-                TextureTarget::Texture2DArray,
-                &texture,
-                Interpolation::Nearest,
-                Interpolation::Nearest,
-                None,
-                wrap_s,
-                wrap_t,
-                None,
-            );
-            self.context.tex_storage_3d(
-                glow::TEXTURE_2D_ARRAY,
-                1,
-                texture_format_to_gl_internal(format),
-                width as i32,
-                height as i32,
-                depth as i32,
-            );
-            self.context.bind_texture(glow::TEXTURE_2D_ARRAY, None);
-            texture
-        }
-    }
-
-    pub(super) fn create_depth_texture_cube_map(
-        &self,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        wrap_s: Wrapping,
-        wrap_t: Wrapping,
-        wrap_r: Wrapping,
-    ) -> glow::Texture {
-        unsafe {
-            let texture = self
-                .context
-                .create_texture()
-                .expect("Failed creating texture");
-            self.set_parameters(
-                TextureTarget::TextureCubeMap,
-                &texture,
-                Interpolation::Nearest,
-                Interpolation::Nearest,
-                None,
-                wrap_s,
-                wrap_t,
-                Some(wrap_r),
-            );
-            self.context.tex_storage_2d(
-                glow::TEXTURE_CUBE_MAP,
-                1,
-                texture_format_to_gl_internal(format),
-                width as i32,
-                height as i32,
-            );
-            self.context.bind_texture(glow::TEXTURE_CUBE_MAP, None);
-            texture
+            self.context.bind_texture(gl_target, None);
         }
     }
 
@@ -716,8 +466,12 @@ impl GlowContext {
         }
     }
 
-    pub(super) fn create_framebuffer(&self) -> Result<glow::Framebuffer, String> {
-        unsafe { self.context.create_framebuffer() }
+    pub(super) fn create_framebuffer(&self) -> glow::Framebuffer {
+        unsafe {
+            self.context
+                .create_framebuffer()
+                .expect("Failed creating frame buffer")
+        }
     }
 
     pub(super) fn delete_framebuffer(&self, framebuffer: &glow::Framebuffer) {
@@ -1028,46 +782,6 @@ impl GlowContext {
         }
     }
 
-    pub(super) fn use_vertex_buffer(
-        &self,
-        location: u32,
-        buffer: &glow::Buffer,
-        data_type: ComponentType,
-        size: u32,
-        normalized: bool,
-    ) {
-        unsafe {
-            self.use_attribute_buffer(
-                location,
-                buffer,
-                component_type_to_gl(data_type),
-                size,
-                normalized,
-                0,
-            );
-        }
-    }
-
-    pub(super) fn use_instance_buffer(
-        &self,
-        location: u32,
-        buffer: &glow::Buffer,
-        data_type: ComponentType,
-        size: u32,
-        normalized: bool,
-    ) {
-        unsafe {
-            self.use_attribute_buffer(
-                location,
-                buffer,
-                component_type_to_gl(data_type),
-                size,
-                normalized,
-                1,
-            );
-        }
-    }
-
     pub(super) fn clear_vertex_attributes(&self, locations: &[u32]) {
         unsafe {
             for &location in locations {
@@ -1285,30 +999,37 @@ impl GlowContext {
     unsafe fn attach_image(&self, target: u32, attachment: u32, image: &FramebufferAttachment<'_>) {
         match *image {
             FramebufferAttachment::Texture {
-                texture_target,
-                texture,
-                level,
-            } => {
-                self.context.framebuffer_texture_2d(
-                    target,
-                    attachment,
-                    texture_target_to_gl(texture_target),
-                    Some(*texture.glow()),
-                    level as i32,
-                );
-            }
-            FramebufferAttachment::TextureLayer {
+                target: texture_target,
                 texture,
                 level,
                 layer,
             } => {
-                self.context.framebuffer_texture_layer(
-                    target,
-                    attachment,
-                    Some(*texture.glow()),
-                    level as i32,
-                    layer as i32,
-                );
+                let texture = Some(*texture.glow());
+                match texture_target {
+                    TextureTarget::Texture2D => self.context.framebuffer_texture_2d(
+                        target,
+                        attachment,
+                        glow::TEXTURE_2D,
+                        texture,
+                        level as i32,
+                    ),
+                    TextureTarget::TextureCubeMap => self.context.framebuffer_texture_2d(
+                        target,
+                        attachment,
+                        glow::TEXTURE_CUBE_MAP_POSITIVE_X + layer,
+                        texture,
+                        level as i32,
+                    ),
+                    TextureTarget::Texture2DArray | TextureTarget::Texture3D => {
+                        self.context.framebuffer_texture_layer(
+                            target,
+                            attachment,
+                            texture,
+                            level as i32,
+                            layer as i32,
+                        )
+                    }
+                }
             }
             FramebufferAttachment::Renderbuffer { renderbuffer } => {
                 self.context.framebuffer_renderbuffer(
@@ -1321,35 +1042,36 @@ impl GlowContext {
         }
     }
 
-    /// Binds `buffer` as the array buffer and points the vertex attribute at `location` into it,
-    /// choosing the integer or floating-point attribute pointer based on `data_type`/`normalized`.
-    /// A `divisor` of 0 makes it per-vertex, 1 per-instance.
-    unsafe fn use_attribute_buffer(
+    pub(super) fn use_vertex_buffer(
         &self,
         location: u32,
         buffer: &glow::Buffer,
-        data_type: u32,
+        data_type: ComponentType,
         size: u32,
         normalized: bool,
-        divisor: u32,
+        per_instance: bool,
     ) {
-        self.context.bind_buffer(glow::ARRAY_BUFFER, Some(*buffer));
-        self.context.enable_vertex_attrib_array(location);
-        if !normalized && is_integer_attribute(data_type) {
+        let data_type = component_type_to_gl(data_type);
+        unsafe {
+            self.context.bind_buffer(glow::ARRAY_BUFFER, Some(*buffer));
+            self.context.enable_vertex_attrib_array(location);
+            if !normalized && is_integer_attribute(data_type) {
+                self.context
+                    .vertex_attrib_pointer_i32(location, size as i32, data_type, 0, 0);
+            } else {
+                self.context.vertex_attrib_pointer_f32(
+                    location,
+                    size as i32,
+                    data_type,
+                    normalized,
+                    0,
+                    0,
+                );
+            }
             self.context
-                .vertex_attrib_pointer_i32(location, size as i32, data_type, 0, 0);
-        } else {
-            self.context.vertex_attrib_pointer_f32(
-                location,
-                size as i32,
-                data_type,
-                normalized,
-                0,
-                0,
-            );
+                .vertex_attrib_divisor(location, per_instance as u32);
+            self.context.bind_buffer(glow::ARRAY_BUFFER, None);
         }
-        self.context.vertex_attrib_divisor(location, divisor);
-        self.context.bind_buffer(glow::ARRAY_BUFFER, None);
     }
 
     ///

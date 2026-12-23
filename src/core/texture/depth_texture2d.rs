@@ -21,12 +21,23 @@ impl DepthTexture2D {
         wrap_s: Wrapping,
         wrap_t: Wrapping,
     ) -> Self {
-        let id = context.create_depth_texture_2d(
-            T::depth_texture_format(),
+        let id = context.create_texture(TextureDescription {
+            target: TextureTarget::Texture2D,
+            format: T::depth_texture_format(),
             width,
             height,
+            depth: 1,
+            mip_levels: 1,
+        });
+        context.set_parameters(
+            TextureTarget::Texture2D,
+            &id,
+            Interpolation::Nearest,
+            Interpolation::Nearest,
+            None,
             wrap_s,
             wrap_t,
+            None,
         );
         Self {
             context: context.clone(),
@@ -56,9 +67,10 @@ impl DepthTexture2D {
 
     pub(in crate::core) fn as_depth_attachment(&self) -> FramebufferAttachment<'_> {
         FramebufferAttachment::Texture {
-            texture_target: TextureTarget::Texture2D,
+            target: TextureTarget::Texture2D,
             texture: &self.id,
             level: 0,
+            layer: 0,
         }
     }
 

@@ -72,7 +72,7 @@ impl<'a> RenderTarget<'a> {
         let height = color.height();
         Self {
             context: color.context.clone(),
-            id: Some(new_framebuffer(&color.context)),
+            id: Some(color.context.create_framebuffer()),
             color: Some(color),
             depth: Some(depth),
             width,
@@ -260,7 +260,7 @@ impl<'a> RenderTarget<'a> {
         let height = color.height();
         Self {
             context: color.context.clone(),
-            id: Some(new_framebuffer(&color.context)),
+            id: Some(color.context.create_framebuffer()),
             color: Some(color),
             depth: None,
             width,
@@ -273,7 +273,7 @@ impl<'a> RenderTarget<'a> {
         let height = depth.height();
         Self {
             context: depth.context.clone(),
-            id: Some(new_framebuffer(&depth.context)),
+            id: Some(depth.context.create_framebuffer()),
             depth: Some(depth),
             color: None,
             width,
@@ -317,12 +317,6 @@ fn size_with_mip(size: u32, mip: Option<u32>) -> u32 {
     } else {
         size
     }
-}
-
-fn new_framebuffer(context: &Context) -> crate::context::Framebuffer {
-    context
-        .create_framebuffer()
-        .expect("Failed creating frame buffer")
 }
 
 #[cfg(debug_assertions)]

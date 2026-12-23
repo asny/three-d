@@ -91,6 +91,7 @@ impl<T: BufferDataType> VertexBuffer<T> {
             T::data_type(),
             T::size(),
             T::normalized(),
+            false,
         );
     }
 }

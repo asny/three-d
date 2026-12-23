@@ -22,13 +22,23 @@ impl DepthTextureCubeMap {
         wrap_t: Wrapping,
         wrap_r: Wrapping,
     ) -> Self {
-        let id = context.create_depth_texture_cube_map(
-            T::depth_texture_format(),
+        let id = context.create_texture(TextureDescription {
+            target: TextureTarget::TextureCubeMap,
+            format: T::depth_texture_format(),
             width,
             height,
+            depth: 1,
+            mip_levels: 1,
+        });
+        context.set_parameters(
+            TextureTarget::TextureCubeMap,
+            &id,
+            Interpolation::Nearest,
+            Interpolation::Nearest,
+            None,
             wrap_s,
             wrap_t,
-            wrap_r,
+            Some(wrap_r),
         );
         Self {
             context: context.clone(),
@@ -61,9 +71,10 @@ impl DepthTextureCubeMap {
         side: CubeMapSide,
     ) -> FramebufferAttachment<'_> {
         FramebufferAttachment::Texture {
-            texture_target: side.to_target(),
+            target: TextureTarget::TextureCubeMap,
             texture: &self.id,
             level: 0,
+            layer: side.layer(),
         }
     }
 

@@ -65,14 +65,14 @@ impl CubeMapSide {
         CubeMapSideIterator::new()
     }
 
-    pub(in crate::core) fn to_target(self) -> TextureTarget {
+    pub(in crate::core) fn layer(self) -> u32 {
         match self {
-            CubeMapSide::Right => TextureTarget::TextureCubeMapPositiveX,
-            CubeMapSide::Left => TextureTarget::TextureCubeMapNegativeX,
-            CubeMapSide::Top => TextureTarget::TextureCubeMapPositiveY,
-            CubeMapSide::Bottom => TextureTarget::TextureCubeMapNegativeY,
-            CubeMapSide::Front => TextureTarget::TextureCubeMapPositiveZ,
-            CubeMapSide::Back => TextureTarget::TextureCubeMapNegativeZ,
+            CubeMapSide::Right => 0,
+            CubeMapSide::Left => 1,
+            CubeMapSide::Top => 2,
+            CubeMapSide::Bottom => 3,
+            CubeMapSide::Front => 4,
+            CubeMapSide::Back => 5,
         }
     }
 
@@ -346,63 +346,32 @@ impl TextureCubeMap {
         front_data: &[T],
         back_data: &[T],
     ) {
-        check_data_length::<T>(
-            self.width,
-            self.height,
-            1,
-            self.data_byte_size,
-            right_data.len(),
-        );
-        check_data_length::<T>(
-            self.width,
-            self.height,
-            1,
-            self.data_byte_size,
-            left_data.len(),
-        );
-        check_data_length::<T>(
-            self.width,
-            self.height,
-            1,
-            self.data_byte_size,
-            top_data.len(),
-        );
-        check_data_length::<T>(
-            self.width,
-            self.height,
-            1,
-            self.data_byte_size,
-            bottom_data.len(),
-        );
-        check_data_length::<T>(
-            self.width,
-            self.height,
-            1,
-            self.data_byte_size,
-            front_data.len(),
-        );
-        check_data_length::<T>(
-            self.width,
-            self.height,
-            1,
-            self.data_byte_size,
-            back_data.len(),
-        );
-        self.context.write_texture_cube_map(
-            &self.id,
-            T::texture_format(),
-            self.width,
-            self.height,
-            self.number_of_mip_maps,
-            [
-                to_byte_slice(right_data),
-                to_byte_slice(left_data),
-                to_byte_slice(top_data),
-                to_byte_slice(bottom_data),
-                to_byte_slice(front_data),
-                to_byte_slice(back_data),
-            ],
-        );
+        let sides = [
+            right_data,
+            left_data,
+            top_data,
+            bottom_data,
+            front_data,
+            back_data,
+        ];
+        for (side, data) in CubeMapSide::iter().zip(sides) {
+            check_data_length::<T>(self.width, self.height, 1, self.data_byte_size, data.len());
+            self.context.write_texture(
+                TextureTarget::TextureCubeMap,
+                &self.id,
+                T::texture_format(),
+                TextureRegion {
+                    x: 0,
+                    y: 0,
+                    z: side.layer(),
+                    width: self.width,
+                    height: self.height,
+                    depth: 1,
+                },
+                to_byte_slice(data),
+            );
+        }
+        self.generate_mip_maps();
     }
 
     ///
@@ -513,9 +482,10 @@ impl TextureCubeMap {
         mip_level: u32,
     ) -> FramebufferAttachment<'_> {
         FramebufferAttachment::Texture {
-            texture_target: side.to_target(),
+            target: TextureTarget::TextureCubeMap,
             texture: &self.id,
             level: mip_level,
+            layer: side.layer(),
         }
     }
 
@@ -554,8 +524,14 @@ impl TextureCubeMap {
         callback: impl FnOnce(&Self),
     ) -> Self {
         let number_of_mip_maps = calculate_number_of_mip_maps::<T>(mipmap, width, height, None);
-        let id =
-            context.create_texture_cube_map(T::texture_format(), width, height, number_of_mip_maps);
+        let id = context.create_texture(TextureDescription {
+            target: TextureTarget::TextureCubeMap,
+            format: T::texture_format(),
+            width,
+            height,
+            depth: 1,
+            mip_levels: number_of_mip_maps,
+        });
         let texture = Self {
             context: context.clone(),
             id,

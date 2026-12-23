@@ -62,28 +62,10 @@ impl WgpuAttachment {
     fn new(attachment: &FramebufferAttachment<'_>) -> Self {
         let (texture, level, layer) = match attachment {
             FramebufferAttachment::Texture {
-                texture_target,
-                texture,
-                level,
-            } => {
-                let layer = match texture_target {
-                    TextureTarget::TextureCubeMapNegativeX => 1,
-                    TextureTarget::TextureCubeMapPositiveY => 2,
-                    TextureTarget::TextureCubeMapNegativeY => 3,
-                    TextureTarget::TextureCubeMapPositiveZ => 4,
-                    TextureTarget::TextureCubeMapNegativeZ => 5,
-                    TextureTarget::TextureCubeMapPositiveX
-                    | TextureTarget::TextureCubeMap
-                    | TextureTarget::Texture2D
-                    | TextureTarget::Texture2DArray
-                    | TextureTarget::Texture3D => 0,
-                };
-                (&texture.wgpu().texture, *level, layer)
-            }
-            FramebufferAttachment::TextureLayer {
                 texture,
                 level,
                 layer,
+                ..
             } => (&texture.wgpu().texture, *level, *layer),
             FramebufferAttachment::Renderbuffer { renderbuffer } => (renderbuffer.wgpu(), 0, 0),
         };
@@ -576,15 +558,22 @@ impl WgpuContext {
         self.queue.write_buffer(buffer, offset as u64, &data);
     }
 
-    fn create_texture(
-        &self,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        depth_or_array_layers: u32,
-        mip_levels: u32,
-        dimension: wgpu::TextureDimension,
-    ) -> WgpuTexture {
+    pub(super) fn create_texture(&self, description: TextureDescription) -> WgpuTexture {
+        let TextureDescription {
+            target,
+            format,
+            width,
+            height,
+            depth,
+            mip_levels,
+        } = description;
+        let (dimension, depth_or_array_layers, mip_level_count) = match target {
+            TextureTarget::Texture2D => (wgpu::TextureDimension::D2, 1, mip_levels),
+            TextureTarget::Texture2DArray => (wgpu::TextureDimension::D2, depth, mip_levels),
+            TextureTarget::TextureCubeMap => (wgpu::TextureDimension::D2, 6, mip_levels),
+            // Mip maps are not supported for 3D textures
+            TextureTarget::Texture3D => (wgpu::TextureDimension::D3, depth, 1),
+        };
         let copy_dst = if format.is_depth() {
             wgpu::TextureUsages::empty()
         } else {
@@ -598,7 +587,7 @@ impl WgpuContext {
                     height: height.max(1),
                     depth_or_array_layers,
                 },
-                mip_level_count: mip_levels,
+                mip_level_count,
                 sample_count: 1,
                 dimension,
                 format: texture_format_to_wgpu(format),
@@ -612,12 +601,11 @@ impl WgpuContext {
         }
     }
 
-    fn write_texture(
+    pub(super) fn write_texture(
         &self,
         texture: &WgpuTexture,
         format: TextureFormat,
-        origin: wgpu::Origin3d,
-        size: wgpu::Extent3d,
+        region: TextureRegion,
         data: &[u8],
     ) {
         if data.is_empty() {
@@ -629,22 +617,29 @@ impl WgpuContext {
             wgpu::TexelCopyTextureInfo {
                 texture: &texture.texture,
                 mip_level: 0,
-                origin,
+                origin: wgpu::Origin3d {
+                    x: region.x,
+                    y: region.y,
+                    z: region.z,
+                },
                 aspect: wgpu::TextureAspect::All,
             },
             &add_alpha(format, data),
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
                 bytes_per_row: Some(
-                    size.width
+                    region.width
                         * format.channels().next_power_of_two()
                         * format.bytes_per_component(),
                 ),
-                rows_per_image: Some(size.height),
+                rows_per_image: Some(region.height),
             },
-            size,
+            wgpu::Extent3d {
+                width: region.width,
+                height: region.height,
+                depth_or_array_layers: region.depth,
+            },
         );
-        self.generate_mip_maps(&texture.texture);
     }
 
     pub(super) fn delete_texture(&self, texture: &WgpuTexture) {
@@ -653,142 +648,6 @@ impl WgpuContext {
             .unwrap()
             .textures
             .retain(|_, t| t.texture != texture.texture);
-    }
-
-    pub(super) fn create_texture_2d(
-        &self,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        mip_levels: u32,
-    ) -> WgpuTexture {
-        let dimension = wgpu::TextureDimension::D2;
-        self.create_texture(format, width, height, 1, mip_levels, dimension)
-    }
-
-    pub(super) fn write_texture_2d(
-        &self,
-        texture: &WgpuTexture,
-        format: TextureFormat,
-        x: u32,
-        y: u32,
-        width: u32,
-        height: u32,
-        data: &[u8],
-    ) {
-        let size = wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        };
-        let origin = wgpu::Origin3d { x, y, z: 0 };
-        self.write_texture(texture, format, origin, size, data);
-    }
-
-    pub(super) fn create_texture_2d_array(
-        &self,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        depth: u32,
-        mip_levels: u32,
-    ) -> WgpuTexture {
-        let dimension = wgpu::TextureDimension::D2;
-        self.create_texture(format, width, height, depth, mip_levels, dimension)
-    }
-
-    pub(super) fn write_texture_2d_array(
-        &self,
-        texture: &WgpuTexture,
-        format: TextureFormat,
-        layer: u32,
-        width: u32,
-        height: u32,
-        data: &[u8],
-    ) {
-        let size = wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        };
-        let origin = wgpu::Origin3d {
-            x: 0,
-            y: 0,
-            z: layer,
-        };
-        self.write_texture(texture, format, origin, size, data);
-    }
-
-    pub(super) fn create_texture_3d(
-        &self,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        depth: u32,
-    ) -> WgpuTexture {
-        // Mip maps are not supported for 3D textures
-        self.create_texture(format, width, height, depth, 1, wgpu::TextureDimension::D3)
-    }
-
-    pub(super) fn write_texture_3d(
-        &self,
-        texture: &WgpuTexture,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        depth: u32,
-        data: &[u8],
-    ) {
-        let size = wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: depth,
-        };
-        self.write_texture(texture, format, wgpu::Origin3d::ZERO, size, data);
-    }
-
-    pub(super) fn create_texture_cube_map(
-        &self,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        mip_levels: u32,
-    ) -> WgpuTexture {
-        let dimension = wgpu::TextureDimension::D2;
-        self.create_texture(format, width, height, 6, mip_levels, dimension)
-    }
-
-    pub(super) fn write_texture_cube_map(
-        &self,
-        texture: &WgpuTexture,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        sides: [&[u8]; 6],
-    ) {
-        let size = wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 6,
-        };
-        self.write_texture(texture, format, wgpu::Origin3d::ZERO, size, &sides.concat());
-    }
-
-    pub(super) fn create_depth_texture(
-        &self,
-        format: TextureFormat,
-        width: u32,
-        height: u32,
-        layers: u32,
-        wrap_s: Wrapping,
-        wrap_t: Wrapping,
-        wrap_r: Option<Wrapping>,
-    ) -> WgpuTexture {
-        let dimension = wgpu::TextureDimension::D2;
-        let texture = self.create_texture(format, width, height, layers, 1, dimension);
-        let filter = Interpolation::Nearest;
-        self.set_parameters(&texture, filter, filter, None, wrap_s, wrap_t, wrap_r);
-        texture
     }
 
     pub(super) fn create_renderbuffer_multisample(
@@ -863,10 +722,7 @@ impl WgpuContext {
     }
 
     pub(super) fn generate_mipmap(&self, texture: &WgpuTexture) {
-        self.generate_mip_maps(&texture.texture);
-    }
-
-    fn generate_mip_maps(&self, texture: &wgpu::Texture) {
+        let texture = &texture.texture;
         if texture.mip_level_count() == 1 {
             return;
         }
@@ -1127,14 +983,14 @@ impl WgpuContext {
         uniforms.blocks.insert(binding, buffer.clone());
     }
 
-    pub(super) fn use_attribute_buffer(
+    pub(super) fn use_vertex_buffer(
         &self,
         location: u32,
         buffer: &wgpu::Buffer,
         data_type: ComponentType,
         size: u32,
         normalized: bool,
-        step_mode: wgpu::VertexStepMode,
+        per_instance: bool,
     ) {
         let mut state = self.state.write().unwrap();
         state.attributes.retain(|a| a.location != location);
@@ -1142,7 +998,11 @@ impl WgpuContext {
             location,
             buffer: buffer.clone(),
             format: vertex_format(data_type, size, normalized),
-            step_mode,
+            step_mode: if per_instance {
+                wgpu::VertexStepMode::Instance
+            } else {
+                wgpu::VertexStepMode::Vertex
+            },
         });
     }
 

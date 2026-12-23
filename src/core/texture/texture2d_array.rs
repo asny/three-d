@@ -206,15 +206,21 @@ impl Texture2DArray {
         check_data_length::<T>(self.width, self.height, 1, self.data_byte_size, data.len());
         let mut data = (*data).to_owned();
         flip_y(&mut data, self.width as usize, self.height as usize);
-        self.context.write_texture_2d_array(
+        self.context.write_texture(
+            TextureTarget::Texture2DArray,
             &self.id,
             T::texture_format(),
-            layer,
-            self.width,
-            self.height,
-            self.number_of_mip_maps,
+            TextureRegion {
+                x: 0,
+                y: 0,
+                z: layer,
+                width: self.width,
+                height: self.height,
+                depth: 1,
+            },
             to_byte_slice(&data),
         );
+        self.generate_mip_maps();
     }
 
     ///
@@ -265,7 +271,8 @@ impl Texture2DArray {
         layer: u32,
         mip_level: u32,
     ) -> FramebufferAttachment<'_> {
-        FramebufferAttachment::TextureLayer {
+        FramebufferAttachment::Texture {
+            target: TextureTarget::Texture2DArray,
             texture: &self.id,
             level: mip_level,
             layer,
@@ -307,13 +314,14 @@ impl Texture2DArray {
         callback: impl FnOnce(&Self),
     ) -> Self {
         let number_of_mip_maps = calculate_number_of_mip_maps::<T>(mipmap, width, height, None);
-        let id = context.create_texture_2d_array(
-            T::texture_format(),
+        let id = context.create_texture(TextureDescription {
+            target: TextureTarget::Texture2DArray,
+            format: T::texture_format(),
             width,
             height,
             depth,
-            number_of_mip_maps,
-        );
+            mip_levels: number_of_mip_maps,
+        });
         let texture = Self {
             context: context.clone(),
             id,
