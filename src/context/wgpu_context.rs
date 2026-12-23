@@ -1789,7 +1789,11 @@ mod tests {
             wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
         let adapter =
             pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
-                .ok()?;
+                .ok();
+        if adapter.is_none() && std::env::var_os("CI").is_some() {
+            panic!("no GPU available to run the tests on");
+        }
+        let adapter = adapter?;
         let (device, queue) = pollster::block_on(
             adapter.request_device(&super::WgpuContext::device_descriptor(&adapter)),
         )
