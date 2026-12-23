@@ -448,6 +448,23 @@ impl WgpuContext {
         })
     }
 
+    /// Blends the given texture, which has colors multiplied with alpha and the top row first, on top of the current render target.
+    #[cfg(feature = "egui-gui-wgpu")]
+    pub(crate) fn draw_overlay(&self, texture: &wgpu::Texture) {
+        let mut state = self.state.write().unwrap();
+        let target = state.draw_target().color[0].clone();
+        self.blitter.blit(
+            &self.device,
+            state.encoder(&self.device),
+            Blit::Overlay,
+            &texture.create_view(&Default::default()),
+            BlitTarget {
+                viewport: Some((texture.width(), texture.height())),
+                ..BlitTarget::new(&target, &target.view())
+            },
+        );
+    }
+
     pub(super) fn create_buffer(
         &self,
         target: BufferTarget,

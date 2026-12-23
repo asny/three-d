@@ -1,7 +1,11 @@
 use crate::control::*;
 use crate::core::*;
-use egui_glow::Painter;
 use std::cell::RefCell;
+
+#[cfg(feature = "egui-gui-wgpu")]
+mod wgpu_painter;
+#[cfg(feature = "egui-gui-wgpu")]
+use wgpu_painter::*;
 
 #[doc(hidden)]
 pub use egui;
@@ -17,24 +21,46 @@ pub struct GUI {
     modifiers: Modifiers,
 }
 
+enum Painter {
+    #[cfg(feature = "egui-gui")]
+    Glow(egui_glow::Painter),
+    #[cfg(feature = "egui-gui-wgpu")]
+    Wgpu(WgpuPainter),
+}
+
 impl GUI {
     ///
     /// Creates a new GUI from a mid-level [Context].
     ///
+    /// # Panic
+    /// Will panic if the GUI feature for the backend of the context is not enabled, ie. `egui-gui` for the glow backend and `egui-gui-wgpu` for the wgpu backend.
+    ///
     pub fn new(context: &Context) -> Self {
-        let context = context
-            .glow()
-            .expect("the GUI only supports the glow backend for now");
-        Self::from_gl_context(context.context.clone())
+        #[cfg(feature = "egui-gui")]
+        if let Some(context) = context.glow() {
+            return Self::from_gl_context(context.context.clone());
+        }
+        #[cfg(feature = "egui-gui-wgpu")]
+        if let Some(context) = context.wgpu() {
+            return Self::from_painter(Painter::Wgpu(WgpuPainter::new(context)));
+        }
+        panic!("the GUI feature for the backend of the given context is not enabled");
     }
 
     ///
     /// Creates a new GUI from a low-level [glow](https://crates.io/crates/glow) context.
     ///
+    #[cfg(feature = "egui-gui")]
     pub fn from_gl_context(context: std::sync::Arc<glow::Context>) -> Self {
+        Self::from_painter(Painter::Glow(
+            egui_glow::Painter::new(context, "", None, true).unwrap(),
+        ))
+    }
+
+    fn from_painter(painter: Painter) -> Self {
         GUI {
             egui_context: egui::Context::default(),
-            painter: RefCell::new(Painter::new(context, "", None, true).unwrap()),
+            painter: RefCell::new(painter),
             output: RefCell::new(None),
             viewport: Viewport::new_at_origo(1, 1),
             modifiers: Modifiers::default(),
@@ -273,25 +299,43 @@ impl GUI {
             .expect("need to call GUI::update before GUI::render");
         let scale = self.egui_context.pixels_per_point();
         let clipped_meshes = self.egui_context.tessellate(output.shapes, scale);
-        self.painter.borrow_mut().paint_and_update_textures(
-            [self.viewport.width, self.viewport.height],
-            scale,
-            &clipped_meshes,
-            &output.textures_delta,
-        );
-        #[cfg(not(target_arch = "wasm32"))]
-        #[allow(unsafe_code)]
-        unsafe {
-            use glow::HasContext as _;
-            self.painter.borrow().gl().disable(glow::FRAMEBUFFER_SRGB);
+        match &mut *self.painter.borrow_mut() {
+            #[cfg(feature = "egui-gui")]
+            Painter::Glow(painter) => {
+                painter.paint_and_update_textures(
+                    [self.viewport.width, self.viewport.height],
+                    scale,
+                    &clipped_meshes,
+                    &output.textures_delta,
+                );
+                #[cfg(not(target_arch = "wasm32"))]
+                #[allow(unsafe_code)]
+                unsafe {
+                    use glow::HasContext as _;
+                    painter.gl().disable(glow::FRAMEBUFFER_SRGB);
+                }
+            }
+            #[cfg(feature = "egui-gui-wgpu")]
+            Painter::Wgpu(painter) => painter.paint(
+                self.viewport.width,
+                self.viewport.height,
+                scale,
+                &clipped_meshes,
+                &output.textures_delta,
+            ),
         }
         Ok(())
     }
 }
 
+#[cfg(feature = "egui-gui")]
 impl Drop for GUI {
     fn drop(&mut self) {
-        self.painter.borrow_mut().destroy();
+        match self.painter.get_mut() {
+            Painter::Glow(painter) => painter.destroy(),
+            #[cfg(feature = "egui-gui-wgpu")]
+            Painter::Wgpu(_) => {}
+        }
     }
 }
 
