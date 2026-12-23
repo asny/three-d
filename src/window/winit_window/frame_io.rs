@@ -11,7 +11,7 @@ use crate::core::{Context, RenderTarget, Viewport};
 /// Use [FrameInputGenerator](crate::window::FrameInputGenerator) to generate it with a custom [winit](https://crates.io/crates/winit) window.
 ///
 #[derive(Clone, Debug)]
-pub struct FrameInput<C: Context> {
+pub struct FrameInput {
     /// A list of [events](crate::Event) which has occurred since last frame.
     pub events: Vec<Event>,
 
@@ -37,10 +37,10 @@ pub struct FrameInput<C: Context> {
     pub first_frame: bool,
 
     /// The graphics context for the window.
-    pub context: C,
+    pub context: Context,
 }
 
-impl<C: Context> FrameInput<C> {
+impl FrameInput {
     ///
     /// Returns the screen render target, which is used for drawing to the screen, for this window.
     /// Same as
@@ -49,7 +49,7 @@ impl<C: Context> FrameInput<C> {
     /// RenderTarget::screen(&frame_input.context, frame_input.viewport.width, frame_input.viewport.height)
     /// ```
     ///
-    pub fn screen(&self) -> RenderTarget<'_, C> {
+    pub fn screen(&self) -> RenderTarget<'_> {
         RenderTarget::screen(&self.context, self.viewport.width, self.viewport.height)
     }
 }

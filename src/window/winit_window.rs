@@ -1,5 +1,5 @@
 #![allow(unsafe_code)]
-use crate::core::*;
+use crate::core::{Context, CoreError, Viewport};
 use std::sync::Arc;
 use winit::event::{Event, WindowEvent};
 use winit::event_loop::{ControlFlow, EventLoop};
@@ -14,8 +14,8 @@ pub use frame_io::*;
 mod frame_input_generator;
 pub use frame_input_generator::*;
 
-mod surface;
-pub use surface::*;
+mod windowed_context;
+pub use windowed_context::*;
 
 use thiserror::Error;
 ///
@@ -63,15 +63,15 @@ pub enum WindowError {
 ///
 /// To get full control over the creation of the [winit](https://crates.io/crates/winit) window, use [Window::from_winit_window].
 /// To take control over everything, including the context creation and [winit](https://crates.io/crates/winit) event loop,
-/// use [GlowSurface::from_winit_window] and [FrameInputGenerator].
+/// use [WindowedContext::from_winit_window] and [FrameInputGenerator].
 ///
-pub struct Window<S: Surface> {
-    window: std::sync::Arc<winit::window::Window>,
+pub struct Window {
+    window: Arc<winit::window::Window>,
     event_loop: EventLoop<()>,
-    surface: S,
+    gl: WindowedContext,
 }
 
-impl<S: Surface> Window<S> {
+impl Window {
     ///
     /// Constructs a new Window with the given [settings].
     ///
@@ -152,7 +152,7 @@ impl<S: Surface> Window<S> {
     ///
     /// Creates a new window from a [winit](https://crates.io/crates/winit) window and event loop with the given surface settings, giving the user full
     /// control over the creation of the window.
-    /// This method takes ownership of the winit window and event loop, if this is not desired, use a [GlowSurface] instead.
+    /// This method takes ownership of the winit window and event loop, if this is not desired, use a [WindowedContext] instead.
     ///
     pub fn from_winit_window(
         winit_window: window::Window,
@@ -160,16 +160,16 @@ impl<S: Surface> Window<S> {
         mut surface_settings: SurfaceSettings,
     ) -> Result<Self, WindowError> {
         let winit_window = Arc::new(winit_window);
-        let mut surface = Surface::from_winit_window(&winit_window, &event_loop, surface_settings);
-        if surface.is_err() {
+        let mut gl = WindowedContext::from_winit_window(&winit_window, surface_settings);
+        if gl.is_err() {
             surface_settings.multisamples = 0;
-            surface = Surface::from_winit_window(&winit_window, &event_loop, surface_settings);
+            gl = WindowedContext::from_winit_window(&winit_window, surface_settings);
         }
 
         Ok(Self {
             window: winit_window,
             event_loop,
-            surface: surface?,
+            gl: gl?,
         })
     }
 
@@ -177,10 +177,7 @@ impl<S: Surface> Window<S> {
     /// Start the main render loop which calls the `callback` closure each frame.
     ///
     #[allow(deprecated)] // Uses the closure-based winit event loop for now
-    pub fn render_loop<F: 'static + FnMut(FrameInput<S::C>) -> FrameOutput>(
-        mut self,
-        mut callback: F,
-    ) {
+    pub fn render_loop<F: 'static + FnMut(FrameInput) -> FrameOutput>(self, mut callback: F) {
         let mut frame_input_generator = FrameInputGenerator::from_winit_window(&self.window);
         self.event_loop
             .run(move |event, event_loop| match event {
@@ -191,14 +188,11 @@ impl<S: Surface> Window<S> {
                     frame_input_generator.handle_winit_window_event(event);
                     match event {
                         WindowEvent::Resized(physical_size) => {
-                            self.surface.resize(*physical_size);
+                            self.gl.resize(*physical_size);
                         }
                         WindowEvent::RedrawRequested => {
-                            let frame_input =
-                                frame_input_generator.generate(self.surface.context());
-
-                            let frame_output = self.surface.render_pass(frame_input, &mut callback);
-
+                            let frame_input = frame_input_generator.generate(&self.gl);
+                            let frame_output = self.gl.render_pass(frame_input, &mut callback);
                             if frame_output.exit {
                                 event_loop.exit();
                             } else {
@@ -206,7 +200,7 @@ impl<S: Surface> Window<S> {
                                     && option_env!("THREE_D_SCREENSHOT").is_none()
                                 {
                                     self.window.pre_present_notify();
-                                    self.surface.swap_buffers().unwrap();
+                                    self.gl.swap_buffers().unwrap();
                                 }
                                 if frame_output.wait_next_event {
                                     event_loop.set_control_flow(ControlFlow::Wait);
@@ -253,17 +247,14 @@ impl<S: Surface> Window<S> {
     ///
     /// Returns the graphics context for this window.
     ///
-    pub fn context(&self) -> S::C {
-        self.surface.context()
+    pub fn context(&self) -> Context {
+        (*self.gl).clone()
     }
-}
 
-#[cfg(feature = "glow")]
-impl Window<GlowSurface> {
     ///
-    /// Returns the graphics context for this window.
+    /// Same as [Window::context].
     ///
-    pub fn gl(&self) -> GlowContext {
-        self.surface.context()
+    pub fn gl(&self) -> Context {
+        self.context()
     }
 }

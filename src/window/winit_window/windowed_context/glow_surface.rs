@@ -1,5 +1,6 @@
-use super::super::{FrameInput, FrameOutput, SurfaceSettings, WindowError};
-use crate::GlowContext;
+use crate::Context;
+use crate::SurfaceSettings;
+use crate::WindowError;
 use std::sync::Arc;
 use winit::window::Window;
 
@@ -9,7 +10,7 @@ mod inner {
     use serde::{Deserialize, Serialize};
     use wasm_bindgen::JsCast;
     use web_sys::HtmlCanvasElement;
-    use winit::{event_loop::EventLoop, platform::web::WindowExtWebSys};
+    use winit::platform::web::WindowExtWebSys;
 
     use super::*;
     #[allow(non_snake_case)]
@@ -24,11 +25,20 @@ mod inner {
 
     /// A context used for rendering
     pub struct GlowSurface {
-        context: GlowContext,
+        pub(in crate::window::winit_window) context: Context,
         canvas: HtmlCanvasElement,
     }
 
     impl GlowSurface {
+        /// Creates a new context from a [winit] window.
+        pub fn from_winit_window(
+            window: &Window,
+            settings: SurfaceSettings,
+        ) -> Result<Self, WindowError> {
+            let canvas = window.canvas().ok_or(WindowError::CanvasMissing)?;
+            Self::from_canvas(canvas, settings)
+        }
+
         /// Creates a new context from a canvas.
         pub fn from_canvas(
             canvas: HtmlCanvasElement,
@@ -66,49 +76,27 @@ mod inner {
                 .map_err(|e| WindowError::OESTextureFloatNotSupported(format!(": {:?}", e)))?;
 
             Ok(Self {
-                context: GlowContext::new(glow::Context::from_webgl2_context(webgl_context))
-                    .map_err(crate::core::CoreError::ContextCreation)?,
+                context: Context::from_gl_context(Arc::new(glow::Context::from_webgl2_context(
+                    webgl_context,
+                )))?,
                 canvas,
             })
+        }
+
+        /// Resizes the context
+        pub fn resize(&self, physical_size: winit::dpi::PhysicalSize<u32>) {
+            self.canvas.set_width(physical_size.width as u32);
+            self.canvas.set_height(physical_size.height as u32);
         }
 
         /// Make this context current. Needed when using multiple windows (contexts) on native.
         pub fn make_current(&self) -> Result<(), WindowError> {
             Ok(())
         }
-    }
 
-    impl super::super::Surface for GlowSurface {
-        type C = GlowContext;
-
-        fn from_winit_window(
-            window: &Arc<Window>,
-            _event_loop: &winit::event_loop::EventLoop<()>,
-            settings: SurfaceSettings,
-        ) -> Result<Self, WindowError> {
-            let canvas = window.canvas().ok_or(WindowError::CanvasMissing)?;
-            Self::from_canvas(canvas, settings)
-        }
-
-        fn resize(&mut self, physical_size: winit::dpi::PhysicalSize<u32>) {
-            self.canvas.set_width(physical_size.width as u32);
-            self.canvas.set_height(physical_size.height as u32);
-        }
-
-        fn render_pass<F: 'static + FnMut(FrameInput<Self::C>) -> FrameOutput>(
-            &mut self,
-            frame_input: FrameInput<Self::C>,
-            mut callback: &mut F,
-        ) -> FrameOutput {
-            callback(frame_input)
-        }
-
-        fn swap_buffers(&mut self) -> Result<(), WindowError> {
+        /// Swap buffers - should always be called after rendering.
+        pub fn swap_buffers(&self) -> Result<(), WindowError> {
             Ok(())
-        }
-
-        fn context(&self) -> GlowContext {
-            self.context.clone()
         }
     }
 }
@@ -122,19 +110,16 @@ mod inner {
     /// A windowed graphics context, ie. a graphics context that is associated with a window.
     ///
     pub struct GlowSurface {
-        context: GlowContext,
+        pub(in crate::window::winit_window) context: Context,
         surface: Surface<WindowSurface>,
         glutin_context: glutin::context::PossiblyCurrentContext,
     }
 
-    impl super::super::Surface for GlowSurface {
-        type C = GlowContext;
-
+    impl GlowSurface {
         /// Creates a new windowed context from a [winit](https://crates.io/crates/winit) window.
         #[allow(unsafe_code)]
-        fn from_winit_window(
-            window: &Arc<Window>,
-            _event_loop: &winit::event_loop::EventLoop<()>,
+        pub fn from_winit_window(
+            window: &Window,
             settings: SurfaceSettings,
         ) -> Result<Self, WindowError> {
             use glutin::prelude::*;
@@ -217,54 +202,34 @@ mod inner {
             gl_surface.set_swap_interval(&gl_context, swap_interval)?;
 
             Ok(Self {
-                context: GlowContext::new(unsafe {
+                context: Context::from_gl_context(Arc::new(unsafe {
                     glow::Context::from_loader_function(|s| {
                         let s = std::ffi::CString::new(s)
                             .expect("failed to construct C string from string for gl proc address");
 
                         gl_display.get_proc_address(&s)
                     })
-                })
-                .map_err(crate::core::CoreError::ContextCreation)?,
+                }))?,
                 glutin_context: gl_context,
                 surface: gl_surface,
             })
         }
 
-        fn resize(&mut self, physical_size: winit::dpi::PhysicalSize<u32>) {
+        /// Resizes the context
+        pub fn resize(&self, physical_size: winit::dpi::PhysicalSize<u32>) {
             let width = std::num::NonZeroU32::new(physical_size.width.max(1)).unwrap();
             let height = std::num::NonZeroU32::new(physical_size.height.max(1)).unwrap();
             self.surface.resize(&self.glutin_context, width, height);
         }
 
-        fn render_pass<F: 'static + FnMut(FrameInput<Self::C>) -> FrameOutput>(
-            &mut self,
-            frame_input: FrameInput<Self::C>,
-            mut callback: &mut F,
-        ) -> FrameOutput {
-            callback(frame_input)
-        }
-
-        fn swap_buffers(&mut self) -> Result<(), WindowError> {
-            Ok(self.surface.swap_buffers(&self.glutin_context)?)
-        }
-
-        fn context(&self) -> Self::C {
-            self.context.clone()
-        }
-    }
-
-    impl GlowSurface {
-        pub fn screen(&self) -> Option<crate::RenderTarget<'_, GlowContext>> {
-            self.surface
-                .width()
-                .zip(self.surface.height())
-                .map(|(width, height)| crate::RenderTarget::screen(&self.context, width, height))
-        }
-
         /// Make this context current. Needed when using multiple windows (contexts) on native.
         pub fn make_current(&self) -> Result<(), WindowError> {
             Ok(self.glutin_context.make_current(&self.surface)?)
+        }
+
+        /// Swap buffers - should always be called after rendering.
+        pub fn swap_buffers(&self) -> Result<(), WindowError> {
+            Ok(self.surface.swap_buffers(&self.glutin_context)?)
         }
 
         /// Enables or disabled vsync.
