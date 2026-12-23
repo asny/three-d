@@ -15,22 +15,22 @@ pub struct DepthMaterial {
     pub render_states: RenderStates,
 }
 
-impl<C: Context> FromCpuMaterial<C> for DepthMaterial {
-    fn from_cpu_material(_context: &C, _cpu_material: &CpuMaterial) -> Self {
+impl FromCpuMaterial for DepthMaterial {
+    fn from_cpu_material(_context: &Context, _cpu_material: &CpuMaterial) -> Self {
         Self::default()
     }
 }
 
-impl<C: Context> Material<C> for DepthMaterial {
+impl Material for DepthMaterial {
     fn id(&self) -> EffectMaterialId {
         EffectMaterialId::DepthMaterial
     }
 
-    fn fragment_shader_source(&self, _lights: &[&dyn Light<C>]) -> String {
+    fn fragment_shader_source(&self, _lights: &[&dyn Light]) -> String {
         include_str!("shaders/depth_material.frag").to_string()
     }
 
-    fn use_uniforms(&self, program: &Program<C>, viewer: &dyn Viewer, _lights: &[&dyn Light<C>]) {
+    fn use_uniforms(&self, program: &Program, viewer: &dyn Viewer, _lights: &[&dyn Light]) {
         program.use_uniform(
             "minDistance",
             self.min_distance.unwrap_or_else(|| viewer.z_near()),

@@ -6,30 +6,30 @@ use crate::renderer::*;
 /// This material is affected by lights.
 ///
 #[derive(Clone)]
-pub struct PhysicalMaterial<C: Context> {
+pub struct PhysicalMaterial {
     /// Name.
     pub name: String,
     /// Albedo base color, also called diffuse color.
     pub albedo: Srgba,
     /// Texture with albedo base colors, also called diffuse color.
     /// The colors are assumed to be in linear sRGB (`RgbU8`), linear sRGB with an alpha channel (`RgbaU8`) or HDR color space.
-    pub albedo_texture: Option<Texture2DRef<C>>,
+    pub albedo_texture: Option<Texture2DRef>,
     /// A value in the range `[0..1]` specifying how metallic the surface is.
     pub metallic: f32,
     /// A value in the range `[0..1]` specifying how rough the surface is.
     pub roughness: f32,
     /// Texture containing the metallic and roughness parameters which are multiplied with the [Self::metallic] and [Self::roughness] values in the shader.
     /// The metallic values are sampled from the blue channel and the roughness from the green channel.
-    pub metallic_roughness_texture: Option<Texture2DRef<C>>,
+    pub metallic_roughness_texture: Option<Texture2DRef>,
     /// A scalar multiplier controlling the amount of occlusion applied from the [Self::occlusion_texture]. A value of 0.0 means no occlusion. A value of 1.0 means full occlusion.
     pub occlusion_strength: f32,
     /// An occlusion map. Higher values indicate areas that should receive full indirect lighting and lower values indicate no indirect lighting.
     /// The occlusion values are sampled from the red channel.
-    pub occlusion_texture: Option<Texture2DRef<C>>,
+    pub occlusion_texture: Option<Texture2DRef>,
     /// A scalar multiplier applied to each normal vector of the [Self::normal_texture].
     pub normal_scale: f32,
     /// A tangent space normal map, also known as bump map.
-    pub normal_texture: Option<Texture2DRef<C>>,
+    pub normal_texture: Option<Texture2DRef>,
     /// Render states.
     pub render_states: RenderStates,
     /// Whether this material should be treated as a transparent material (An object needs to be rendered differently depending on whether it is transparent or opaque).
@@ -38,12 +38,12 @@ pub struct PhysicalMaterial<C: Context> {
     pub emissive: Srgba,
     /// Texture with color of light shining from an object.
     /// The colors are assumed to be in linear sRGB (`RgbU8`), linear sRGB with an alpha channel (`RgbaU8`) or HDR color space.
-    pub emissive_texture: Option<Texture2DRef<C>>,
+    pub emissive_texture: Option<Texture2DRef>,
     /// The lighting model used when rendering this material
     pub lighting_model: LightingModel,
 }
 
-impl<C: Context> PhysicalMaterial<C> {
+impl PhysicalMaterial {
     ///
     /// Constructs a new physical material from a [CpuMaterial].
     /// If the input contains an [CpuMaterial::occlusion_metallic_roughness_texture], this texture is used for both
@@ -51,25 +51,25 @@ impl<C: Context> PhysicalMaterial<C> {
     /// Tries to infer whether this material is transparent or opaque from the alpha value of the albedo color and the alpha values in the albedo texture.
     /// Since this is not always correct, it is preferred to use [PhysicalMaterial::new_opaque] or [PhysicalMaterial::new_transparent].
     ///
-    pub fn new(context: &C, cpu_material: &CpuMaterial) -> Self {
+    pub fn new(context: &Context, cpu_material: &CpuMaterial) -> Self {
         Self::new_internal(context, cpu_material, super::is_transparent(cpu_material))
     }
 
     /// Constructs a new opaque physical material from a [CpuMaterial].
     /// If the input contains an [CpuMaterial::occlusion_metallic_roughness_texture], this texture is used for both
     /// [PhysicalMaterial::metallic_roughness_texture] and [PhysicalMaterial::occlusion_texture] while any [CpuMaterial::metallic_roughness_texture] or [CpuMaterial::occlusion_texture] are ignored.
-    pub fn new_opaque(context: &C, cpu_material: &CpuMaterial) -> Self {
+    pub fn new_opaque(context: &Context, cpu_material: &CpuMaterial) -> Self {
         Self::new_internal(context, cpu_material, false)
     }
 
     /// Constructs a new transparent physical material from a [CpuMaterial].
     /// If the input contains an [CpuMaterial::occlusion_metallic_roughness_texture], this texture is used for both
     /// [PhysicalMaterial::metallic_roughness_texture] and [PhysicalMaterial::occlusion_texture] while any [CpuMaterial::metallic_roughness_texture] or [CpuMaterial::occlusion_texture] are ignored.
-    pub fn new_transparent(context: &C, cpu_material: &CpuMaterial) -> Self {
+    pub fn new_transparent(context: &Context, cpu_material: &CpuMaterial) -> Self {
         Self::new_internal(context, cpu_material, true)
     }
 
-    fn new_internal(context: &C, cpu_material: &CpuMaterial, is_transparent: bool) -> Self {
+    fn new_internal(context: &Context, cpu_material: &CpuMaterial, is_transparent: bool) -> Self {
         let albedo_texture =
             cpu_material
                 .albedo_texture
@@ -143,13 +143,13 @@ impl<C: Context> PhysicalMaterial<C> {
     }
 }
 
-impl<C: Context> FromCpuMaterial<C> for PhysicalMaterial<C> {
-    fn from_cpu_material(context: &C, cpu_material: &CpuMaterial) -> Self {
+impl FromCpuMaterial for PhysicalMaterial {
+    fn from_cpu_material(context: &Context, cpu_material: &CpuMaterial) -> Self {
         Self::new(context, cpu_material)
     }
 }
 
-impl<C: Context> Material<C> for PhysicalMaterial<C> {
+impl Material for PhysicalMaterial {
     fn id(&self) -> EffectMaterialId {
         EffectMaterialId::PhysicalMaterial(
             self.albedo_texture.is_some(),
@@ -160,7 +160,7 @@ impl<C: Context> Material<C> for PhysicalMaterial<C> {
         )
     }
 
-    fn fragment_shader_source(&self, lights: &[&dyn Light<C>]) -> String {
+    fn fragment_shader_source(&self, lights: &[&dyn Light]) -> String {
         let mut output = lights_shader_source(lights);
         if self.albedo_texture.is_some()
             || self.metallic_roughness_texture.is_some()
@@ -191,7 +191,7 @@ impl<C: Context> Material<C> for PhysicalMaterial<C> {
         output
     }
 
-    fn use_uniforms(&self, program: &Program<C>, viewer: &dyn Viewer, lights: &[&dyn Light<C>]) {
+    fn use_uniforms(&self, program: &Program, viewer: &dyn Viewer, lights: &[&dyn Light]) {
         program.use_uniform_if_required("lightingModel", lighting_model_to_id(self.lighting_model));
         viewer.tone_mapping().use_uniforms(program);
         viewer.color_mapping().use_uniforms(program);
@@ -250,7 +250,7 @@ impl<C: Context> Material<C> for PhysicalMaterial<C> {
     }
 }
 
-impl<C: Context> Default for PhysicalMaterial<C> {
+impl Default for PhysicalMaterial {
     fn default() -> Self {
         Self {
             name: "default".to_string(),

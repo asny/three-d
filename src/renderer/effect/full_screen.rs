@@ -12,12 +12,12 @@ pub struct ScreenEffect {
     pub blend: Blend,
 }
 
-impl<C: Context> Effect<C> for ScreenEffect {
+impl Effect for ScreenEffect {
     fn fragment_shader_source(
         &self,
-        _lights: &[&dyn crate::Light<C>],
-        color_texture: Option<ColorTexture<C>>,
-        depth_texture: Option<DepthTexture<C>>,
+        _lights: &[&dyn crate::Light],
+        color_texture: Option<ColorTexture>,
+        depth_texture: Option<DepthTexture>,
     ) -> String {
         format!(
             "{}{}{}{}
@@ -55,19 +55,19 @@ impl<C: Context> Effect<C> for ScreenEffect {
 
     fn id(
         &self,
-        color_texture: Option<ColorTexture<C>>,
-        depth_texture: Option<DepthTexture<C>>,
+        color_texture: Option<ColorTexture>,
+        depth_texture: Option<DepthTexture>,
     ) -> EffectMaterialId {
         EffectMaterialId::ScreenEffect(color_texture, depth_texture)
     }
 
     fn use_uniforms(
         &self,
-        program: &Program<C>,
+        program: &Program,
         viewer: &dyn Viewer,
-        _lights: &[&dyn crate::Light<C>],
-        color_texture: Option<ColorTexture<C>>,
-        depth_texture: Option<DepthTexture<C>>,
+        _lights: &[&dyn crate::Light],
+        color_texture: Option<ColorTexture>,
+        depth_texture: Option<DepthTexture>,
     ) {
         if let Some(color_texture) = color_texture {
             viewer.tone_mapping().use_uniforms(program);

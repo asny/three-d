@@ -6,9 +6,9 @@ use crate::renderer::*;
 /// A light which shines in the given direction.
 /// The light will cast shadows if you [generate a shadow map](DirectionalLight::generate_shadow_map).
 ///
-pub struct DirectionalLight<C: Context> {
-    context: C,
-    shadow_texture: Option<DepthTexture2D<C>>,
+pub struct DirectionalLight {
+    context: Context,
+    shadow_texture: Option<DepthTexture2D>,
     shadow_matrix: Mat4,
     /// The intensity of the light. This allows for higher intensity than 1 which can be used to simulate high intensity light sources like the sun.
     pub intensity: f32,
@@ -18,9 +18,14 @@ pub struct DirectionalLight<C: Context> {
     pub direction: Vec3,
 }
 
-impl<C: Context> DirectionalLight<C> {
+impl DirectionalLight {
     /// Creates a new directional light.
-    pub fn new(context: &C, intensity: f32, color: Srgba, direction: Vec3) -> DirectionalLight<C> {
+    pub fn new(
+        context: &Context,
+        intensity: f32,
+        color: Srgba,
+        direction: Vec3,
+    ) -> DirectionalLight {
         DirectionalLight {
             context: context.clone(),
             shadow_matrix: Mat4::identity(),
@@ -49,7 +54,7 @@ impl<C: Context> DirectionalLight<C> {
     pub fn generate_shadow_map(
         &mut self,
         texture_size: u32,
-        geometries: impl IntoIterator<Item = impl Geometry<C>> + Clone,
+        geometries: impl IntoIterator<Item = impl Geometry> + Clone,
     ) -> Result<(), RendererError> {
         let up = compute_up_direction(self.direction);
 
@@ -116,12 +121,12 @@ impl<C: Context> DirectionalLight<C> {
     ///
     /// Returns a reference to the shadow map if it has been generated.
     ///
-    pub fn shadow_map(&self) -> Option<&DepthTexture2D<C>> {
+    pub fn shadow_map(&self) -> Option<&DepthTexture2D> {
         self.shadow_texture.as_ref()
     }
 }
 
-impl<C: Context> Light<C> for DirectionalLight<C> {
+impl Light for DirectionalLight {
     fn shader_source(&self, i: u32) -> String {
         if self.shadow_texture.is_some() {
             format!(
@@ -153,7 +158,7 @@ impl<C: Context> Light<C> for DirectionalLight<C> {
                 ", i, i, i, i, i)
         }
     }
-    fn use_uniforms(&self, program: &Program<C>, i: u32) {
+    fn use_uniforms(&self, program: &Program, i: u32) {
         if let Some(ref tex) = self.shadow_texture {
             program.use_depth_texture(&format!("shadowMap{}", i), tex);
             program.use_uniform(&format!("shadowMVP{}", i), self.shadow_matrix);

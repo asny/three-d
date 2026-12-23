@@ -2,16 +2,16 @@ use crate::core::*;
 use crate::renderer::*;
 use std::sync::Arc;
 
-pub struct SkyboxMaterial<C: Context> {
-    pub texture: Arc<TextureCubeMap<C>>,
+pub struct SkyboxMaterial {
+    pub texture: Arc<TextureCubeMap>,
 }
 
-impl<C: Context> Material<C> for SkyboxMaterial<C> {
+impl Material for SkyboxMaterial {
     fn id(&self) -> EffectMaterialId {
         EffectMaterialId::SkyboxMaterial
     }
 
-    fn fragment_shader_source(&self, _lights: &[&dyn Light<C>]) -> String {
+    fn fragment_shader_source(&self, _lights: &[&dyn Light]) -> String {
         format!(
             "{}{}{}{}",
             include_str!("../../core/shared.frag"),
@@ -21,7 +21,7 @@ impl<C: Context> Material<C> for SkyboxMaterial<C> {
         )
     }
 
-    fn use_uniforms(&self, program: &Program<C>, viewer: &dyn Viewer, _lights: &[&dyn Light<C>]) {
+    fn use_uniforms(&self, program: &Program, viewer: &dyn Viewer, _lights: &[&dyn Light]) {
         viewer.tone_mapping().use_uniforms(program);
         viewer.color_mapping().use_uniforms(program);
         program.use_texture_cube("texture0", &self.texture);

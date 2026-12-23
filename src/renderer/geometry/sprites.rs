@@ -8,21 +8,21 @@ use crate::renderer::*;
 /// For example, if the up direction is specified, the sprites will rotate around the up direction trying to face the camera.
 /// Sprites are also known as billboards in the case where no direction is specified.
 ///
-pub struct Sprites<C: Context> {
-    context: C,
-    position_buffer: VertexBuffer<Vec3, C>,
-    uv_buffer: VertexBuffer<Vec2, C>,
-    center_buffer: InstanceBuffer<Vec3, C>,
+pub struct Sprites {
+    context: Context,
+    position_buffer: VertexBuffer<Vec3>,
+    uv_buffer: VertexBuffer<Vec2>,
+    center_buffer: InstanceBuffer<Vec3>,
     transformation: Mat4,
     direction: Option<Vec3>,
 }
 
-impl<C: Context> Sprites<C> {
+impl Sprites {
     ///
     /// Create a new set of [Sprites] with the given centers. The centers also determines the number of sprites.
     /// The sprites will always orient themselves towards the camera, but if a direction is specified, the sprite normals will always be orthogonal to that direction.
     ///
-    pub fn new(context: &C, centers: &[Vec3], direction: Option<Vec3>) -> Self {
+    pub fn new(context: &Context, centers: &[Vec3], direction: Option<Vec3>) -> Self {
         let position_buffer = VertexBuffer::new_with_data(
             context,
             &[
@@ -83,7 +83,7 @@ impl<C: Context> Sprites<C> {
         self.center_buffer.fill(centers);
     }
 
-    fn draw(&self, program: &Program<C>, render_states: RenderStates, viewer: &dyn Viewer) {
+    fn draw(&self, program: &Program, render_states: RenderStates, viewer: &dyn Viewer) {
         program.use_uniform("eye", viewer.position());
         program.use_uniform("viewProjection", viewer.projection() * viewer.view());
         program.use_uniform("transformation", self.transformation);
@@ -102,17 +102,17 @@ impl<C: Context> Sprites<C> {
     }
 }
 
-impl<'a, C: Context> IntoIterator for &'a Sprites<C> {
-    type Item = &'a dyn Geometry<C>;
-    type IntoIter = std::iter::Once<&'a dyn Geometry<C>>;
+impl<'a> IntoIterator for &'a Sprites {
+    type Item = &'a dyn Geometry;
+    type IntoIter = std::iter::Once<&'a dyn Geometry>;
 
     fn into_iter(self) -> Self::IntoIter {
         std::iter::once(self)
     }
 }
 
-impl<C: Context> Geometry<C> for Sprites<C> {
-    fn draw(&self, viewer: &dyn Viewer, program: &Program<C>, render_states: RenderStates) {
+impl Geometry for Sprites {
+    fn draw(&self, viewer: &dyn Viewer, program: &Program, render_states: RenderStates) {
         self.draw(program, render_states, viewer);
     }
 
@@ -126,9 +126,9 @@ impl<C: Context> Geometry<C> for Sprites<C> {
 
     fn render_with_material(
         &self,
-        material: &dyn Material<C>,
+        material: &dyn Material,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light<C>],
+        lights: &[&dyn Light],
     ) {
         if let Err(e) = render_with_material(&self.context, viewer, &self, material, lights) {
             panic!("{}", e.to_string());
@@ -137,11 +137,11 @@ impl<C: Context> Geometry<C> for Sprites<C> {
 
     fn render_with_effect(
         &self,
-        material: &dyn Effect<C>,
+        material: &dyn Effect,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light<C>],
-        color_texture: Option<ColorTexture<C>>,
-        depth_texture: Option<DepthTexture<C>>,
+        lights: &[&dyn Light],
+        color_texture: Option<ColorTexture>,
+        depth_texture: Option<DepthTexture>,
     ) {
         if let Err(e) = render_with_effect(
             &self.context,

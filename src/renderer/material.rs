@@ -7,15 +7,10 @@
 
 macro_rules! impl_material_body {
     ($inner:ident) => {
-        fn fragment_shader_source(&self, lights: &[&dyn Light<C>]) -> String {
+        fn fragment_shader_source(&self, lights: &[&dyn Light]) -> String {
             self.$inner().fragment_shader_source(lights)
         }
-        fn use_uniforms(
-            &self,
-            program: &Program<C>,
-            viewer: &dyn Viewer,
-            lights: &[&dyn Light<C>],
-        ) {
+        fn use_uniforms(&self, program: &Program, viewer: &dyn Viewer, lights: &[&dyn Light]) {
             self.$inner().use_uniforms(program, viewer, lights)
         }
         fn render_states(&self) -> RenderStates {
@@ -90,17 +85,17 @@ use std::{ops::Deref, sync::Arc};
 /// A reference to a 2D texture and a texture transformation.
 ///
 #[derive(Clone)]
-pub struct Texture2DRef<C: Context> {
+pub struct Texture2DRef {
     /// A reference to the texture.
-    pub texture: Arc<Texture2D<C>>,
+    pub texture: Arc<Texture2D>,
     /// A transformation applied to the uv coordinates before reading a texel value at those uv coordinates.
     /// This is primarily used in relation to texture atlasing.
     pub transformation: Mat3,
 }
 
-impl<C: Context> Texture2DRef<C> {
+impl Texture2DRef {
     /// Creates a new [Texture2DRef] with an identity transformation from a [CpuTexture].
-    pub fn from_cpu_texture(context: &C, cpu_texture: &CpuTexture) -> Self {
+    pub fn from_cpu_texture(context: &Context, cpu_texture: &CpuTexture) -> Self {
         Self {
             texture: Arc::new(Texture2D::new(context, cpu_texture)),
             transformation: Mat3::identity(),
@@ -108,7 +103,7 @@ impl<C: Context> Texture2DRef<C> {
     }
 
     /// Creates a new [Texture2DRef] with an identity transformation from a [Texture2D].
-    pub fn from_texture(texture: Texture2D<C>) -> Self {
+    pub fn from_texture(texture: Texture2D) -> Self {
         Self {
             texture: Arc::new(texture),
             transformation: Mat3::identity(),
@@ -116,21 +111,21 @@ impl<C: Context> Texture2DRef<C> {
     }
 }
 
-impl<C: Context> std::ops::Deref for Texture2DRef<C> {
-    type Target = Texture2D<C>;
+impl std::ops::Deref for Texture2DRef {
+    type Target = Texture2D;
     fn deref(&self) -> &Self::Target {
         &self.texture
     }
 }
 
-impl<C: Context> std::convert::From<Texture2D<C>> for Texture2DRef<C> {
-    fn from(texture: Texture2D<C>) -> Self {
+impl std::convert::From<Texture2D> for Texture2DRef {
+    fn from(texture: Texture2D) -> Self {
         Self::from_texture(texture)
     }
 }
 
-impl<C: Context> std::convert::From<Arc<Texture2D<C>>> for Texture2DRef<C> {
-    fn from(texture: Arc<Texture2D<C>>) -> Self {
+impl std::convert::From<Arc<Texture2D>> for Texture2DRef {
+    fn from(texture: Arc<Texture2D>) -> Self {
         Self {
             texture,
             transformation: Mat3::identity(),
@@ -166,11 +161,11 @@ pub enum MaterialType {
 /// - uv coordinates: `in vec2 uvs;` (flipped in v compared to standard uv coordinates)
 /// - color: `in vec4 col;`
 ///
-pub trait Material<C: Context> {
+pub trait Material {
     ///
     /// Returns the fragment shader source for this material.
     ///
-    fn fragment_shader_source(&self, lights: &[&dyn Light<C>]) -> String;
+    fn fragment_shader_source(&self, lights: &[&dyn Light]) -> String;
 
     ///
     /// Returns a unique ID for each variation of the shader source returned from [Material::fragment_shader_source].
@@ -183,7 +178,7 @@ pub trait Material<C: Context> {
     ///
     /// Sends the uniform data needed for this material to the fragment shader.
     ///
-    fn use_uniforms(&self, program: &Program<C>, viewer: &dyn Viewer, lights: &[&dyn Light<C>]);
+    fn use_uniforms(&self, program: &Program, viewer: &dyn Viewer, lights: &[&dyn Light]);
 
     ///
     /// Returns the render states needed to render with this material.
@@ -199,52 +194,52 @@ pub trait Material<C: Context> {
 ///
 /// Implement this for a [Material] that can be created from a [CpuMaterial].
 ///
-pub trait FromCpuMaterial<C: Context>: std::marker::Sized {
+pub trait FromCpuMaterial: std::marker::Sized {
     ///
     /// Creates a new material that can be used for rendering from a [CpuMaterial].
     ///
-    fn from_cpu_material(context: &C, cpu_material: &CpuMaterial) -> Self;
+    fn from_cpu_material(context: &Context, cpu_material: &CpuMaterial) -> Self;
 }
 
 ///
 /// Implement this for a [Material] that can be created from a [CpuVoxelGrid].
 ///
-pub trait FromCpuVoxelGrid<C: Context>: std::marker::Sized {
+pub trait FromCpuVoxelGrid: std::marker::Sized {
     ///
     /// Creates a new material that can be used for rendering from a [CpuVoxelGrid].
     ///
-    fn from_cpu_voxel_grid(context: &C, cpu_voxel_grid: &CpuVoxelGrid) -> Self;
+    fn from_cpu_voxel_grid(context: &Context, cpu_voxel_grid: &CpuVoxelGrid) -> Self;
 }
 
-impl<C: Context, T: Material<C> + ?Sized> Material<C> for &T {
+impl<T: Material + ?Sized> Material for &T {
     impl_material_body!(deref);
 }
 
-impl<C: Context, T: Material<C> + ?Sized> Material<C> for &mut T {
+impl<T: Material + ?Sized> Material for &mut T {
     impl_material_body!(deref);
 }
 
-impl<C: Context, T: Material<C>> Material<C> for Box<T> {
+impl<T: Material> Material for Box<T> {
     impl_material_body!(as_ref);
 }
 
-impl<C: Context, T: Material<C>> Material<C> for std::rc::Rc<T> {
+impl<T: Material> Material for std::rc::Rc<T> {
     impl_material_body!(as_ref);
 }
 
-impl<C: Context, T: Material<C>> Material<C> for std::sync::Arc<T> {
+impl<T: Material> Material for std::sync::Arc<T> {
     impl_material_body!(as_ref);
 }
 
-impl<C: Context, T: Material<C>> Material<C> for std::cell::RefCell<T> {
+impl<T: Material> Material for std::cell::RefCell<T> {
     impl_material_body!(borrow);
 }
 
-impl<C: Context, T: Material<C>> Material<C> for std::sync::RwLock<T> {
-    fn fragment_shader_source(&self, lights: &[&dyn Light<C>]) -> String {
+impl<T: Material> Material for std::sync::RwLock<T> {
+    fn fragment_shader_source(&self, lights: &[&dyn Light]) -> String {
         self.read().unwrap().fragment_shader_source(lights)
     }
-    fn use_uniforms(&self, program: &Program<C>, viewer: &dyn Viewer, lights: &[&dyn Light<C>]) {
+    fn use_uniforms(&self, program: &Program, viewer: &dyn Viewer, lights: &[&dyn Light]) {
         self.read().unwrap().use_uniforms(program, viewer, lights)
     }
     fn render_states(&self) -> RenderStates {

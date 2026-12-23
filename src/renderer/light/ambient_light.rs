@@ -5,18 +5,18 @@ use crate::renderer::*;
 /// A light which shines on all surfaces.
 /// Can be uniform (a light that shines equally on any surface) or calculated from an environment map using the [Environment] struct.
 ///
-pub struct AmbientLight<C: Context> {
+pub struct AmbientLight {
     /// The intensity of the light. This allows for higher intensity than 1 which can be used to simulate high intensity light sources like the sun.
     pub intensity: f32,
     /// The base color of the light.
     pub color: Srgba,
     /// The light shining from the environment. This is calculated based on an environment map.
-    pub environment: Option<Environment<C>>,
+    pub environment: Option<Environment>,
 }
 
-impl<C: Context> AmbientLight<C> {
+impl AmbientLight {
     /// Constructs an ambient light that shines equally on all surfaces.
-    pub fn new(_context: &C, intensity: f32, color: Srgba) -> Self {
+    pub fn new(_context: &Context, intensity: f32, color: Srgba) -> Self {
         Self {
             intensity,
             color,
@@ -26,10 +26,10 @@ impl<C: Context> AmbientLight<C> {
 
     /// Constructs an ambient light that shines based on the given environment map.
     pub fn new_with_environment(
-        context: &C,
+        context: &Context,
         intensity: f32,
         color: Srgba,
-        environment_map: &TextureCubeMap<C>,
+        environment_map: &TextureCubeMap,
     ) -> Self {
         Self {
             intensity,
@@ -39,7 +39,7 @@ impl<C: Context> AmbientLight<C> {
     }
 }
 
-impl<C: Context> Light<C> for AmbientLight<C> {
+impl Light for AmbientLight {
     fn shader_source(&self, i: u32) -> String {
         if self.environment.is_some() {
             format!(
@@ -88,7 +88,7 @@ impl<C: Context> Light<C> for AmbientLight<C> {
                 ", i)
         }
     }
-    fn use_uniforms(&self, program: &Program<C>, _i: u32) {
+    fn use_uniforms(&self, program: &Program, _i: u32) {
         if let Some(ref environment) = self.environment {
             program.use_texture_cube("irradianceMap", &environment.irradiance_map);
             program.use_texture_cube("prefilterMap", &environment.prefilter_map);
@@ -105,7 +105,7 @@ impl<C: Context> Light<C> for AmbientLight<C> {
     }
 }
 
-impl<C: Context> Default for AmbientLight<C> {
+impl Default for AmbientLight {
     fn default() -> Self {
         Self {
             color: Srgba::WHITE,

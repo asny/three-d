@@ -6,9 +6,9 @@ macro_rules! impl_effect_body {
     ($inner:ident) => {
         fn fragment_shader_source(
             &self,
-            lights: &[&dyn Light<C>],
-            color_texture: Option<ColorTexture<C>>,
-            depth_texture: Option<DepthTexture<C>>,
+            lights: &[&dyn Light],
+            color_texture: Option<ColorTexture>,
+            depth_texture: Option<DepthTexture>,
         ) -> String {
             self.$inner()
                 .fragment_shader_source(lights, color_texture, depth_texture)
@@ -16,19 +16,19 @@ macro_rules! impl_effect_body {
 
         fn id(
             &self,
-            color_texture: Option<ColorTexture<C>>,
-            depth_texture: Option<DepthTexture<C>>,
+            color_texture: Option<ColorTexture>,
+            depth_texture: Option<DepthTexture>,
         ) -> EffectMaterialId {
             self.$inner().id(color_texture, depth_texture)
         }
 
         fn use_uniforms(
             &self,
-            program: &Program<C>,
+            program: &Program,
             viewer: &dyn Viewer,
-            lights: &[&dyn Light<C>],
-            color_texture: Option<ColorTexture<C>>,
-            depth_texture: Option<DepthTexture<C>>,
+            lights: &[&dyn Light],
+            color_texture: Option<ColorTexture>,
+            depth_texture: Option<DepthTexture>,
         ) {
             self.$inner()
                 .use_uniforms(program, viewer, lights, color_texture, depth_texture)
@@ -69,15 +69,15 @@ use std::ops::Deref;
 /// Similar to [Material], the difference is that an effect needs the rendered color texture and/or depth texture of the scene to be applied.
 /// Therefore an effect is always applied one at a time and after the scene has been rendered with the regular [Material].
 ///
-pub trait Effect<C: Context> {
+pub trait Effect {
     ///
     /// Returns the fragment shader source for this effect.
     ///
     fn fragment_shader_source(
         &self,
-        lights: &[&dyn Light<C>],
-        color_texture: Option<ColorTexture<C>>,
-        depth_texture: Option<DepthTexture<C>>,
+        lights: &[&dyn Light],
+        color_texture: Option<ColorTexture>,
+        depth_texture: Option<DepthTexture>,
     ) -> String;
 
     ///
@@ -88,8 +88,8 @@ pub trait Effect<C: Context> {
     ///
     fn id(
         &self,
-        color_texture: Option<ColorTexture<C>>,
-        depth_texture: Option<DepthTexture<C>>,
+        color_texture: Option<ColorTexture>,
+        depth_texture: Option<DepthTexture>,
     ) -> EffectMaterialId;
 
     ///
@@ -97,11 +97,11 @@ pub trait Effect<C: Context> {
     ///
     fn use_uniforms(
         &self,
-        program: &Program<C>,
+        program: &Program,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light<C>],
-        color_texture: Option<ColorTexture<C>>,
-        depth_texture: Option<DepthTexture<C>>,
+        lights: &[&dyn Light],
+        color_texture: Option<ColorTexture>,
+        depth_texture: Option<DepthTexture>,
     );
 
     ///
@@ -110,36 +110,36 @@ pub trait Effect<C: Context> {
     fn render_states(&self) -> RenderStates;
 }
 
-impl<C: Context, T: Effect<C> + ?Sized> Effect<C> for &T {
+impl<T: Effect + ?Sized> Effect for &T {
     impl_effect_body!(deref);
 }
 
-impl<C: Context, T: Effect<C> + ?Sized> Effect<C> for &mut T {
+impl<T: Effect + ?Sized> Effect for &mut T {
     impl_effect_body!(deref);
 }
 
-impl<C: Context, T: Effect<C>> Effect<C> for Box<T> {
+impl<T: Effect> Effect for Box<T> {
     impl_effect_body!(as_ref);
 }
 
-impl<C: Context, T: Effect<C>> Effect<C> for std::rc::Rc<T> {
+impl<T: Effect> Effect for std::rc::Rc<T> {
     impl_effect_body!(as_ref);
 }
 
-impl<C: Context, T: Effect<C>> Effect<C> for std::sync::Arc<T> {
+impl<T: Effect> Effect for std::sync::Arc<T> {
     impl_effect_body!(as_ref);
 }
 
-impl<C: Context, T: Effect<C>> Effect<C> for std::cell::RefCell<T> {
+impl<T: Effect> Effect for std::cell::RefCell<T> {
     impl_effect_body!(borrow);
 }
 
-impl<C: Context, T: Effect<C>> Effect<C> for std::sync::RwLock<T> {
+impl<T: Effect> Effect for std::sync::RwLock<T> {
     fn fragment_shader_source(
         &self,
-        lights: &[&dyn Light<C>],
-        color_texture: Option<ColorTexture<C>>,
-        depth_texture: Option<DepthTexture<C>>,
+        lights: &[&dyn Light],
+        color_texture: Option<ColorTexture>,
+        depth_texture: Option<DepthTexture>,
     ) -> String {
         self.read()
             .unwrap()
@@ -148,19 +148,19 @@ impl<C: Context, T: Effect<C>> Effect<C> for std::sync::RwLock<T> {
 
     fn id(
         &self,
-        color_texture: Option<ColorTexture<C>>,
-        depth_texture: Option<DepthTexture<C>>,
+        color_texture: Option<ColorTexture>,
+        depth_texture: Option<DepthTexture>,
     ) -> EffectMaterialId {
         self.read().unwrap().id(color_texture, depth_texture)
     }
 
     fn use_uniforms(
         &self,
-        program: &Program<C>,
+        program: &Program,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light<C>],
-        color_texture: Option<ColorTexture<C>>,
-        depth_texture: Option<DepthTexture<C>>,
+        lights: &[&dyn Light],
+        color_texture: Option<ColorTexture>,
+        depth_texture: Option<DepthTexture>,
     ) {
         self.read()
             .unwrap()

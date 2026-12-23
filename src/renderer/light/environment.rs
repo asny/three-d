@@ -46,22 +46,22 @@ impl Default for EnvironmentOptions {
 /// Precalculations of light shining from an environment map (known as image based lighting - IBL).
 /// This allows for real-time rendering of ambient light from the environment (see [AmbientLight](crate::AmbientLight)).
 ///
-pub struct Environment<C: Context> {
+pub struct Environment {
     /// A cube map used to calculate the diffuse contribution from the environment.
-    pub irradiance_map: TextureCubeMap<C>,
+    pub irradiance_map: TextureCubeMap,
     /// A cube map used to calculate the specular contribution from the environment.
     /// Each mip-map level contain the prefiltered color for a certain surface roughness.
-    pub prefilter_map: TextureCubeMap<C>,
+    pub prefilter_map: TextureCubeMap,
     /// A 2D texture that contain the BRDF lookup tables (LUT).
-    pub brdf_map: Texture2D<C>,
+    pub brdf_map: Texture2D,
 }
 
-impl<C: Context> Environment<C> {
+impl Environment {
     ///
     /// Computes the maps needed for image based lighting with lighting coming
     /// from the given environment map and using the default Cook-Torrance lighting model.
     ///
-    pub fn new(context: &C, environment_map: &TextureCubeMap<C>) -> Self {
+    pub fn new(context: &Context, environment_map: &TextureCubeMap) -> Self {
         Self::new_with_options(context, environment_map, EnvironmentOptions::default())
     }
 
@@ -70,8 +70,8 @@ impl<C: Context> Environment<C> {
     /// from the given environment map and using the specified lighting model.
     ///
     pub fn new_with_lighting_model(
-        context: &C,
-        environment_map: &TextureCubeMap<C>,
+        context: &Context,
+        environment_map: &TextureCubeMap,
         lighting_model: LightingModel,
     ) -> Self {
         Self::new_with_options(
@@ -89,8 +89,8 @@ impl<C: Context> Environment<C> {
     /// from the given environment map and using the specified [EnvironmentOptions].
     ///
     pub fn new_with_options(
-        context: &C,
-        environment_map: &TextureCubeMap<C>,
+        context: &Context,
+        environment_map: &TextureCubeMap,
         options: EnvironmentOptions,
     ) -> Self {
         // Diffuse
@@ -192,17 +192,17 @@ impl<C: Context> Environment<C> {
     }
 }
 
-struct PrefilterMaterial<'a, C: Context> {
+struct PrefilterMaterial<'a> {
     lighting_model: LightingModel,
-    environment_map: &'a TextureCubeMap<C>,
+    environment_map: &'a TextureCubeMap,
     side: CubeMapSide,
     mip: u32,
     max_mip_levels: u32,
     sample_count: u32,
 }
 
-impl<C: Context> Material<C> for PrefilterMaterial<'_, C> {
-    fn fragment_shader_source(&self, _lights: &[&dyn Light<C>]) -> String {
+impl Material for PrefilterMaterial<'_> {
+    fn fragment_shader_source(&self, _lights: &[&dyn Light]) -> String {
         format!(
             "{}{}{}",
             include_str!("../../core/shared.frag"),
@@ -215,7 +215,7 @@ impl<C: Context> Material<C> for PrefilterMaterial<'_, C> {
         EffectMaterialId::PrefilterMaterial
     }
 
-    fn use_uniforms(&self, program: &Program<C>, _viewer: &dyn Viewer, _lights: &[&dyn Light<C>]) {
+    fn use_uniforms(&self, program: &Program, _viewer: &dyn Viewer, _lights: &[&dyn Light]) {
         program.use_uniform_if_required("lightingModel", lighting_model_to_id(self.lighting_model));
         program.use_texture_cube("environmentMap", self.environment_map);
         program.use_uniform(
@@ -242,8 +242,8 @@ struct BrdfMaterial {
     sample_count: u32,
 }
 
-impl<C: Context> Material<C> for BrdfMaterial {
-    fn fragment_shader_source(&self, _lights: &[&dyn Light<C>]) -> String {
+impl Material for BrdfMaterial {
+    fn fragment_shader_source(&self, _lights: &[&dyn Light]) -> String {
         format!(
             "{}{}{}",
             include_str!("../../core/shared.frag"),
@@ -256,7 +256,7 @@ impl<C: Context> Material<C> for BrdfMaterial {
         EffectMaterialId::BrdfMaterial
     }
 
-    fn use_uniforms(&self, program: &Program<C>, _viewer: &dyn Viewer, _lights: &[&dyn Light<C>]) {
+    fn use_uniforms(&self, program: &Program, _viewer: &dyn Viewer, _lights: &[&dyn Light]) {
         program.use_uniform_if_required("lightingModel", lighting_model_to_id(self.lighting_model));
         program.use_uniform("sampleCount", self.sample_count);
     }
@@ -270,14 +270,14 @@ impl<C: Context> Material<C> for BrdfMaterial {
     }
 }
 
-struct IrradianceMaterial<'a, C: Context> {
-    environment_map: &'a TextureCubeMap<C>,
+struct IrradianceMaterial<'a> {
+    environment_map: &'a TextureCubeMap,
     side: CubeMapSide,
     sample_count: u32,
 }
 
-impl<C: Context> Material<C> for IrradianceMaterial<'_, C> {
-    fn fragment_shader_source(&self, _lights: &[&dyn Light<C>]) -> String {
+impl Material for IrradianceMaterial<'_> {
+    fn fragment_shader_source(&self, _lights: &[&dyn Light]) -> String {
         format!(
             "{}{}",
             include_str!("../../core/shared.frag"),
@@ -289,7 +289,7 @@ impl<C: Context> Material<C> for IrradianceMaterial<'_, C> {
         EffectMaterialId::IrradianceMaterial
     }
 
-    fn use_uniforms(&self, program: &Program<C>, _viewer: &dyn Viewer, _lights: &[&dyn Light<C>]) {
+    fn use_uniforms(&self, program: &Program, _viewer: &dyn Viewer, _lights: &[&dyn Light]) {
         program.use_texture_cube("environmentMap", self.environment_map);
         program.use_uniform("direction", self.side.direction());
         program.use_uniform("up", self.side.up());

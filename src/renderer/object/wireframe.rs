@@ -5,18 +5,18 @@ use crate::renderer::*;
 ///
 /// The wireframe is generated from per-vertex barycentric coordinates and drawn
 /// on top of triangle faces in the fragment shader.
-pub struct Wireframe<C: Context> {
+pub struct Wireframe {
     material: WireframeMaterial,
-    positions: VertexBuffer<Vec3, C>,
-    barycentric: VertexBuffer<Vec3, C>,
-    context: C,
+    positions: VertexBuffer<Vec3>,
+    barycentric: VertexBuffer<Vec3>,
+    context: Context,
     aabb: AxisAlignedBoundingBox,
     transformation: Mat4,
 }
 
-impl<C: Context> Wireframe<C> {
+impl Wireframe {
     /// Creates a new wireframe object from vertex positions
-    pub fn new(context: &C, positions: &[Vec3], wire_width: f32, wire_color: Srgba) -> Self {
+    pub fn new(context: &Context, positions: &[Vec3], wire_width: f32, wire_color: Srgba) -> Self {
         let barycentric = VertexBuffer::new_with_data(
             context,
             &(0..positions.len() / 3)
@@ -38,7 +38,7 @@ impl<C: Context> Wireframe<C> {
 
     /// Creates a new wireframe object from a CPU mesh.
     pub fn new_from_cpu_mesh(
-        context: &C,
+        context: &Context,
         cpu_mesh: &CpuMesh,
         wire_width: f32,
         wire_color: Srgba,
@@ -57,7 +57,7 @@ impl<C: Context> Wireframe<C> {
 
     /// Creates a new wireframe object from a CPU model.
     pub fn new_from_cpu_model(
-        context: &C,
+        context: &Context,
         cpu_model: &CpuModel,
         wire_width: f32,
         wire_color: Srgba,
@@ -93,29 +93,29 @@ impl<C: Context> Wireframe<C> {
     }
 }
 
-impl<'a, C: Context> IntoIterator for &'a Wireframe<C> {
-    type Item = &'a dyn Object<C>;
-    type IntoIter = std::iter::Once<&'a dyn Object<C>>;
+impl<'a> IntoIterator for &'a Wireframe {
+    type Item = &'a dyn Object;
+    type IntoIter = std::iter::Once<&'a dyn Object>;
 
     fn into_iter(self) -> Self::IntoIter {
-        std::iter::once(self as &dyn Object<C>)
+        std::iter::once(self)
     }
 }
 
-impl<C: Context> Object<C> for Wireframe<C> {
-    fn render(&self, viewer: &dyn Viewer, lights: &[&dyn Light<C>]) {
+impl Object for Wireframe {
+    fn render(&self, viewer: &dyn Viewer, lights: &[&dyn Light]) {
         if let Err(e) = render_with_material(&self.context, viewer, self, &self.material, lights) {
             panic!("{}", e.to_string());
         }
     }
 
     fn material_type(&self) -> MaterialType {
-        Material::<C>::material_type(&self.material)
+        self.material.material_type()
     }
 }
 
-impl<C: Context> Geometry<C> for Wireframe<C> {
-    fn draw(&self, viewer: &dyn Viewer, program: &Program<C>, render_states: RenderStates) {
+impl Geometry for Wireframe {
+    fn draw(&self, viewer: &dyn Viewer, program: &Program, render_states: RenderStates) {
         program.use_uniform("viewProjection", viewer.projection() * viewer.view());
         program.use_uniform("modelMatrix", self.transformation);
         program.use_vertex_attribute("position", &self.positions);
@@ -137,9 +137,9 @@ impl<C: Context> Geometry<C> for Wireframe<C> {
 
     fn render_with_material(
         &self,
-        material: &dyn Material<C>,
+        material: &dyn Material,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light<C>],
+        lights: &[&dyn Light],
     ) {
         if let Err(e) = render_with_material(&self.context, viewer, &self, material, lights) {
             panic!("{}", e.to_string());
@@ -148,11 +148,11 @@ impl<C: Context> Geometry<C> for Wireframe<C> {
 
     fn render_with_effect(
         &self,
-        material: &dyn Effect<C>,
+        material: &dyn Effect,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light<C>],
-        color_texture: Option<ColorTexture<C>>,
-        depth_texture: Option<DepthTexture<C>>,
+        lights: &[&dyn Light],
+        color_texture: Option<ColorTexture>,
+        depth_texture: Option<DepthTexture>,
     ) {
         if let Err(e) = render_with_effect(
             &self.context,

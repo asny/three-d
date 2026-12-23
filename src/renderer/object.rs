@@ -8,7 +8,7 @@
 
 macro_rules! impl_object_body {
     ($inner:ident) => {
-        fn render(&self, viewer: &dyn Viewer, lights: &[&dyn Light<C>]) {
+        fn render(&self, viewer: &dyn Viewer, lights: &[&dyn Light]) {
             self.$inner().render(viewer, lights)
         }
 
@@ -64,13 +64,13 @@ use crate::renderer::*;
 ///
 /// Represents a 3D object which can be rendered directly or used in a render call, for example [RenderTarget::render].
 ///
-pub trait Object<C: Context>: Geometry<C> {
+pub trait Object: Geometry {
     ///
     /// Render the object.
     /// Use an empty array for the `lights` argument, if the objects does not require lights to be rendered.
     /// Must be called in the callback given as input to a [RenderTarget], [ColorTarget] or [DepthTarget] write method.
     ///
-    fn render(&self, viewer: &dyn Viewer, lights: &[&dyn Light<C>]);
+    fn render(&self, viewer: &dyn Viewer, lights: &[&dyn Light]);
 
     ///
     /// Returns the type of material applied to this object.
@@ -79,32 +79,32 @@ pub trait Object<C: Context>: Geometry<C> {
 }
 
 use std::ops::Deref;
-impl<C: Context, T: Object<C> + ?Sized> Object<C> for &T {
+impl<T: Object + ?Sized> Object for &T {
     impl_object_body!(deref);
 }
 
-impl<C: Context, T: Object<C> + ?Sized> Object<C> for &mut T {
+impl<T: Object + ?Sized> Object for &mut T {
     impl_object_body!(deref);
 }
 
-impl<C: Context, T: Object<C>> Object<C> for Box<T> {
+impl<T: Object> Object for Box<T> {
     impl_object_body!(as_ref);
 }
 
-impl<C: Context, T: Object<C>> Object<C> for std::rc::Rc<T> {
+impl<T: Object> Object for std::rc::Rc<T> {
     impl_object_body!(as_ref);
 }
 
-impl<C: Context, T: Object<C>> Object<C> for std::sync::Arc<T> {
+impl<T: Object> Object for std::sync::Arc<T> {
     impl_object_body!(as_ref);
 }
 
-impl<C: Context, T: Object<C>> Object<C> for std::cell::RefCell<T> {
+impl<T: Object> Object for std::cell::RefCell<T> {
     impl_object_body!(borrow);
 }
 
-impl<C: Context, T: Object<C>> Object<C> for std::sync::RwLock<T> {
-    fn render(&self, viewer: &dyn Viewer, lights: &[&dyn Light<C>]) {
+impl<T: Object> Object for std::sync::RwLock<T> {
+    fn render(&self, viewer: &dyn Viewer, lights: &[&dyn Light]) {
         self.read().unwrap().render(viewer, lights)
     }
 

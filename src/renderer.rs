@@ -18,12 +18,6 @@
 
 pub use crate::core::*;
 
-#[cfg(feature = "glow")]
-pub mod glow;
-
-#[cfg(feature = "wgpu")]
-pub mod wgpu;
-
 use thiserror::Error;
 ///
 /// Error in the [renderer](crate::renderer) module.
@@ -74,7 +68,7 @@ mod text;
 pub use text::*;
 
 macro_rules! impl_render_target_extensions_body {
-    ($ctx:ident) => {
+    () => {
         ///
         /// Render the objects using the given viewer and lights into this render target.
         /// Use an empty array for the `lights` argument, if the objects does not require lights to be rendered.
@@ -83,8 +77,8 @@ macro_rules! impl_render_target_extensions_body {
         pub fn render(
             &self,
             viewer: impl Viewer,
-            objects: impl IntoIterator<Item = impl Object<$ctx>>,
-            lights: &[&dyn Light<$ctx>],
+            objects: impl IntoIterator<Item = impl Object>,
+            lights: &[&dyn Light],
         ) -> &Self {
             self.render_partially(self.scissor_box(), viewer, objects, lights)
         }
@@ -98,8 +92,8 @@ macro_rules! impl_render_target_extensions_body {
             &self,
             scissor_box: ScissorBox,
             viewer: impl Viewer,
-            objects: impl IntoIterator<Item = impl Object<$ctx>>,
-            lights: &[&dyn Light<$ctx>],
+            objects: impl IntoIterator<Item = impl Object>,
+            lights: &[&dyn Light],
         ) -> &Self {
             let frustum = Frustum::new(viewer.projection() * viewer.view());
             let (mut deferred_objects, mut forward_objects): (Vec<_>, Vec<_>) = objects
@@ -177,10 +171,10 @@ macro_rules! impl_render_target_extensions_body {
         ///
         pub fn render_with_material(
             &self,
-            material: &dyn Material<$ctx>,
+            material: &dyn Material,
             viewer: impl Viewer,
-            geometries: impl IntoIterator<Item = impl Geometry<$ctx>>,
-            lights: &[&dyn Light<$ctx>],
+            geometries: impl IntoIterator<Item = impl Geometry>,
+            lights: &[&dyn Light],
         ) -> &Self {
             self.render_partially_with_material(
                 self.scissor_box(),
@@ -198,10 +192,10 @@ macro_rules! impl_render_target_extensions_body {
         pub fn render_partially_with_material(
             &self,
             scissor_box: ScissorBox,
-            material: &dyn Material<$ctx>,
+            material: &dyn Material,
             viewer: impl Viewer,
-            geometries: impl IntoIterator<Item = impl Geometry<$ctx>>,
-            lights: &[&dyn Light<$ctx>],
+            geometries: impl IntoIterator<Item = impl Geometry>,
+            lights: &[&dyn Light],
         ) -> &Self {
             let frustum = Frustum::new(viewer.projection() * viewer.view());
             if let Err(e) = self.write_partially::<RendererError>(scissor_box, || {
@@ -224,12 +218,12 @@ macro_rules! impl_render_target_extensions_body {
         ///
         pub fn render_with_effect(
             &self,
-            effect: &dyn Effect<$ctx>,
+            effect: &dyn Effect,
             viewer: impl Viewer,
-            geometries: impl IntoIterator<Item = impl Geometry<$ctx>>,
-            lights: &[&dyn Light<$ctx>],
-            color_texture: Option<ColorTexture<$ctx>>,
-            depth_texture: Option<DepthTexture<$ctx>>,
+            geometries: impl IntoIterator<Item = impl Geometry>,
+            lights: &[&dyn Light],
+            color_texture: Option<ColorTexture>,
+            depth_texture: Option<DepthTexture>,
         ) -> &Self {
             self.render_partially_with_effect(
                 self.scissor_box(),
@@ -249,12 +243,12 @@ macro_rules! impl_render_target_extensions_body {
         pub fn render_partially_with_effect(
             &self,
             scissor_box: ScissorBox,
-            effect: &dyn Effect<$ctx>,
+            effect: &dyn Effect,
             viewer: impl Viewer,
-            geometries: impl IntoIterator<Item = impl Geometry<$ctx>>,
-            lights: &[&dyn Light<$ctx>],
-            color_texture: Option<ColorTexture<$ctx>>,
-            depth_texture: Option<DepthTexture<$ctx>>,
+            geometries: impl IntoIterator<Item = impl Geometry>,
+            lights: &[&dyn Light],
+            color_texture: Option<ColorTexture>,
+            depth_texture: Option<DepthTexture>,
         ) -> &Self {
             let frustum = Frustum::new(viewer.projection() * viewer.view());
             if let Err(e) = self.write_partially::<RendererError>(scissor_box, || {
@@ -285,9 +279,9 @@ macro_rules! impl_render_target_extensions_body {
         ///
         pub fn apply_screen_material(
             &self,
-            material: &dyn Material<$ctx>,
+            material: &dyn Material,
             viewer: impl Viewer,
-            lights: &[&dyn Light<$ctx>],
+            lights: &[&dyn Light],
         ) -> &Self {
             self.apply_screen_material_partially(self.scissor_box(), material, viewer, lights)
         }
@@ -299,9 +293,9 @@ macro_rules! impl_render_target_extensions_body {
         pub fn apply_screen_material_partially(
             &self,
             scissor_box: ScissorBox,
-            material: &dyn Material<$ctx>,
+            material: &dyn Material,
             viewer: impl Viewer,
-            lights: &[&dyn Light<$ctx>],
+            lights: &[&dyn Light],
         ) -> &Self {
             self.write_partially::<RendererError>(scissor_box, || {
                 apply_screen_material(&self.context, material, viewer, lights);
@@ -317,11 +311,11 @@ macro_rules! impl_render_target_extensions_body {
         ///
         pub fn apply_screen_effect(
             &self,
-            effect: &dyn Effect<$ctx>,
+            effect: &dyn Effect,
             viewer: impl Viewer,
-            lights: &[&dyn Light<$ctx>],
-            color_texture: Option<ColorTexture<$ctx>>,
-            depth_texture: Option<DepthTexture<$ctx>>,
+            lights: &[&dyn Light],
+            color_texture: Option<ColorTexture>,
+            depth_texture: Option<DepthTexture>,
         ) -> &Self {
             self.apply_screen_effect_partially(
                 self.scissor_box(),
@@ -340,11 +334,11 @@ macro_rules! impl_render_target_extensions_body {
         pub fn apply_screen_effect_partially(
             &self,
             scissor_box: ScissorBox,
-            effect: &dyn Effect<$ctx>,
+            effect: &dyn Effect,
             viewer: impl Viewer,
-            lights: &[&dyn Light<$ctx>],
-            color_texture: Option<ColorTexture<$ctx>>,
-            depth_texture: Option<DepthTexture<$ctx>>,
+            lights: &[&dyn Light],
+            color_texture: Option<ColorTexture>,
+            depth_texture: Option<DepthTexture>,
         ) -> &Self {
             self.write_partially::<RendererError>(scissor_box, || {
                 apply_screen_effect(
@@ -364,34 +358,40 @@ macro_rules! impl_render_target_extensions_body {
 }
 
 macro_rules! impl_render_target_extensions {
-    // lifetime argument followed by a context type parameter
-    ($name:ident < $lt:lifetime , $ctx:ident : Context >) => {
-        impl<$lt, $ctx: Context> $name<$lt, $ctx> {
-            impl_render_target_extensions_body!($ctx);
+    // 2 generic arguments with bounds
+    ($name:ident < $a:ident : $ta:tt , $b:ident : $tb:tt >) => {
+        impl<$a: $ta, $b: $tb> $name<$a, $b> {
+            impl_render_target_extensions_body!();
         }
     };
-    // context type parameter followed by two data-type parameters
-    ($name:ident < $ctx:ident : Context , $c:ident : $tc:tt , $d:ident : $td:tt >) => {
-        impl<$ctx: Context, $c: $tc, $d: $td> $name<$ctx, $c, $d> {
-            impl_render_target_extensions_body!($ctx);
+    // 1 generic argument with bound
+    ($name:ident < $a:ident : $ta:tt >) => {
+        impl<$a: $ta> $name<$a> {
+            impl_render_target_extensions_body!();
         }
     };
-    // context type parameter followed by a single data-type parameter
-    ($name:ident < $ctx:ident : Context , $c:ident : $tc:tt >) => {
-        impl<$ctx: Context, $c: $tc> $name<$ctx, $c> {
-            impl_render_target_extensions_body!($ctx);
+    // 1 liftetime argument
+    ($name:ident < $lt:lifetime >) => {
+        impl<$lt> $name<$lt> {
+            impl_render_target_extensions_body!();
+        }
+    };
+    // without any arguments
+    ($name:ty) => {
+        impl $name {
+            impl_render_target_extensions_body!();
         }
     };
 }
 
-impl_render_target_extensions!(RenderTarget<'a, C: Context>);
-impl_render_target_extensions!(ColorTarget<'a, C: Context>);
-impl_render_target_extensions!(DepthTarget<'a, C: Context>);
+impl_render_target_extensions!(RenderTarget<'a>);
+impl_render_target_extensions!(ColorTarget<'a>);
+impl_render_target_extensions!(DepthTarget<'a>);
 impl_render_target_extensions!(
-    RenderTargetMultisample<Ctx: Context, C: TextureDataType, D: DepthTextureDataType>
+    RenderTargetMultisample<C: TextureDataType, D: DepthTextureDataType>
 );
-impl_render_target_extensions!(ColorTargetMultisample<Ctx: Context, C: TextureDataType>);
-impl_render_target_extensions!(DepthTargetMultisample<Ctx: Context, D: DepthTextureDataType>);
+impl_render_target_extensions!(ColorTargetMultisample<C: TextureDataType>);
+impl_render_target_extensions!(DepthTargetMultisample<D: DepthTextureDataType>);
 
 ///
 /// Combines shader ID components together into a single ID vector, to be used as a key in shader caching.
@@ -412,16 +412,16 @@ fn combine_ids(
 /// Must be called in the callback given as input to a [RenderTarget], [ColorTarget] or [DepthTarget] write method.
 /// Use an empty array for the `lights` argument, if the material does not require lights to be rendered.
 ///
-pub fn render_with_material<C: Context>(
-    context: &C,
+pub fn render_with_material(
+    context: &Context,
     viewer: impl Viewer,
-    geometry: impl Geometry<C>,
-    material: impl Material<C>,
-    lights: &[&dyn Light<C>],
+    geometry: impl Geometry,
+    material: impl Material,
+    lights: &[&dyn Light],
 ) -> Result<(), RendererError> {
     let id = combine_ids(geometry.id(), material.id(), lights.iter().map(|l| l.id()));
 
-    let mut programs = context.program_cache().write().unwrap();
+    let mut programs = context.programs.write().unwrap();
     if !programs.contains_key(&id) {
         programs.insert(
             id.clone(),
@@ -444,14 +444,14 @@ pub fn render_with_material<C: Context>(
 /// Must be called in the callback given as input to a [RenderTarget], [ColorTarget] or [DepthTarget] write method.
 /// Use an empty array for the `lights` argument, if the effect does not require lights to be rendered.
 ///
-pub fn render_with_effect<C: Context>(
-    context: &C,
+pub fn render_with_effect(
+    context: &Context,
     viewer: impl Viewer,
-    geometry: impl Geometry<C>,
-    effect: impl Effect<C>,
-    lights: &[&dyn Light<C>],
-    color_texture: Option<ColorTexture<C>>,
-    depth_texture: Option<DepthTexture<C>>,
+    geometry: impl Geometry,
+    effect: impl Effect,
+    lights: &[&dyn Light],
+    color_texture: Option<ColorTexture>,
+    depth_texture: Option<DepthTexture>,
 ) -> Result<(), RendererError> {
     let id = combine_ids(
         geometry.id(),
@@ -459,7 +459,7 @@ pub fn render_with_effect<C: Context>(
         lights.iter().map(|l| l.id()),
     );
 
-    let mut programs = context.program_cache().write().unwrap();
+    let mut programs = context.programs.write().unwrap();
     if !programs.contains_key(&id) {
         programs.insert(
             id.clone(),
@@ -481,11 +481,11 @@ pub fn render_with_effect<C: Context>(
 /// Must be called in the callback given as input to a [RenderTarget], [ColorTarget] or [DepthTarget] write method.
 /// Use an empty array for the `lights` argument, if the material does not require lights to be rendered.
 ///
-pub fn apply_screen_material<C: Context>(
-    context: &C,
-    material: impl Material<C>,
+pub fn apply_screen_material(
+    context: &Context,
+    material: impl Material,
     viewer: impl Viewer,
-    lights: &[&dyn Light<C>],
+    lights: &[&dyn Light],
 ) {
     let id = combine_ids(
         GeometryId::Screen,
@@ -493,7 +493,7 @@ pub fn apply_screen_material<C: Context>(
         lights.iter().map(|l| l.id()),
     );
 
-    let mut programs = context.program_cache().write().unwrap();
+    let mut programs = context.programs.write().unwrap();
     let program = programs.entry(id).or_insert_with(|| {
         match Program::from_source(
             context,
@@ -513,13 +513,13 @@ pub fn apply_screen_material<C: Context>(
 /// Must be called in the callback given as input to a [RenderTarget], [ColorTarget] or [DepthTarget] write method.
 /// Use an empty array for the `lights` argument, if the effect does not require lights to be rendered.
 ///
-pub fn apply_screen_effect<C: Context>(
-    context: &C,
-    effect: impl Effect<C>,
+pub fn apply_screen_effect(
+    context: &Context,
+    effect: impl Effect,
     viewer: impl Viewer,
-    lights: &[&dyn Light<C>],
-    color_texture: Option<ColorTexture<C>>,
-    depth_texture: Option<DepthTexture<C>>,
+    lights: &[&dyn Light],
+    color_texture: Option<ColorTexture>,
+    depth_texture: Option<DepthTexture>,
 ) {
     let id = combine_ids(
         GeometryId::Screen,
@@ -527,7 +527,7 @@ pub fn apply_screen_effect<C: Context>(
         lights.iter().map(|l| l.id()),
     );
 
-    let mut programs = context.program_cache().write().unwrap();
+    let mut programs = context.programs.write().unwrap();
     let program = programs.entry(id).or_insert_with(|| {
         match Program::from_source(
             context,
@@ -547,10 +547,10 @@ pub fn apply_screen_effect<C: Context>(
 /// The order is opaque objects from nearest to farthest away from the viewer,
 /// then transparent objects from farthest away to closest to the viewer.
 ///
-pub fn cmp_render_order<C: Context>(
+pub fn cmp_render_order(
     viewer: impl Viewer,
-    obj0: impl Object<C>,
-    obj1: impl Object<C>,
+    obj0: impl Object,
+    obj1: impl Object,
 ) -> std::cmp::Ordering {
     if obj0.material_type() == MaterialType::Transparent
         && obj1.material_type() != MaterialType::Transparent
@@ -579,11 +579,11 @@ pub fn cmp_render_order<C: Context>(
 /// and (viewport.x + viewport.width, viewport.y + viewport.height) indicate the top right corner.
 /// Returns ```None``` if no geometry was hit between the near (`z_near`) and far (`z_far`) plane for this camera.
 ///
-pub fn pick<C: Context>(
-    context: &C,
+pub fn pick(
+    context: &Context,
     camera: &three_d_asset::Camera,
     pixel: impl Into<PhysicalPoint> + Copy,
-    geometries: impl IntoIterator<Item = impl Geometry<C>>,
+    geometries: impl IntoIterator<Item = impl Geometry>,
     culling: Cull,
 ) -> Result<Option<IntersectionResult>, RendererError> {
     let pos = camera.position_at_pixel(pixel);
@@ -614,12 +614,12 @@ pub struct IntersectionResult {
 /// Finds the closest intersection between a ray starting at the given position in the given direction and the given geometries.
 /// Returns ```None``` if no geometry was hit before the given maximum depth.
 ///
-pub fn ray_intersect<C: Context>(
-    context: &C,
+pub fn ray_intersect(
+    context: &Context,
     position: Vec3,
     direction: Vec3,
     max_depth: f32,
-    geometries: impl IntoIterator<Item = impl Geometry<C>>,
+    geometries: impl IntoIterator<Item = impl Geometry>,
     culling: Cull,
 ) -> Result<Option<IntersectionResult>, RendererError> {
     use crate::core::*;
@@ -655,7 +655,9 @@ pub fn ray_intersect<C: Context>(
         Wrapping::ClampToEdge,
         Wrapping::ClampToEdge,
     );
-    let mut material = IntersectionMaterial::default();
+    let mut material = IntersectionMaterial {
+        ..Default::default()
+    };
     material.render_states.cull = culling;
     let result = RenderTarget::new(
         texture.as_color_target(None),

@@ -9,7 +9,7 @@ macro_rules! impl_light_body {
         fn shader_source(&self, i: u32) -> String {
             self.$inner().shader_source(i)
         }
-        fn use_uniforms(&self, program: &Program<C>, i: u32) {
+        fn use_uniforms(&self, program: &Program, i: u32) {
             self.$inner().use_uniforms(program, i)
         }
         fn id(&self) -> LightId {
@@ -69,7 +69,7 @@ impl Default for Attenuation {
 }
 
 /// Represents a light source.
-pub trait Light<C: Context> {
+pub trait Light {
     /// The fragment shader source for calculating this lights contribution to the color in a fragment.
     /// It should contain a function with this signature
     /// `vec3 calculate_lighting{}(vec3 surface_color, vec3 position, vec3 normal, vec3 view_direction, float metallic, float roughness, float occlusion)`
@@ -78,7 +78,7 @@ pub trait Light<C: Context> {
     fn shader_source(&self, i: u32) -> String;
 
     /// Should bind the uniforms that is needed for calculating this lights contribution to the color in [Light::shader_source].
-    fn use_uniforms(&self, program: &Program<C>, i: u32);
+    fn use_uniforms(&self, program: &Program, i: u32);
 
     ///
     /// Returns a unique ID for each variation of the shader source returned from `Light::shader_source`.
@@ -89,35 +89,35 @@ pub trait Light<C: Context> {
     fn id(&self) -> LightId;
 }
 
-impl<C: Context, T: Light<C> + ?Sized> Light<C> for &T {
+impl<T: Light + ?Sized> Light for &T {
     impl_light_body!(deref);
 }
 
-impl<C: Context, T: Light<C> + ?Sized> Light<C> for &mut T {
+impl<T: Light + ?Sized> Light for &mut T {
     impl_light_body!(deref);
 }
 
-impl<C: Context, T: Light<C>> Light<C> for Box<T> {
+impl<T: Light> Light for Box<T> {
     impl_light_body!(as_ref);
 }
 
-impl<C: Context, T: Light<C>> Light<C> for std::rc::Rc<T> {
+impl<T: Light> Light for std::rc::Rc<T> {
     impl_light_body!(as_ref);
 }
 
-impl<C: Context, T: Light<C>> Light<C> for std::sync::Arc<T> {
+impl<T: Light> Light for std::sync::Arc<T> {
     impl_light_body!(as_ref);
 }
 
-impl<C: Context, T: Light<C>> Light<C> for std::cell::RefCell<T> {
+impl<T: Light> Light for std::cell::RefCell<T> {
     impl_light_body!(borrow);
 }
 
-impl<C: Context, T: Light<C>> Light<C> for std::sync::RwLock<T> {
+impl<T: Light> Light for std::sync::Arc<std::sync::RwLock<T>> {
     fn shader_source(&self, i: u32) -> String {
         self.read().unwrap().shader_source(i)
     }
-    fn use_uniforms(&self, program: &Program<C>, i: u32) {
+    fn use_uniforms(&self, program: &Program, i: u32) {
         self.read().unwrap().use_uniforms(program, i)
     }
     fn id(&self) -> LightId {
@@ -134,7 +134,7 @@ impl<C: Context, T: Light<C>> Light<C> for std::sync::RwLock<T> {
 /// vec3 calculate_lighting(vec3 camera_position, vec3 surface_color, vec3 position, vec3 normal, float metallic, float roughness, float occlusion)
 /// ```
 ///
-pub fn lights_shader_source<C: Context>(lights: &[&dyn Light<C>]) -> String {
+pub fn lights_shader_source(lights: &[&dyn Light]) -> String {
     let mut shader_source = include_str!("../core/shared.frag").to_string();
     shader_source.push_str(include_str!("light/shaders/light_shared.frag"));
     let mut dir_fun = String::new();

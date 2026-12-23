@@ -67,13 +67,13 @@ impl Particles {
 ///
 /// The particles will only move if the [ParticleSystem::animate] is called every frame.
 ///
-pub struct ParticleSystem<C: Context> {
-    context: C,
-    base_mesh: BaseMesh<C>,
-    start_position: InstanceBuffer<Vec3, C>,
-    start_velocity: InstanceBuffer<Vec3, C>,
-    tex_transform: Option<(InstanceBuffer<Vec3, C>, InstanceBuffer<Vec3, C>)>,
-    instance_color: Option<InstanceBuffer<Vec4, C>>,
+pub struct ParticleSystem {
+    context: Context,
+    base_mesh: BaseMesh,
+    start_position: InstanceBuffer<Vec3>,
+    start_velocity: InstanceBuffer<Vec3>,
+    tex_transform: Option<(InstanceBuffer<Vec3>, InstanceBuffer<Vec3>)>,
+    instance_color: Option<InstanceBuffer<Vec4>>,
     /// The acceleration applied to all particles defined in the world coordinate system.
     pub acceleration: Vec3,
     instance_count: u32,
@@ -81,12 +81,17 @@ pub struct ParticleSystem<C: Context> {
     time: f32,
 }
 
-impl<C: Context> ParticleSystem<C> {
+impl ParticleSystem {
     ///
     /// Creates a new particle system with the given geometry and the given attributes for each particle.
     /// The acceleration is applied to all particles defined in the world coordinate system.
     ///
-    pub fn new(context: &C, particles: &Particles, acceleration: Vec3, cpu_mesh: &CpuMesh) -> Self {
+    pub fn new(
+        context: &Context,
+        particles: &Particles,
+        acceleration: Vec3,
+        cpu_mesh: &CpuMesh,
+    ) -> Self {
         #[cfg(debug_assertions)]
         cpu_mesh.validate().expect("invalid cpu mesh");
 
@@ -97,8 +102,8 @@ impl<C: Context> ParticleSystem<C> {
             instance_count: 0,
             transformation: Mat4::identity(),
             time: 0.0,
-            start_position: InstanceBuffer::<Vec3, C>::new(context),
-            start_velocity: InstanceBuffer::<Vec3, C>::new(context),
+            start_position: InstanceBuffer::<Vec3>::new(context),
+            start_velocity: InstanceBuffer::<Vec3>::new(context),
             tex_transform: None,
             instance_color: None,
         };
@@ -167,16 +172,16 @@ impl<C: Context> ParticleSystem<C> {
     }
 }
 
-impl<'a, C: Context> IntoIterator for &'a ParticleSystem<C> {
-    type Item = &'a dyn Geometry<C>;
-    type IntoIter = std::iter::Once<&'a dyn Geometry<C>>;
+impl<'a> IntoIterator for &'a ParticleSystem {
+    type Item = &'a dyn Geometry;
+    type IntoIter = std::iter::Once<&'a dyn Geometry>;
 
     fn into_iter(self) -> Self::IntoIter {
         std::iter::once(self)
     }
 }
 
-impl<C: Context> Geometry<C> for ParticleSystem<C> {
+impl Geometry for ParticleSystem {
     fn id(&self) -> GeometryId {
         GeometryId::ParticleSystem(
             self.base_mesh.normals.is_some(),
@@ -205,7 +210,7 @@ impl<C: Context> Geometry<C> for ParticleSystem<C> {
         )
     }
 
-    fn draw(&self, viewer: &dyn Viewer, program: &Program<C>, render_states: RenderStates) {
+    fn draw(&self, viewer: &dyn Viewer, program: &Program, render_states: RenderStates) {
         if let Some(inverse) = self.transformation.invert() {
             program.use_uniform_if_required("normalMatrix", inverse.transpose());
         } else {
@@ -243,9 +248,9 @@ impl<C: Context> Geometry<C> for ParticleSystem<C> {
 
     fn render_with_material(
         &self,
-        material: &dyn Material<C>,
+        material: &dyn Material,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light<C>],
+        lights: &[&dyn Light],
     ) {
         if let Err(e) = render_with_material(&self.context, viewer, &self, material, lights) {
             panic!("{}", e.to_string());
@@ -254,11 +259,11 @@ impl<C: Context> Geometry<C> for ParticleSystem<C> {
 
     fn render_with_effect(
         &self,
-        material: &dyn Effect<C>,
+        material: &dyn Effect,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light<C>],
-        color_texture: Option<ColorTexture<C>>,
-        depth_texture: Option<DepthTexture<C>>,
+        lights: &[&dyn Light],
+        color_texture: Option<ColorTexture>,
+        depth_texture: Option<DepthTexture>,
     ) {
         if let Err(e) = render_with_effect(
             &self.context,

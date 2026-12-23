@@ -4,14 +4,14 @@ use std::sync::Arc;
 
 /// The background of the scene.
 #[derive(Clone)]
-pub enum Background<C: Context> {
+pub enum Background {
     /// Environnment texture.
-    Texture(Arc<TextureCubeMap<C>>),
+    Texture(Arc<TextureCubeMap>),
     /// Background color.
     Color(Srgba),
 }
 
-impl<C: Context> Default for Background<C> {
+impl Default for Background {
     fn default() -> Self {
         Self::Color(Srgba::WHITE)
     }
@@ -22,9 +22,9 @@ impl<C: Context> Default for Background<C> {
 /// This effect needs the rendered scene (without the water surface) in a color and depth texture to be able to add reflections and refractions.
 ///
 #[derive(Clone)]
-pub struct WaterEffect<C: Context> {
+pub struct WaterEffect {
     /// The background of the scene which is used for reflections.
-    pub background: Background<C>,
+    pub background: Background,
     /// A value in the range `[0..1]` specifying how metallic the surface is.
     pub metallic: f32,
     /// A value in the range `[0..1]` specifying how rough the surface is.
@@ -33,12 +33,12 @@ pub struct WaterEffect<C: Context> {
     pub lighting_model: LightingModel,
 }
 
-impl<C: Context> Effect<C> for WaterEffect<C> {
+impl Effect for WaterEffect {
     fn fragment_shader_source(
         &self,
-        lights: &[&dyn Light<C>],
-        color_texture: Option<ColorTexture<C>>,
-        depth_texture: Option<DepthTexture<C>>,
+        lights: &[&dyn Light],
+        color_texture: Option<ColorTexture>,
+        depth_texture: Option<DepthTexture>,
     ) -> String {
         format!(
             "{}\n{}\n{}\n{}\n{}\n{}\n{}",
@@ -61,8 +61,8 @@ impl<C: Context> Effect<C> for WaterEffect<C> {
 
     fn id(
         &self,
-        color_texture: Option<ColorTexture<C>>,
-        depth_texture: Option<DepthTexture<C>>,
+        color_texture: Option<ColorTexture>,
+        depth_texture: Option<DepthTexture>,
     ) -> EffectMaterialId {
         EffectMaterialId::WaterEffect(
             color_texture.expect("Must supply a color texture to apply a water effect"),
@@ -79,11 +79,11 @@ impl<C: Context> Effect<C> for WaterEffect<C> {
 
     fn use_uniforms(
         &self,
-        program: &Program<C>,
+        program: &Program,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light<C>],
-        color_texture: Option<ColorTexture<C>>,
-        depth_texture: Option<DepthTexture<C>>,
+        lights: &[&dyn Light],
+        color_texture: Option<ColorTexture>,
+        depth_texture: Option<DepthTexture>,
     ) {
         program.use_uniform_if_required("lightingModel", lighting_model_to_id(self.lighting_model));
         viewer.tone_mapping().use_uniforms(program);
@@ -121,7 +121,7 @@ impl<C: Context> Effect<C> for WaterEffect<C> {
     }
 }
 
-impl<C: Context> Default for WaterEffect<C> {
+impl Default for WaterEffect {
     fn default() -> Self {
         Self {
             background: Background::default(),

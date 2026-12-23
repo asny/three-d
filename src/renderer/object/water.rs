@@ -38,12 +38,12 @@ impl Default for WaveParameters {
 ///
 /// A water geometry with an applied material.
 ///
-pub struct Water<C: Context, M: Material<C>> {
-    patches: Vec<WaterPatch<C>>,
+pub struct Water<M: Material> {
+    patches: Vec<WaterPatch>,
     vertex_distance: f32,
     material: M,
 }
-impl<C: Context, M: Material<C>> Water<C, M> {
+impl<M: Material> Water<M> {
     ///
     /// Constructs a new [Water] object with the given material and at the given height.
     ///
@@ -52,7 +52,7 @@ impl<C: Context, M: Material<C>> Water<C, M> {
     /// The `vertex_distance` is the distance between vertices.
     ///
     pub fn new(
-        context: &C,
+        context: &Context,
         material: M,
         height: f32,
         center: Vec2,
@@ -135,7 +135,7 @@ impl<C: Context, M: Material<C>> Water<C, M> {
         self.patches.iter_mut().for_each(|m| m.animate(time));
     }
 
-    fn indices(context: &C) -> Arc<ElementBuffer<u32, C>> {
+    fn indices(context: &Context) -> Arc<ElementBuffer<u32>> {
         let mut indices: Vec<u32> = Vec::new();
         let stride = VERTICES_PER_SIDE as u32;
         let max = stride - 1;
@@ -152,7 +152,7 @@ impl<C: Context, M: Material<C>> Water<C, M> {
         Arc::new(ElementBuffer::new_with_data(context, &indices))
     }
 
-    fn positions(context: &C, vertex_distance: f32) -> Arc<VertexBuffer<Vec3, C>> {
+    fn positions(context: &Context, vertex_distance: f32) -> Arc<VertexBuffer<Vec3>> {
         let mut data = vec![vec3(0.0, 0.0, 0.0); VERTICES_PER_SIDE * VERTICES_PER_SIDE];
         for r in 0..VERTICES_PER_SIDE {
             for c in 0..VERTICES_PER_SIDE {
@@ -166,37 +166,37 @@ impl<C: Context, M: Material<C>> Water<C, M> {
     }
 }
 
-impl<'a, C: Context, M: Material<C>> IntoIterator for &'a Water<C, M> {
-    type Item = Gm<&'a dyn Geometry<C>, &'a M>;
-    type IntoIter = std::vec::IntoIter<Gm<&'a dyn Geometry<C>, &'a M>>;
+impl<'a, M: Material> IntoIterator for &'a Water<M> {
+    type Item = Gm<&'a dyn Geometry, &'a M>;
+    type IntoIter = std::vec::IntoIter<Gm<&'a dyn Geometry, &'a M>>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.patches
             .iter()
-            .map(|m| Gm::new(m as &dyn Geometry<C>, &self.material))
+            .map(|m| Gm::new(m as &dyn Geometry, &self.material))
             .collect::<Vec<_>>()
             .into_iter()
     }
 }
 
-struct WaterPatch<C: Context> {
-    context: C,
+struct WaterPatch {
+    context: Context,
     time: f32,
     center: Vec3,
     parameters: [WaveParameters; MAX_WAVE_COUNT],
     offset: Vec2,
     size: Vec2,
-    position_buffer: Arc<VertexBuffer<Vec3, C>>,
-    index_buffer: Arc<ElementBuffer<u32, C>>,
+    position_buffer: Arc<VertexBuffer<Vec3>>,
+    index_buffer: Arc<ElementBuffer<u32>>,
 }
 
-impl<C: Context> WaterPatch<C> {
+impl WaterPatch {
     pub fn new(
-        context: &C,
+        context: &Context,
         offset: Vec2,
         size: Vec2,
-        position_buffer: Arc<VertexBuffer<Vec3, C>>,
-        index_buffer: Arc<ElementBuffer<u32, C>>,
+        position_buffer: Arc<VertexBuffer<Vec3>>,
+        index_buffer: Arc<ElementBuffer<u32>>,
     ) -> Self {
         Self {
             context: context.clone(),
@@ -211,8 +211,8 @@ impl<C: Context> WaterPatch<C> {
     }
 }
 
-impl<C: Context> Geometry<C> for WaterPatch<C> {
-    fn draw(&self, viewer: &dyn Viewer, program: &Program<C>, render_states: RenderStates) {
+impl Geometry for WaterPatch {
+    fn draw(&self, viewer: &dyn Viewer, program: &Program, render_states: RenderStates) {
         program.use_uniform(
             "offset",
             self.center + vec3(self.offset.x, 0.0, self.offset.y),
@@ -250,9 +250,9 @@ impl<C: Context> Geometry<C> for WaterPatch<C> {
 
     fn render_with_material(
         &self,
-        material: &dyn Material<C>,
+        material: &dyn Material,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light<C>],
+        lights: &[&dyn Light],
     ) {
         if let Err(e) = render_with_material(&self.context, viewer, &self, material, lights) {
             panic!("{}", e.to_string());
@@ -261,11 +261,11 @@ impl<C: Context> Geometry<C> for WaterPatch<C> {
 
     fn render_with_effect(
         &self,
-        material: &dyn Effect<C>,
+        material: &dyn Effect,
         viewer: &dyn Viewer,
-        lights: &[&dyn Light<C>],
-        color_texture: Option<ColorTexture<C>>,
-        depth_texture: Option<DepthTexture<C>>,
+        lights: &[&dyn Light],
+        color_texture: Option<ColorTexture>,
+        depth_texture: Option<DepthTexture>,
     ) {
         if let Err(e) = render_with_effect(
             &self.context,

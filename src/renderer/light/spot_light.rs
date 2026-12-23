@@ -6,9 +6,9 @@ use crate::renderer::*;
 /// A light which shines from the given position and in the given direction.
 /// The light will cast shadows if you [generate a shadow map](SpotLight::generate_shadow_map).
 ///
-pub struct SpotLight<C: Context> {
-    context: C,
-    shadow_texture: Option<DepthTexture2D<C>>,
+pub struct SpotLight {
+    context: Context,
+    shadow_texture: Option<DepthTexture2D>,
     shadow_matrix: Mat4,
     /// The intensity of the light. This allows for higher intensity than 1 which can be used to simulate high intensity light sources like the sun.
     pub intensity: f32,
@@ -24,17 +24,17 @@ pub struct SpotLight<C: Context> {
     pub attenuation: Attenuation,
 }
 
-impl<C: Context> SpotLight<C> {
+impl SpotLight {
     /// Constructs a new spot light.
     pub fn new(
-        context: &C,
+        context: &Context,
         intensity: f32,
         color: Srgba,
         position: Vec3,
         direction: Vec3,
         cutoff: impl Into<Radians>,
         attenuation: Attenuation,
-    ) -> SpotLight<C> {
+    ) -> SpotLight {
         SpotLight {
             context: context.clone(),
             shadow_texture: None,
@@ -65,7 +65,7 @@ impl<C: Context> SpotLight<C> {
     pub fn generate_shadow_map(
         &mut self,
         texture_size: u32,
-        geometries: impl IntoIterator<Item = impl Geometry<C>> + Clone,
+        geometries: impl IntoIterator<Item = impl Geometry> + Clone,
     ) -> Result<(), RendererError> {
         let position = self.position;
         let target = position + self.direction.normalize();
@@ -134,12 +134,12 @@ impl<C: Context> SpotLight<C> {
     ///
     /// Returns a reference to the shadow map if it has been generated.
     ///
-    pub fn shadow_map(&self) -> Option<&DepthTexture2D<C>> {
+    pub fn shadow_map(&self) -> Option<&DepthTexture2D> {
         self.shadow_texture.as_ref()
     }
 }
 
-impl<C: Context> Light<C> for SpotLight<C> {
+impl Light for SpotLight {
     fn shader_source(&self, i: u32) -> String {
         if self.shadow_texture.is_some() {
             format!(
@@ -201,7 +201,7 @@ impl<C: Context> Light<C> for SpotLight<C> {
                 ", i, i, i, i, i, i, i, i, i, i, i)
         }
     }
-    fn use_uniforms(&self, program: &Program<C>, i: u32) {
+    fn use_uniforms(&self, program: &Program, i: u32) {
         if let Some(ref tex) = self.shadow_texture {
             program.use_depth_texture(&format!("shadowMap{}", i), tex);
             program.use_uniform(&format!("shadowMVP{}", i), self.shadow_matrix);

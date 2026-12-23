@@ -5,13 +5,13 @@ use crate::renderer::*;
 /// A material that renders a [Geometry] in a color defined by multiplying a color with an optional texture and optional per vertex colors.
 /// This material is not affected by lights.
 ///
-#[derive(Clone)]
-pub struct ColorMaterial<C: Context> {
+#[derive(Clone, Default)]
+pub struct ColorMaterial {
     /// Base surface color.
     pub color: Srgba,
     /// An optional texture which is samples using uv coordinates (requires that the [Geometry] supports uv coordinates).
     /// The colors are assumed to be in linear sRGB (`RgbU8`), linear sRGB with an alpha channel (`RgbaU8`) or HDR color space.
-    pub texture: Option<Texture2DRef<C>>,
+    pub texture: Option<Texture2DRef>,
     /// Render states.
     pub render_states: RenderStates,
     /// Whether this material should be treated as a transparent material (An object needs to be rendered differently
@@ -20,24 +20,13 @@ pub struct ColorMaterial<C: Context> {
     pub is_transparent: bool,
 }
 
-impl<C: Context> Default for ColorMaterial<C> {
-    fn default() -> Self {
-        Self {
-            color: Srgba::default(),
-            texture: None,
-            render_states: RenderStates::default(),
-            is_transparent: false,
-        }
-    }
-}
-
-impl<C: Context> ColorMaterial<C> {
+impl ColorMaterial {
     ///
     /// Constructs a new color material from a [CpuMaterial].
     /// Tries to infer whether this material is transparent or opaque from the alpha value of the albedo color and the alpha values in the albedo texture.
     /// Since this is not always correct, it is preferred to use [ColorMaterial::new_opaque] or [ColorMaterial::new_transparent].
     ///
-    pub fn new(context: &C, cpu_material: &CpuMaterial) -> Self {
+    pub fn new(context: &Context, cpu_material: &CpuMaterial) -> Self {
         if super::is_transparent(cpu_material) {
             Self::new_transparent(context, cpu_material)
         } else {
@@ -46,7 +35,7 @@ impl<C: Context> ColorMaterial<C> {
     }
 
     /// Constructs a new opaque color material from a [CpuMaterial].
-    pub fn new_opaque(context: &C, cpu_material: &CpuMaterial) -> Self {
+    pub fn new_opaque(context: &Context, cpu_material: &CpuMaterial) -> Self {
         let texture =
             cpu_material
                 .albedo_texture
@@ -68,7 +57,7 @@ impl<C: Context> ColorMaterial<C> {
     }
 
     /// Constructs a new transparent color material from a [CpuMaterial].
-    pub fn new_transparent(context: &C, cpu_material: &CpuMaterial) -> Self {
+    pub fn new_transparent(context: &Context, cpu_material: &CpuMaterial) -> Self {
         let texture =
             cpu_material
                 .albedo_texture
@@ -94,7 +83,7 @@ impl<C: Context> ColorMaterial<C> {
     }
 
     /// Creates a color material from a [PhysicalMaterial].
-    pub fn from_physical_material(physical_material: &PhysicalMaterial<C>) -> Self {
+    pub fn from_physical_material(physical_material: &PhysicalMaterial) -> Self {
         Self {
             color: physical_material.albedo,
             texture: physical_material.albedo_texture.clone(),
@@ -104,18 +93,18 @@ impl<C: Context> ColorMaterial<C> {
     }
 }
 
-impl<C: Context> FromCpuMaterial<C> for ColorMaterial<C> {
-    fn from_cpu_material(context: &C, cpu_material: &CpuMaterial) -> Self {
+impl FromCpuMaterial for ColorMaterial {
+    fn from_cpu_material(context: &Context, cpu_material: &CpuMaterial) -> Self {
         Self::new(context, cpu_material)
     }
 }
 
-impl<C: Context> Material<C> for ColorMaterial<C> {
+impl Material for ColorMaterial {
     fn id(&self) -> EffectMaterialId {
         EffectMaterialId::ColorMaterial(self.texture.is_some())
     }
 
-    fn fragment_shader_source(&self, _lights: &[&dyn Light<C>]) -> String {
+    fn fragment_shader_source(&self, _lights: &[&dyn Light]) -> String {
         let mut shader = String::new();
         if self.texture.is_some() {
             shader.push_str("#define USE_TEXTURE\nin vec2 uvs;\n");
@@ -126,7 +115,7 @@ impl<C: Context> Material<C> for ColorMaterial<C> {
         shader
     }
 
-    fn use_uniforms(&self, program: &Program<C>, viewer: &dyn Viewer, _lights: &[&dyn Light<C>]) {
+    fn use_uniforms(&self, program: &Program, viewer: &dyn Viewer, _lights: &[&dyn Light]) {
         viewer.color_mapping().use_uniforms(program);
         program.use_uniform("surfaceColor", self.color.to_linear_srgb());
         if let Some(ref tex) = self.texture {

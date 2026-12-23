@@ -12,12 +12,12 @@ pub struct CopyEffect {
     pub blend: Blend,
 }
 
-impl<C: Context> Effect<C> for CopyEffect {
+impl Effect for CopyEffect {
     fn fragment_shader_source(
         &self,
-        _lights: &[&dyn crate::Light<C>],
-        color_texture: Option<ColorTexture<C>>,
-        depth_texture: Option<DepthTexture<C>>,
+        _lights: &[&dyn crate::Light],
+        color_texture: Option<ColorTexture>,
+        depth_texture: Option<DepthTexture>,
     ) -> String {
         format!(
             "{}{}
@@ -51,19 +51,19 @@ impl<C: Context> Effect<C> for CopyEffect {
 
     fn id(
         &self,
-        color_texture: Option<ColorTexture<C>>,
-        depth_texture: Option<DepthTexture<C>>,
+        color_texture: Option<ColorTexture>,
+        depth_texture: Option<DepthTexture>,
     ) -> EffectMaterialId {
         EffectMaterialId::CopyEffect(color_texture, depth_texture)
     }
 
     fn use_uniforms(
         &self,
-        program: &Program<C>,
+        program: &Program,
         _viewer: &dyn Viewer,
-        _lights: &[&dyn crate::Light<C>],
-        color_texture: Option<ColorTexture<C>>,
-        depth_texture: Option<DepthTexture<C>>,
+        _lights: &[&dyn crate::Light],
+        color_texture: Option<ColorTexture>,
+        depth_texture: Option<DepthTexture>,
     ) {
         if let Some(color_texture) = color_texture {
             color_texture.use_uniforms(program);
