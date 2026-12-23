@@ -56,12 +56,17 @@ impl<T: BufferDataType> InstanceBuffer<T> {
     }
 
     ///
-    /// Fills the vertex buffer with the given data starting at the given offset.
+    /// Fills the vertex buffer with the given data starting at the given offset, which is the number of values to skip.
     /// This will increase the size of the buffer if there's not enough room. Otherwise, the size will remain unchanged.
     ///
     pub fn fill_subset(&mut self, offset: u32, data: &[T]) {
-        self.context
-            .write_buffer(BufferTarget::Vertex, &self.id, offset, to_byte_slice(data));
+        let offset_bytes = offset * std::mem::size_of::<T>() as u32;
+        self.context.write_buffer(
+            BufferTarget::Vertex,
+            &self.id,
+            offset_bytes,
+            to_byte_slice(data),
+        );
         self.attribute_count = (offset + data.len() as u32).max(self.attribute_count);
     }
 

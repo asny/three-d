@@ -80,14 +80,15 @@ impl<T: ElementBufferDataType> ElementBuffer<T> {
     }
 
     ///
-    /// Fills the buffer with the given indices starting at the given offset.
+    /// Fills the buffer with the given indices starting at the given offset, which is the number of values to skip.
     /// This will increase the size of the buffer if there's not enough room. Otherwise, the size will remain unchanged.
     ///
     pub fn fill_subset(&mut self, offset: u32, indices: &[T]) {
+        let offset_bytes = offset * std::mem::size_of::<T>() as u32;
         self.context.write_buffer(
             BufferTarget::Element(T::data_type()),
             &self.id,
-            offset,
+            offset_bytes,
             to_byte_slice(indices),
         );
         self.count = (offset + indices.len() as u32).max(self.count);

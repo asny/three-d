@@ -472,8 +472,8 @@ impl WgpuContext {
             BufferTarget::Uniform => wgpu::BufferUsages::UNIFORM,
         };
         let size = match target {
-            // The indices are stored as u16
-            BufferTarget::Element(ComponentType::U8) => 2 * size_bytes as u64,
+            // The indices are stored as u32 since the size and offset of a write must be a multiple of 4 bytes
+            BufferTarget::Element(data_type) => 4 * (size_bytes / data_type.size_in_bytes()) as u64,
             _ => size_bytes as u64,
         };
         self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -498,11 +498,19 @@ impl WgpuContext {
         }
         // The data is written before the commands that are not submitted yet
         self.submit();
-        let (offset, mut data) = if target == BufferTarget::Element(ComponentType::U8) {
-            let data = data.iter().flat_map(|i| (*i as u16).to_ne_bytes());
-            (2 * offset_bytes, Cow::Owned(data.collect::<Vec<_>>()))
-        } else {
-            (offset_bytes, Cow::Borrowed(data))
+        let (offset, mut data) = match target {
+            BufferTarget::Element(data_type @ (ComponentType::U8 | ComponentType::U16)) => {
+                let indices = data
+                    .chunks_exact(data_type.size_in_bytes() as usize)
+                    .flat_map(|index| match index {
+                        [a] => (*a as u32).to_ne_bytes(),
+                        [a, b] => (u16::from_ne_bytes([*a, *b]) as u32).to_ne_bytes(),
+                        _ => unreachable!(),
+                    });
+                let offset = 4 * (offset_bytes / data_type.size_in_bytes());
+                (offset, Cow::Owned(indices.collect::<Vec<_>>()))
+            }
+            _ => (offset_bytes, Cow::Borrowed(data)),
         };
         let alignment = wgpu::COPY_BUFFER_ALIGNMENT as usize;
         if data.len() % alignment != 0 {
@@ -1227,17 +1235,13 @@ impl WgpuContext {
 
         let program = state.current_program().clone();
         let (bindings, bind_group_layout, bind_group) = self.create_bind_group(&state, &program);
-        let index_format = indices.map(|(_, data_type)| match data_type {
-            ComponentType::U8 | ComponentType::U16 => wgpu::IndexFormat::Uint16,
-            ComponentType::U32 => wgpu::IndexFormat::Uint32,
-            _ => panic!("Cannot use {data_type:?} as indices"),
-        });
+        let index_format = wgpu::IndexFormat::Uint32;
         let pipeline = self.pipeline(
             &state,
             &program,
             render_states,
             primitive,
-            index_format,
+            indices.map(|_| index_format),
             bindings,
             &bind_group_layout,
         );
@@ -1262,14 +1266,9 @@ impl WgpuContext {
             pass.set_vertex_buffer(slot as u32, attribute.buffer.slice(..));
         }
         let instances = 0..instance_count.unwrap_or(1);
-        if let (Some((buffer, data_type)), Some(index_format)) = (indices, index_format) {
-            let buffer = buffer.wgpu();
-            let offset = match data_type {
-                ComponentType::U8 => 2 * first as u64,
-                _ => first as u64,
-            };
-            pass.set_index_buffer(buffer.slice(offset..), index_format);
-            pass.draw_indexed(0..count, 0, instances);
+        if let Some((buffer, _)) = indices {
+            pass.set_index_buffer(buffer.wgpu().slice(..), index_format);
+            pass.draw_indexed(first..first + count, 0, instances);
         } else {
             pass.draw(first..first + count, instances);
         }
@@ -1991,6 +1990,48 @@ mod tests {
         let pixels: Vec<[u8; 4]> = target.read();
         assert_eq!(pixels[12], [64; 4]);
         assert_eq!(pixels[14], [128; 4]);
+    }
+
+    #[test]
+    fn subsets_are_offset_by_number_of_values() {
+        let Some(context) = context() else { return };
+        let program = Program::from_source(
+            &context,
+            "in vec3 position; void main() { gl_Position = vec4(position, 1.0); }",
+            "out vec4 color; void main() { color = vec4(0.0, 1.0, 0.0, 1.0); }",
+        )
+        .unwrap();
+        // The last three positions cover the screen
+        let mut positions = VertexBuffer::new_with_data(&context, &[vec3(0.0, 0.0, 0.0); 4]);
+        positions.fill_subset(
+            1,
+            &[
+                vec3(-1.0, -1.0, 0.0),
+                vec3(3.0, -1.0, 0.0),
+                vec3(-1.0, 3.0, 0.0),
+            ],
+        );
+        // Only the last triangle has an area
+        let mut indices = ElementBuffer::new_with_data(&context, &[0u16; 6]);
+        indices.fill_subset(3, &[1, 2, 3]);
+
+        let texture = texture(&context);
+        let target = texture.as_color_target(None);
+        let draw = |first| {
+            target
+                .clear(ClearState::default())
+                .write::<CoreError>(|| {
+                    program.use_vertex_attribute("position", &positions);
+                    let render_states = RenderStates::default();
+                    program.draw_subset_of_elements(render_states, viewport(), &indices, first, 3);
+                    Ok(())
+                })
+                .unwrap()
+                .read::<[u8; 4]>()
+        };
+        let pixels = (SIZE * SIZE) as usize;
+        assert_eq!(draw(0), vec![BLACK; pixels]);
+        assert_eq!(draw(3), vec![GREEN; pixels]);
     }
 
     #[test]

@@ -986,12 +986,19 @@ impl GlowContext {
         let instance_count = draw_call.instance_count.map(|count| count as i32);
         if let Some((buffer, data_type)) = draw_call.indices {
             self.use_index_buffer(Some(buffer));
+            let offset_bytes = first * data_type.size_in_bytes() as i32;
             let data_type = component_type_to_gl(data_type);
             if let Some(instance_count) = instance_count {
-                self.context
-                    .draw_elements_instanced(mode, count, data_type, first, instance_count);
+                self.context.draw_elements_instanced(
+                    mode,
+                    count,
+                    data_type,
+                    offset_bytes,
+                    instance_count,
+                );
             } else {
-                self.context.draw_elements(mode, count, data_type, first);
+                self.context
+                    .draw_elements(mode, count, data_type, offset_bytes);
             }
             self.use_index_buffer(None);
         } else if let Some(instance_count) = instance_count {

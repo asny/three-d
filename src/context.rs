@@ -57,6 +57,16 @@ pub enum ComponentType {
     F32,
 }
 
+impl ComponentType {
+    pub(crate) fn size_in_bytes(&self) -> u32 {
+        match self {
+            Self::U8 | Self::I8 => 1,
+            Self::U16 | Self::I16 | Self::F16 => 2,
+            Self::U32 | Self::I32 | Self::F32 => 4,
+        }
+    }
+}
+
 ///
 /// A backend-neutral description of the pixel format of a texture. Each backend maps this to its
 /// own representation (GL internal/format/type enums or a [wgpu::TextureFormat]).
@@ -302,7 +312,7 @@ pub struct DrawCall<'a> {
     pub primitive: Primitive,
     /// The indices and the type of them, or `None` to use the vertices in the order they are defined.
     pub indices: Option<(&'a Buffer, ComponentType)>,
-    /// The first vertex to draw or, if `indices` is specified, the offset in bytes into the index buffer.
+    /// The first vertex or, if `indices` is specified, the first index to draw.
     pub first: u32,
     /// The number of vertices or, if `indices` is specified, the number of indices to draw.
     pub count: u32,

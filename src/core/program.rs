@@ -339,7 +339,7 @@ impl Program {
 
     ///
     /// Draws a subset of the triangles defined by the given [ElementBuffer] with the given render states and viewport using this shader program.
-    /// The number of vertices to draw is defined by the `count` parameter.
+    /// The `first` parameter is the first index in the element buffer to use and the number of indices to use is defined by the `count` parameter.
     /// Requires that all attributes and uniforms have been defined using the use_attribute and use_uniform methods.
     /// If you do not want to use an [ElementBuffer], see [Program::draw_arrays].
     ///
