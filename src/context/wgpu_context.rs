@@ -1,6 +1,7 @@
 use super::*;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 use wgpu::util::DeviceExt;
 
@@ -108,6 +109,61 @@ impl WgpuAttachment {
 
     fn height(&self) -> u32 {
         (self.texture.height() >> self.level).max(1)
+    }
+}
+
+/// Pixels that are being copied to a buffer.
+#[derive(Clone, Debug)]
+pub struct WgpuPixelRead {
+    buffer: wgpu::Buffer,
+    /// Whether the buffer can be read.
+    mapped: Arc<AtomicBool>,
+    area: ScissorBox,
+    format: PixelFormat,
+    data_type: ComponentType,
+    /// The part of the source that is copied to the buffer.
+    source_area: ScissorBox,
+    source_format: wgpu::TextureFormat,
+}
+
+impl WgpuPixelRead {
+    /// Converts the content of the buffer to the requested format. Pixels outside of the source are zero.
+    fn pixels(&self) -> Vec<u8> {
+        let data = self.buffer.get_mapped_range(..);
+        let source_bytes = bytes_per_pixel(self.source_format) as usize;
+        let bytes_per_row = bytes_per_row(self.source_area.width, self.source_format) as usize;
+        let channels = self.format.channels() as usize;
+        let bytes_per_component = self.data_type.size_in_bytes() as usize;
+        let ScissorBox {
+            x,
+            y,
+            width,
+            height,
+        } = self.area;
+        let mut pixels =
+            vec![0u8; width as usize * height as usize * channels * bytes_per_component];
+        let copied = self.area.intersection(self.source_area);
+        for row in copied.y..copied.y + copied.height as i32 {
+            for column in copied.x..copied.x + copied.width as i32 {
+                let source = (row - self.source_area.y) as usize * bytes_per_row
+                    + (column - self.source_area.x) as usize * source_bytes;
+                let color = decode_pixel(self.source_format, &data[source..source + source_bytes]);
+                let pixel = (row - y) as usize * width as usize + (column - x) as usize;
+                for (channel, value) in color.into_iter().enumerate().take(channels) {
+                    let start = (pixel * channels + channel) * bytes_per_component;
+                    let output = &mut pixels[start..start + bytes_per_component];
+                    match self.data_type {
+                        ComponentType::U8 => output[0] = (value * 255.0).round() as u8,
+                        ComponentType::F16 => {
+                            output.copy_from_slice(&crate::core::f16::from_f32(value).to_ne_bytes())
+                        }
+                        ComponentType::F32 => output.copy_from_slice(&value.to_ne_bytes()),
+                        _ => panic!("Cannot read pixels as {:?}", self.data_type),
+                    }
+                }
+            }
+        }
+        pixels
     }
 }
 
@@ -848,17 +904,10 @@ impl WgpuContext {
 
     pub(super) unsafe fn read_pixels(
         &self,
-        x: i32,
-        y: i32,
-        width: i32,
-        height: i32,
+        area: ScissorBox,
         format: PixelFormat,
         data_type: ComponentType,
-        pixels: &mut [u8],
-    ) {
-        if cfg!(target_arch = "wasm32") {
-            panic!("Reading from a render target is not supported on web with the wgpu backend");
-        }
+    ) -> WgpuPixelRead {
         let mut state = self.state.write().unwrap();
         let is_depth = format == PixelFormat::DepthComponent;
         let source = if is_depth {
@@ -891,98 +940,81 @@ impl WgpuContext {
             self.resolve(encoder, &source)
         };
 
-        // It is only possible to copy all of a depth texture
-        let clip = |start: i32, size: i32, max: u32| {
-            if is_depth {
-                (0, max as i32)
-            } else {
-                let min = start.clamp(0, max as i32);
-                (min, (start + size).clamp(min, max as i32) - min)
-            }
+        let all = ScissorBox::new_at_origo(source.width(), source.height());
+        let source_area = if is_depth {
+            all
+        } else {
+            area.intersection(all)
         };
-        let (source_x, source_width) = clip(x, width, source.width());
-        let (source_y, source_height) = clip(y, height, source.height());
-        if source_width == 0 || source_height == 0 {
-            return;
-        }
         let source_format = source.texture.format();
-        let source_bytes = source_format
-            .block_copy_size(None)
-            .expect("Reading from this texture format is not supported");
-        let bytes_per_row = (source_width as u32 * source_bytes)
-            .next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let bytes_per_row = bytes_per_row(source_area.width, source_format);
+        let size = bytes_per_row as u64 * source_area.height as u64;
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
-            size: bytes_per_row as u64 * source_height as u64,
+            size: size.max(wgpu::COPY_BUFFER_ALIGNMENT),
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo {
-                texture: &source.texture,
-                mip_level: source.level,
-                origin: wgpu::Origin3d {
-                    x: source_x as u32,
-                    y: source_y as u32,
-                    z: source.layer,
+        if size > 0 {
+            encoder.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &source.texture,
+                    mip_level: source.level,
+                    origin: wgpu::Origin3d {
+                        x: source_area.x as u32,
+                        y: source_area.y as u32,
+                        z: source.layer,
+                    },
+                    aspect: wgpu::TextureAspect::All,
                 },
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(bytes_per_row),
-                    rows_per_image: None,
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &buffer,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(bytes_per_row),
+                        rows_per_image: None,
+                    },
                 },
-            },
-            wgpu::Extent3d {
-                width: source_width as u32,
-                height: source_height as u32,
-                depth_or_array_layers: 1,
-            },
-        );
+                wgpu::Extent3d {
+                    width: source_area.width,
+                    height: source_area.height,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
         self.submit_state(&mut state);
-        buffer.map_async(wgpu::MapMode::Read, .., |result| {
-            result.expect("Failed reading from the GPU")
+        let mapped = Arc::new(AtomicBool::new(false));
+        buffer.map_async(wgpu::MapMode::Read, .., {
+            let mapped = mapped.clone();
+            move |result| mapped.store(result.is_ok(), Ordering::Release)
         });
+        WgpuPixelRead {
+            buffer,
+            mapped,
+            area,
+            format,
+            data_type,
+            source_area,
+            source_format,
+        }
+    }
+
+    pub(super) fn get_pixels(&self, read: &WgpuPixelRead) -> Option<Vec<u8>> {
+        self.device
+            .poll(wgpu::PollType::Poll)
+            .expect("Failed reading from the GPU");
+        read.mapped.load(Ordering::Acquire).then(|| read.pixels())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn wait_for_pixels(&self, read: &WgpuPixelRead) -> Vec<u8> {
         self.device
             .poll(wgpu::PollType::wait_indefinitely())
             .expect("Failed reading from the GPU");
-
-        let data = buffer.get_mapped_range(..);
-        let channels = match format {
-            PixelFormat::R | PixelFormat::DepthComponent => 1,
-            PixelFormat::Rg => 2,
-            PixelFormat::Rgb => 3,
-            PixelFormat::Rgba => 4,
-        };
-        let bytes_per_component = match data_type {
-            ComponentType::U8 => 1,
-            ComponentType::F16 => 2,
-            ComponentType::F32 => 4,
-            _ => panic!("Cannot read pixels as {data_type:?}"),
-        };
-        for row in y.max(source_y)..(y + height).min(source_y + source_height) {
-            for column in x.max(source_x)..(x + width).min(source_x + source_width) {
-                let source = (row - source_y) as usize * bytes_per_row as usize
-                    + (column - source_x) as usize * source_bytes as usize;
-                let color =
-                    decode_pixel(source_format, &data[source..source + source_bytes as usize]);
-                let pixel = (row - y) as usize * width as usize + (column - x) as usize;
-                for (channel, value) in color.into_iter().enumerate().take(channels) {
-                    let start = (pixel * channels + channel) * bytes_per_component;
-                    let output = &mut pixels[start..start + bytes_per_component];
-                    match data_type {
-                        ComponentType::U8 => output[0] = (value * 255.0).round() as u8,
-                        ComponentType::F16 => {
-                            output.copy_from_slice(&crate::core::f16::from_f32(value).to_ne_bytes())
-                        }
-                        _ => output.copy_from_slice(&value.to_ne_bytes()),
-                    }
-                }
-            }
+        if !read.mapped.load(Ordering::Acquire) {
+            panic!("Failed reading from the GPU");
         }
+        read.pixels()
     }
 
     pub(super) unsafe fn blit_framebuffer(
@@ -1573,6 +1605,17 @@ fn add_alpha(format: TextureFormat, data: &[u8]) -> Cow<'_, [u8]> {
     )
 }
 
+fn bytes_per_pixel(format: wgpu::TextureFormat) -> u32 {
+    format
+        .block_copy_size(None)
+        .expect("Reading from this texture format is not supported")
+}
+
+/// The number of bytes in each row when copying a texture of the given width to a buffer.
+fn bytes_per_row(width: u32, format: wgpu::TextureFormat) -> u32 {
+    (width * bytes_per_pixel(format)).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+}
+
 fn decode_pixel(format: wgpu::TextureFormat, data: &[u8]) -> [f32; 4] {
     let bytes_per_component = match format {
         wgpu::TextureFormat::R8Unorm
@@ -1798,6 +1841,7 @@ mod tests {
             })
             .unwrap()
             .read()
+            .wait()
     }
 
     #[test]
@@ -1847,10 +1891,10 @@ mod tests {
             .unwrap();
 
         let half = (SIZE * SIZE / 2) as usize;
-        let color: Vec<[u8; 4]> = target.read_color();
+        let color: Vec<[u8; 4]> = target.read_color().wait();
         assert_eq!(color[..half], vec![BLACK; half]);
         assert_eq!(color[half..], vec![RED; half]);
-        let depth = target.read_depth();
+        let depth = target.read_depth().wait();
         assert_eq!(depth[..half], vec![0.25; half]);
         assert_eq!(depth[half..], vec![1.0; half]);
     }
@@ -1861,8 +1905,8 @@ mod tests {
         context.wgpu().unwrap().resize_screen(SIZE, SIZE, 1);
         let screen = RenderTarget::screen(&context, SIZE, SIZE);
         let pixels = (SIZE * SIZE) as usize;
-        assert_eq!(screen.read_color::<[u8; 4]>(), vec![BLACK; pixels]);
-        assert_eq!(screen.read_depth(), vec![1.0; pixels]);
+        assert_eq!(screen.read_color::<[u8; 4]>().wait(), vec![BLACK; pixels]);
+        assert_eq!(screen.read_depth().wait(), vec![1.0; pixels]);
     }
 
     #[test]
@@ -1899,9 +1943,12 @@ mod tests {
         image.fill_partially(scissor_box, &[RED, GREEN]);
 
         let target = image.as_color_target(None);
-        assert_eq!(target.read_partially::<[u8; 4]>(scissor_box), [RED, GREEN]);
+        assert_eq!(
+            target.read_partially::<[u8; 4]>(scissor_box).wait(),
+            [RED, GREEN]
+        );
         // The last two rows of the image are the bottom rows
-        let pixels: Vec<[u8; 4]> = target.read();
+        let pixels: Vec<[u8; 4]> = target.read().wait();
         assert_eq!(pixels[..8], [BLACK; 8]);
         assert_eq!(pixels[8..12], [BLACK, RED, BLACK, BLACK]);
         assert_eq!(pixels[12..], [BLACK, GREEN, BLACK, BLACK]);
@@ -1946,7 +1993,7 @@ mod tests {
         target.clear(ClearState::color(0.0, 1.0, 0.0, 1.0));
         let bottom_left = ScissorBox::new_at_origo(1, 1);
         target.clear_partially(bottom_left, ClearState::color(1.0, 0.0, 0.0, 1.0));
-        let pixels: Vec<[u8; 4]> = target.read();
+        let pixels: Vec<[u8; 4]> = target.read().wait();
         let bottom_left = (SIZE * (SIZE - 1)) as usize;
         assert_eq!(pixels[bottom_left], RED);
         assert_eq!(pixels.iter().filter(|p| **p == GREEN).count(), 15);
@@ -1956,7 +2003,7 @@ mod tests {
             blue: Some(1.0),
             ..ClearState::none()
         });
-        let pixels: Vec<[u8; 4]> = target.read();
+        let pixels: Vec<[u8; 4]> = target.read().wait();
         assert_eq!(pixels[bottom_left], [255, 0, 255, 255]);
         assert_eq!(pixels[0], BLUE);
     }
@@ -1996,7 +2043,7 @@ mod tests {
             })
             .unwrap();
         // The bottom row where only the right half is covered by both triangles
-        let pixels: Vec<[u8; 4]> = target.read();
+        let pixels: Vec<[u8; 4]> = target.read().wait();
         assert_eq!(pixels[12], [64; 4]);
         assert_eq!(pixels[14], [128; 4]);
     }
@@ -2037,6 +2084,7 @@ mod tests {
                 })
                 .unwrap()
                 .read::<[u8; 4]>()
+                .wait()
         };
         let pixels = (SIZE * SIZE) as usize;
         assert_eq!(draw(0), vec![BLACK; pixels]);
@@ -2049,8 +2097,56 @@ mod tests {
         let target = ColorTargetMultisample::<[u8; 4]>::new(&context, SIZE, SIZE, 4);
         target.clear(ClearState::color(0.0, 0.0, 1.0, 1.0));
         let texture = target.resolve();
-        let pixels: Vec<[u8; 4]> = texture.as_color_target(None).read();
+        let pixels: Vec<[u8; 4]> = texture.as_color_target(None).read().wait();
         assert_eq!(pixels, vec![BLUE; pixels.len()]);
+    }
+
+    #[test]
+    fn rays_hit_the_closest_instance() {
+        use crate::renderer::*;
+        let Some(context) = context() else { return };
+        let square = CpuMesh::square();
+        let far = InstancedMesh::new(
+            &context,
+            &Instances {
+                transformations: [-3.0, 0.0]
+                    .map(|x| Mat4::from_translation(vec3(x, 0.0, -2.0)))
+                    .to_vec(),
+                ..Default::default()
+            },
+            &square,
+        );
+        let mut near = InstancedMesh::new(
+            &context,
+            &Instances {
+                transformations: [3.0, -3.0, 0.0]
+                    .map(|x| Mat4::from_translation(vec3(x, 0.0, 0.0)))
+                    .to_vec(),
+                ..Default::default()
+            },
+            &square,
+        );
+        let intersect = |near: &InstancedMesh| {
+            let direction = vec3(0.0, 0.0, -1.0);
+            ray_intersect(
+                &context,
+                vec3(0.0, 0.0, 2.0),
+                direction,
+                10.0,
+                [&far, near],
+                Cull::None,
+            )
+            .unwrap()
+            .wait()
+        };
+        let hit = intersect(&near).unwrap();
+        assert_eq!((hit.geometry_id, hit.instance_id), (1, 2));
+        assert!(hit.position.distance(vec3(0.0, 0.0, 0.0)) < 0.001);
+
+        near.set_transformation(Mat4::from_translation(vec3(0.0, 10.0, 0.0)));
+        let hit = intersect(&near).unwrap();
+        assert_eq!((hit.geometry_id, hit.instance_id), (0, 1));
+        assert!(hit.position.distance(vec3(0.0, 0.0, -2.0)) < 0.001);
     }
 
     #[test]

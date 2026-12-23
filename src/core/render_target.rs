@@ -14,6 +14,10 @@ mod depth_target;
 #[doc(inline)]
 pub use depth_target::*;
 
+mod pending_pixels;
+#[doc(inline)]
+pub use pending_pixels::*;
+
 mod multisample;
 #[doc(inline)]
 pub use multisample::*;
@@ -131,8 +135,8 @@ impl<'a> RenderTarget<'a> {
     }
 
     ///
-    /// Returns the colors of the pixels in this render target.
-    /// The number of channels per pixel and the data format for each channel returned from this function is specified by the generic parameter `T`.
+    /// Reads the colors of the pixels in this render target.
+    /// The number of channels per pixel and the data format for each channel is specified by the generic parameter `T`.
     ///
     /// **Note:**
     /// The base type of the generic parameter `T` must match the base type of the render target, for example if the render targets base type is `u8`, the base type of `T` must also be `u8`.
@@ -142,13 +146,13 @@ impl<'a> RenderTarget<'a> {
     /// - Unsigned byte RGBA (Specify `T` as either `Vec4<u8>` or `[u8; 4]`) which works with any render target using `u8` as its base type.
     /// - 32-bit float RGBA (Specify `T` as either `Vec4<f32>` or `[f32; 4]`) which works with any render target using `f16` or `f32` as its base type.
     ///
-    pub fn read_color<T: TextureDataType>(&self) -> Vec<T> {
+    pub fn read_color<T: TextureDataType>(&self) -> PendingPixels<T> {
         self.read_color_partially(self.scissor_box())
     }
 
     ///
-    /// Returns the colors of the pixels in this render target inside the given scissor box.
-    /// The number of channels per pixel and the data format for each channel returned from this function is specified by the generic parameter `T`.
+    /// Reads the colors of the pixels in this render target inside the given scissor box.
+    /// The number of channels per pixel and the data format for each channel is specified by the generic parameter `T`.
     ///
     /// **Note:**
     /// The base type of the generic parameter `T` must match the base type of the render target, for example if the render targets base type is `u8`, the base type of `T` must also be `u8`.
@@ -158,77 +162,52 @@ impl<'a> RenderTarget<'a> {
     /// - Unsigned byte RGBA (Specify `T` as either `Vec4<u8>` or `[u8; 4]`) which works with any render target using `u8` as its base type.
     /// - 32-bit float RGBA (Specify `T` as either `Vec4<f32>` or `[f32; 4]`) which works with any render target using `f16` or `f32` as its base type.
     ///
-    pub fn read_color_partially<T: TextureDataType>(&self, scissor_box: ScissorBox) -> Vec<T> {
+    pub fn read_color_partially<T: TextureDataType>(
+        &self,
+        scissor_box: ScissorBox,
+    ) -> PendingPixels<T> {
         if self.id.is_some() && self.color.is_none() {
             panic!("Cannot read color from a render target without a color target");
         }
         let format = format_from_data_type::<T>();
-        let data_type = T::data_type();
 
         // On web, the read format needs to be RGBA and f16 is not supported (see https://webglfundamentals.org/webgl/lessons/webgl-readpixels.html).
         #[cfg(target_arch = "wasm32")]
         if format != PixelFormat::Rgba
-            || !(data_type == ComponentType::U8 || data_type == ComponentType::F32)
+            || !matches!(T::data_type(), ComponentType::U8 | ComponentType::F32)
         {
             panic!("Only the texture data types `Vec4<T>` and `[T; 4]` where `T` is either `u8` or `f32` are supported when reading color from a render target on web.");
         }
 
         self.bind(FramebufferTarget::Draw);
         self.bind(FramebufferTarget::Read);
-        let data_size = std::mem::size_of::<T>();
-        let mut bytes =
-            vec![0u8; scissor_box.width as usize * scissor_box.height as usize * data_size];
-        unsafe {
-            self.context.read_pixels(
-                scissor_box.x,
-                scissor_box.y,
-                scissor_box.width as i32,
-                scissor_box.height as i32,
-                format,
-                data_type,
-                &mut bytes,
-            );
-        }
-        let mut pixels = from_byte_slice(&bytes).to_vec();
-        flip_y(
-            &mut pixels,
-            scissor_box.width as usize,
-            scissor_box.height as usize,
-        );
-        pixels
+        PendingPixels::new(&self.context, scissor_box, format, true)
     }
 
     ///
-    /// Returns the depth values in this render target.
+    /// Reads the depth values in this render target.
     ///
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn read_depth(&self) -> Vec<f32> {
+    pub fn read_depth(&self) -> PendingPixels<f32> {
         self.read_depth_partially(self.scissor_box())
     }
 
     ///
-    /// Returns the depth values in this render target inside the given scissor box.
+    /// Reads the depth values in this render target inside the given scissor box.
     ///
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn read_depth_partially(&self, scissor_box: ScissorBox) -> Vec<f32> {
+    pub fn read_depth_partially(&self, scissor_box: ScissorBox) -> PendingPixels<f32> {
         if self.id.is_some() && self.depth.is_none() {
             panic!("cannot read depth from a render target without a depth target");
         }
         self.bind(FramebufferTarget::Draw);
         self.bind(FramebufferTarget::Read);
-        let mut pixels = vec![0u8; scissor_box.width as usize * scissor_box.height as usize * 4];
-        unsafe {
-            self.context.read_pixels(
-                scissor_box.x,
-                scissor_box.y,
-                scissor_box.width as i32,
-                scissor_box.height as i32,
-                PixelFormat::DepthComponent,
-                ComponentType::F32,
-                &mut pixels,
-            );
-        }
-        from_byte_slice(&pixels).to_vec()
+        PendingPixels::new(
+            &self.context,
+            scissor_box,
+            PixelFormat::DepthComponent,
+            false,
+        )
     }
 
     ///

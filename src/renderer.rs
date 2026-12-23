@@ -577,7 +577,9 @@ pub fn cmp_render_order(
 /// Finds the closest intersection between a ray from the given camera in the given pixel coordinate and the given geometries.
 /// The pixel coordinate must be in physical pixels, where (viewport.x, viewport.y) indicate the bottom left corner of the viewport
 /// and (viewport.x + viewport.width, viewport.y + viewport.height) indicate the top right corner.
-/// Returns ```None``` if no geometry was hit between the near (`z_near`) and far (`z_far`) plane for this camera.
+/// The result is `None` if no geometry was hit between the near (`z_near`) and far (`z_far`) plane for this camera.
+///
+/// This does not wait for the GPU, see [PendingIntersection] for how to get the result.
 ///
 pub fn pick(
     context: &Context,
@@ -585,7 +587,7 @@ pub fn pick(
     pixel: impl Into<PhysicalPoint> + Copy,
     geometries: impl IntoIterator<Item = impl Geometry>,
     culling: Cull,
-) -> Result<Option<IntersectionResult>, RendererError> {
+) -> Result<PendingIntersection, RendererError> {
     let pos = camera.position_at_pixel(pixel);
     let dir = camera.view_direction_at_pixel(pixel);
     ray_intersect(
@@ -611,8 +613,45 @@ pub struct IntersectionResult {
 }
 
 ///
+/// An intersection test that is being computed on the GPU, see [pick] and [ray_intersect].
+///
+/// The result usually arrives one or more frames later.
+/// Keep this and call [PendingIntersection::get] each frame until the result has arrived.
+///
+pub struct PendingIntersection {
+    pixels: PendingPixels<[f32; 4]>,
+    position: Vec3,
+    direction: Vec3,
+    max_depth: f32,
+}
+
+impl PendingIntersection {
+    ///
+    /// Returns the result if it has arrived from the GPU, otherwise `None`.
+    /// The result is `Some(None)` if no geometry was hit.
+    ///
+    pub fn get(&self) -> Option<Option<IntersectionResult>> {
+        self.pixels.get().map(|pixels| {
+            intersection_result(pixels[0], self.position, self.direction, self.max_depth)
+        })
+    }
+
+    ///
+    /// Waits for the result to arrive from the GPU. This can be slow, so use [PendingIntersection::get] while rendering.
+    /// Returns `None` if no geometry was hit.
+    ///
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn wait(self) -> Option<IntersectionResult> {
+        let pixel = self.pixels.wait()[0];
+        intersection_result(pixel, self.position, self.direction, self.max_depth)
+    }
+}
+
+///
 /// Finds the closest intersection between a ray starting at the given position in the given direction and the given geometries.
-/// Returns ```None``` if no geometry was hit before the given maximum depth.
+/// The result is `None` if no geometry was hit before the given maximum depth.
+///
+/// This does not wait for the GPU, see [PendingIntersection] for how to get the result.
 ///
 pub fn ray_intersect(
     context: &Context,
@@ -621,7 +660,7 @@ pub fn ray_intersect(
     max_depth: f32,
     geometries: impl IntoIterator<Item = impl Geometry>,
     culling: Cull,
-) -> Result<Option<IntersectionResult>, RendererError> {
+) -> Result<PendingIntersection, RendererError> {
     use crate::core::*;
     let viewport = Viewport::new_at_origo(1, 1);
     let up = if direction.dot(vec3(1.0, 0.0, 0.0)).abs() > 0.99 {
@@ -659,7 +698,7 @@ pub fn ray_intersect(
         ..Default::default()
     };
     material.render_states.cull = culling;
-    let result = RenderTarget::new(
+    let pixels = RenderTarget::new(
         texture.as_color_target(None),
         depth_texture.as_depth_target(),
     )
@@ -671,17 +710,27 @@ pub fn ray_intersect(
         }
         Ok(())
     })?
-    .read_color::<[f32; 4]>()[0];
-    let depth = result[0];
-    if depth < 1.0 {
-        Ok(Some(IntersectionResult {
-            position: position + direction * depth * max_depth,
-            geometry_id: result[1].to_bits(),
-            instance_id: result[2].to_bits(),
-        }))
-    } else {
-        Ok(None)
-    }
+    .read_color();
+    Ok(PendingIntersection {
+        pixels,
+        position,
+        direction,
+        max_depth,
+    })
+}
+
+fn intersection_result(
+    pixel: [f32; 4],
+    position: Vec3,
+    direction: Vec3,
+    max_depth: f32,
+) -> Option<IntersectionResult> {
+    let depth = pixel[0];
+    (depth < 1.0).then(|| IntersectionResult {
+        position: position + direction * depth * max_depth,
+        geometry_id: pixel[1].to_bits(),
+        instance_id: pixel[2].to_bits(),
+    })
 }
 
 struct GeometryPassCamera<T>(T);

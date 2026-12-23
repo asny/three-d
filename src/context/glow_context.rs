@@ -13,6 +13,14 @@ pub struct GlowContext {
     vao: glow::VertexArray,
 }
 
+/// Pixels that are being copied to a buffer.
+#[derive(Clone, Debug)]
+pub struct GlowPixelRead {
+    buffer: glow::Buffer,
+    fence: glow::Fence,
+    size_bytes: u32,
+}
+
 fn shader_compilation_error(typ: &str, log: String, source: &str) -> CoreError {
     let lines: Vec<String> = source
         .lines()
@@ -739,23 +747,91 @@ impl GlowContext {
 
     pub(super) unsafe fn read_pixels(
         &self,
-        x: i32,
-        y: i32,
-        width: i32,
-        height: i32,
+        area: ScissorBox,
         format: PixelFormat,
         data_type: ComponentType,
-        pixels: &mut [u8],
-    ) {
+    ) -> GlowPixelRead {
+        let size_bytes = area.width * area.height * format.channels() * data_type.size_in_bytes();
+        let buffer = self
+            .context
+            .create_buffer()
+            .expect("Failed creating buffer");
+        self.context
+            .bind_buffer(glow::PIXEL_PACK_BUFFER, Some(buffer));
+        self.context.buffer_data_size(
+            glow::PIXEL_PACK_BUFFER,
+            size_bytes as i32,
+            glow::STREAM_READ,
+        );
         self.context.read_pixels(
-            x,
-            y,
-            width,
-            height,
+            area.x,
+            area.y,
+            area.width as i32,
+            area.height as i32,
             pixel_format_to_gl(format),
             component_type_to_gl(data_type),
-            glow::PixelPackData::Slice(Some(pixels)),
+            glow::PixelPackData::BufferOffset(0),
         );
+        self.context.bind_buffer(glow::PIXEL_PACK_BUFFER, None);
+        let fence = self
+            .context
+            .fence_sync(glow::SYNC_GPU_COMMANDS_COMPLETE, 0)
+            .expect("Failed creating fence");
+        GlowPixelRead {
+            buffer,
+            fence,
+            size_bytes,
+        }
+    }
+
+    pub(super) fn get_pixels(&self, read: &GlowPixelRead) -> Option<Vec<u8>> {
+        let status = unsafe {
+            self.context
+                .client_wait_sync(read.fence, glow::SYNC_FLUSH_COMMANDS_BIT, 0)
+        };
+        matches!(status, glow::ALREADY_SIGNALED | glow::CONDITION_SATISFIED)
+            .then(|| self.wait_for_pixels(read))
+    }
+
+    pub(super) fn wait_for_pixels(&self, read: &GlowPixelRead) -> Vec<u8> {
+        if read.size_bytes == 0 {
+            return Vec::new();
+        }
+        unsafe {
+            self.context
+                .bind_buffer(glow::PIXEL_PACK_BUFFER, Some(read.buffer));
+            #[cfg(target_arch = "wasm32")]
+            let bytes = {
+                let mut bytes = vec![0u8; read.size_bytes as usize];
+                self.context
+                    .get_buffer_sub_data(glow::PIXEL_PACK_BUFFER, 0, &mut bytes);
+                bytes
+            };
+            #[cfg(not(target_arch = "wasm32"))]
+            let bytes = {
+                let data = self.context.map_buffer_range(
+                    glow::PIXEL_PACK_BUFFER,
+                    0,
+                    read.size_bytes as i32,
+                    glow::MAP_READ_BIT,
+                );
+                if data.is_null() {
+                    panic!("Failed reading from the GPU");
+                }
+                let bytes = std::slice::from_raw_parts(data, read.size_bytes as usize).to_vec();
+                self.context.unmap_buffer(glow::PIXEL_PACK_BUFFER);
+                bytes
+            };
+            self.context.bind_buffer(glow::PIXEL_PACK_BUFFER, None);
+            bytes
+        }
+    }
+
+    pub(super) fn delete_pixel_read(&self, read: &GlowPixelRead) {
+        unsafe {
+            self.context.delete_buffer(read.buffer);
+            self.context.delete_sync(read.fence);
+        }
     }
 
     pub(super) unsafe fn blit_framebuffer(

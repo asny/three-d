@@ -102,18 +102,18 @@ impl<'a> DepthTarget<'a> {
     }
 
     ///
-    /// Returns the depth values in this depth target.
+    /// Reads the depth values in this depth target.
     ///
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn read(&self) -> Vec<f32> {
+    pub fn read(&self) -> PendingPixels<f32> {
         self.read_partially(self.scissor_box())
     }
 
     ///
-    /// Returns the depth values in this depth target inside the given scissor box.
+    /// Reads the depth values in this depth target inside the given scissor box.
     ///
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn read_partially(&self, scissor_box: ScissorBox) -> Vec<f32> {
+    pub fn read_partially(&self, scissor_box: ScissorBox) -> PendingPixels<f32> {
         self.as_render_target().read_depth_partially(scissor_box)
     }
 

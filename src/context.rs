@@ -151,6 +151,17 @@ pub enum PixelFormat {
     DepthComponent,
 }
 
+impl PixelFormat {
+    fn channels(&self) -> u32 {
+        match self {
+            Self::R | Self::DepthComponent => 1,
+            Self::Rg => 2,
+            Self::Rgb => 3,
+            Self::Rgba => 4,
+        }
+    }
+}
+
 ///
 /// A texture "target": either the type of a texture (used when binding, generating mip maps or
 /// setting sampling parameters) or a specific cube map face (used when attaching a single face to a
@@ -385,6 +396,10 @@ handle!(
 handle!(
     /// The location of a uniform in a [Program].
     UniformLocation, glow::UniformLocation, WgpuUniformLocation
+);
+handle!(
+    /// Pixels that are being read from a frame buffer.
+    PixelRead, GlowPixelRead, WgpuPixelRead
 );
 
 ///
@@ -941,27 +956,50 @@ impl Context {
         }
     }
 
-    /// Reads pixels from the currently bound frame buffer into the given byte slice.
-    #[allow(clippy::too_many_arguments)]
+    /// Starts reading the pixels inside the given area of the current read frame buffer without waiting for the GPU.
     pub unsafe fn read_pixels(
         &self,
-        x: i32,
-        y: i32,
-        width: i32,
-        height: i32,
+        area: ScissorBox,
         format: PixelFormat,
         data_type: ComponentType,
-        pixels: &mut [u8],
-    ) {
+    ) -> PixelRead {
         match self {
             #[cfg(feature = "glow")]
-            Self::Glow(context) => {
-                context.read_pixels(x, y, width, height, format, data_type, pixels)
-            }
+            Self::Glow(context) => PixelRead::Glow(context.read_pixels(area, format, data_type)),
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => {
-                context.read_pixels(x, y, width, height, format, data_type, pixels)
-            }
+            Self::Wgpu(context) => PixelRead::Wgpu(context.read_pixels(area, format, data_type)),
+        }
+    }
+
+    /// Returns the bytes of the pixels, starting with the bottom row, or `None` if they have not arrived from the GPU yet.
+    pub fn get_pixels(&self, read: &PixelRead) -> Option<Vec<u8>> {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.get_pixels(read.glow()),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => context.get_pixels(read.wgpu()),
+        }
+    }
+
+    /// Same as [Context::get_pixels] except that it waits for the pixels to arrive.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn wait_for_pixels(&self, read: &PixelRead) -> Vec<u8> {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.wait_for_pixels(read.glow()),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => context.wait_for_pixels(read.wgpu()),
+        }
+    }
+
+    /// Deletes the given pixel read, whether or not the pixels have arrived.
+    pub fn delete_pixel_read(&self, read: &PixelRead) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.delete_pixel_read(read.glow()),
+            // The resources are deleted when they are dropped
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(_) => {}
         }
     }
 
