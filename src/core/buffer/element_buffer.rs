@@ -42,7 +42,7 @@ impl<T: ElementBufferDataType> ElementBuffer<T> {
     /// Creates a new empty element buffer.
     ///
     pub fn new(context: &Context) -> Self {
-        let id = context.create_buffer(BufferTarget::Element, 0, false);
+        let id = context.create_buffer(BufferTarget::Element(T::data_type()), 0, false);
         Self {
             context: context.clone(),
             id,
@@ -69,9 +69,11 @@ impl<T: ElementBufferDataType> ElementBuffer<T> {
     pub fn fill(&mut self, indices: &[T]) {
         let bytes = to_byte_slice(indices);
         self.context.delete_buffer(&self.id);
-        self.id = self
-            .context
-            .create_buffer(BufferTarget::Element, bytes.len() as u32, false);
+        self.id = self.context.create_buffer(
+            BufferTarget::Element(T::data_type()),
+            bytes.len() as u32,
+            false,
+        );
         self.context.write_buffer(&self.id, 0, bytes);
         self.count = indices.len() as u32;
     }

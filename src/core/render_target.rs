@@ -279,16 +279,11 @@ impl<'a> RenderTarget<'a> {
         self.bind(FramebufferTarget::Read);
         unsafe {
             self.context.blit_framebuffer(
-                0,
-                0,
-                self.width as i32,
-                self.height as i32,
-                0,
-                0,
-                target.width as i32,
-                target.height as i32,
+                self.width,
+                self.height,
+                target.width,
+                target.height,
                 mask,
-                Interpolation::Nearest,
             );
         }
     }

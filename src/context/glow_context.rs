@@ -743,32 +743,23 @@ impl GlowContext {
 
     pub(super) unsafe fn blit_framebuffer(
         &self,
-        src_x0: i32,
-        src_y0: i32,
-        src_x1: i32,
-        src_y1: i32,
-        dst_x0: i32,
-        dst_y0: i32,
-        dst_x1: i32,
-        dst_y1: i32,
+        width: u32,
+        height: u32,
+        target_width: u32,
+        target_height: u32,
         mask: ClearMask,
-        filter: Interpolation,
     ) {
-        let filter = match filter {
-            Interpolation::Nearest => glow::NEAREST,
-            _ => glow::LINEAR,
-        };
         self.context.blit_framebuffer(
-            src_x0,
-            src_y0,
-            src_x1,
-            src_y1,
-            dst_x0,
-            dst_y0,
-            dst_x1,
-            dst_y1,
+            0,
+            0,
+            width as i32,
+            height as i32,
+            0,
+            0,
+            target_width as i32,
+            target_height as i32,
             clear_mask_to_gl(mask),
-            filter,
+            glow::NEAREST,
         );
     }
 
@@ -906,21 +897,27 @@ impl GlowContext {
         }
     }
 
-    pub(super) unsafe fn get_uniform_block_index(
+    pub(super) unsafe fn use_uniform_block(
         &self,
         program: &glow::Program,
         name: &str,
-    ) -> Option<u32> {
-        self.context.get_uniform_block_index(*program, name)
-    }
-
-    pub(super) unsafe fn uniform_block_binding(
-        &self,
-        program: &glow::Program,
-        index: u32,
         binding: u32,
+        buffer: &glow::Buffer,
     ) {
+        let index = self
+            .context
+            .get_uniform_block_index(*program, name)
+            .unwrap_or_else(|| {
+                panic!(
+                    "the uniform block {name} is sent to the shader but not defined or never used"
+                )
+            });
         self.context.uniform_block_binding(*program, index, binding);
+        self.context
+            .bind_buffer_base(glow::UNIFORM_BUFFER, binding, Some(*buffer));
+        // Only the indexed binding point set above is used by the shader; reset the generic
+        // UNIFORM_BUFFER binding point that `bind_buffer_base` also touches.
+        self.context.bind_buffer(glow::UNIFORM_BUFFER, None);
     }
 
     pub(super) unsafe fn use_vertex_buffer(
@@ -957,14 +954,6 @@ impl GlowContext {
             normalized,
             1,
         );
-    }
-
-    pub(super) unsafe fn use_uniform_buffer(&self, index: u32, buffer: &glow::Buffer) {
-        self.context
-            .bind_buffer_base(glow::UNIFORM_BUFFER, index, Some(*buffer));
-        // Only the indexed binding point set above is used by the shader; reset the generic
-        // UNIFORM_BUFFER binding point that `bind_buffer_base` also touches.
-        self.context.bind_buffer(glow::UNIFORM_BUFFER, None);
     }
 
     pub(super) unsafe fn clear_vertex_attributes(&self, locations: &[u32]) {

@@ -22,7 +22,7 @@ window = [ "winit", "wasm-bindgen", "serde", "serde-wasm-bindgen", "web-sys"] # 
 egui-gui = ["glow", "egui_glow", "egui"] # Additional GUI features 
 text = ["swash", "lyon"] # Text mesh generation features
 glow = ["glutin", "dep:glow"]
-wgpu = ["dep:wgpu", "pollster", "wgpu/glsl"]
+wgpu = ["dep:wgpu", "pollster", "wgpu/glsl", "wgpu/naga-ir"]
 
 [dependencies]
 glow = { version = "0.17", optional = true }

@@ -40,8 +40,8 @@ impl UniformBuffer {
         buffer
     }
 
-    pub(crate) fn use_uniform_buffer(&self, index: u32) {
-        unsafe { self.context.use_uniform_buffer(index, &self.id) };
+    pub(in crate::core) fn id(&self) -> &crate::context::Buffer {
+        &self.id
     }
 
     ///

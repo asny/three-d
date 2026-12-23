@@ -1,4 +1,4 @@
-use super::{Backend, FrameInput, FrameOutput, SurfaceSettings, WindowError};
+use super::{Backend, SurfaceSettings, WindowError};
 use crate::core::Context;
 use std::sync::Arc;
 use winit::window::Window;
@@ -69,22 +69,6 @@ impl WindowedContext {
             Surface::Glow(surface) => surface.resize(physical_size),
             #[cfg(feature = "wgpu")]
             Surface::Wgpu(surface) => surface.resize(physical_size),
-        }
-    }
-
-    ///
-    /// Calls the `callback` which renders the frame. Everything rendered to the screen with the wgpu backend must be rendered inside the callback.
-    ///
-    pub fn render_pass(
-        &self,
-        frame_input: FrameInput,
-        callback: &mut impl FnMut(FrameInput) -> FrameOutput,
-    ) -> FrameOutput {
-        match &self.surface {
-            #[cfg(feature = "glow")]
-            Surface::Glow(_) => callback(frame_input),
-            #[cfg(feature = "wgpu")]
-            Surface::Wgpu(surface) => surface.render_pass(frame_input, callback),
         }
     }
 

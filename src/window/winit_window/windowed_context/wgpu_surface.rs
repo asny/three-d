@@ -1,4 +1,4 @@
-use super::{FrameInput, FrameOutput, SurfaceSettings, WindowError};
+use super::{SurfaceSettings, WindowError};
 use crate::context::WgpuContext;
 use crate::core::Context;
 use std::cell::RefCell;
@@ -10,9 +10,11 @@ use winit::window::Window;
 pub struct WgpuSurface {
     pub(super) context: Context,
     wgpu_context: WgpuContext,
-    surface: Surface<'static>,
+    window: Arc<Window>,
+    instance: Instance,
+    surface: RefCell<Surface<'static>>,
     configuration: RefCell<SurfaceConfiguration>,
-    surface_texture: RefCell<Option<SurfaceTexture>>,
+    multisamples: u8,
 }
 
 impl WgpuSurface {
@@ -23,37 +25,51 @@ impl WgpuSurface {
         let instance = Instance::new(InstanceDescriptor::new_with_display_handle(Box::new(
             window.clone(),
         )));
-
-        let adapter =
-            pollster::block_on(instance.request_adapter(&RequestAdapterOptions::default()))
-                .unwrap();
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&DeviceDescriptor::default())).unwrap();
-
         let surface = instance.create_surface(window.clone()).unwrap();
-        let format = surface.get_capabilities(&adapter).formats[0];
+        let adapter = pollster::block_on(instance.request_adapter(&RequestAdapterOptions {
+            compatible_surface: Some(&surface),
+            ..Default::default()
+        }))
+        .unwrap();
+        let (device, queue) =
+            pollster::block_on(adapter.request_device(&WgpuContext::device_descriptor(&adapter)))
+                .unwrap();
+
+        // The shaders output sRGB colors, so the surface must not convert the colors to sRGB again
+        let formats = surface.get_capabilities(&adapter).formats;
+        let format = formats
+            .iter()
+            .find(|format| {
+                matches!(
+                    format,
+                    TextureFormat::Bgra8Unorm | TextureFormat::Rgba8Unorm
+                )
+            })
+            .unwrap();
         let size = window.inner_size();
         let configuration = SurfaceConfiguration {
             usage: TextureUsages::RENDER_ATTACHMENT,
-            format,
-            // Request compatibility with the sRGB-format texture view we‘re going to create later.
-            view_formats: vec![format.add_srgb_suffix()],
+            format: *format,
+            view_formats: Vec::new(),
             alpha_mode: CompositeAlphaMode::Auto,
             width: size.width.max(1),
             height: size.height.max(1),
             desired_maximum_frame_latency: 2,
             present_mode: present_mode(settings.vsync),
         };
-        surface.configure(&device, &configuration);
 
         let wgpu_context = WgpuContext::new(device, queue);
-        Ok(Self {
+        let surface = Self {
             context: Context::from_wgpu_context(wgpu_context.clone()),
             wgpu_context,
-            surface,
+            window: window.clone(),
+            instance,
+            surface: RefCell::new(surface),
             configuration: RefCell::new(configuration),
-            surface_texture: RefCell::new(None),
-        })
+            multisamples: settings.multisamples,
+        };
+        surface.resize(size);
+        Ok(surface)
     }
 
     pub fn resize(&self, physical_size: PhysicalSize<u32>) {
@@ -61,54 +77,55 @@ impl WgpuSurface {
         configuration.width = physical_size.width.max(1);
         configuration.height = physical_size.height.max(1);
         self.surface
+            .borrow()
             .configure(&self.wgpu_context.device, &configuration);
+        self.wgpu_context.resize_screen(
+            configuration.width,
+            configuration.height,
+            self.multisamples as u32,
+        );
     }
 
     #[cfg(not(target_arch = "wasm32"))]
     pub fn set_vsync(&self, enabled: bool) {
-        let mut configuration = self.configuration.borrow_mut();
-        configuration.present_mode = present_mode(enabled);
+        self.configuration.borrow_mut().present_mode = present_mode(enabled);
+        self.configure();
+    }
+
+    fn configure(&self) {
         self.surface
-            .configure(&self.wgpu_context.device, &configuration);
+            .borrow()
+            .configure(&self.wgpu_context.device, &self.configuration.borrow());
     }
 
-    pub fn render_pass(
-        &self,
-        frame_input: FrameInput,
-        callback: &mut impl FnMut(FrameInput) -> FrameOutput,
-    ) -> FrameOutput {
-        let surface_texture = match self.surface.get_current_texture() {
-            CurrentSurfaceTexture::Success(texture) => texture,
-            CurrentSurfaceTexture::Validation => {
-                unreachable!("No error scope registered, so validation errors will panic")
-            }
-            // TODO: Recreate the surface if it is lost and configure it again if it is outdated
-            CurrentSurfaceTexture::Occluded
-            | CurrentSurfaceTexture::Timeout
-            | CurrentSurfaceTexture::Suboptimal(_)
-            | CurrentSurfaceTexture::Outdated
-            | CurrentSurfaceTexture::Lost => return FrameOutput::default(),
-        };
-
-        // Without add_srgb_suffix() the image we will be working with might not be "gamma correct".
-        let format = self.configuration.borrow().format.add_srgb_suffix();
-        let view = surface_texture.texture.create_view(&TextureViewDescriptor {
-            format: Some(format),
-            ..Default::default()
-        });
-        *self.surface_texture.borrow_mut() = Some(surface_texture);
-
-        self.wgpu_context.start_render_pass(view, format);
-        let frame_output = callback(frame_input);
-        self.wgpu_context.end_render_pass();
-        frame_output
-    }
-
-    /// Present the current surface texture - should always be called after rendering.
     pub fn present(&self) {
-        if let Some(surface_texture) = self.surface_texture.borrow_mut().take() {
-            surface_texture.present();
+        let current_texture = self.surface.borrow().get_current_texture();
+        match current_texture {
+            CurrentSurfaceTexture::Success(texture) => self.present_texture(texture),
+            CurrentSurfaceTexture::Suboptimal(texture) => {
+                self.present_texture(texture);
+                self.configure();
+            }
+            CurrentSurfaceTexture::Outdated => self.configure(),
+            CurrentSurfaceTexture::Lost => {
+                *self.surface.borrow_mut() =
+                    self.instance.create_surface(self.window.clone()).unwrap();
+                self.configure();
+            }
+            CurrentSurfaceTexture::Occluded | CurrentSurfaceTexture::Timeout => {}
+            CurrentSurfaceTexture::Validation => {
+                unreachable!("validation errors panic since there is no error scope")
+            }
         }
+        // If there is nothing to present to
+        self.wgpu_context.submit();
+    }
+
+    fn present_texture(&self, texture: SurfaceTexture) {
+        let view = texture.texture.create_view(&Default::default());
+        self.wgpu_context
+            .present(&view, self.configuration.borrow().format);
+        texture.present();
     }
 }
 

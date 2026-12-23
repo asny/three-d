@@ -33,8 +33,8 @@ pub use wgpu_context::*;
 pub enum BufferTarget {
     /// Per-vertex or per-instance attribute data.
     Vertex,
-    /// Element (index) data.
-    Element,
+    /// Element (index) data with indices of the given type.
+    Element(ComponentType),
     /// Uniform block data.
     Uniform,
 }
@@ -354,11 +354,11 @@ macro_rules! handle {
 
 handle!(
     /// A buffer on the GPU.
-    Buffer, glow::Buffer, wgpu::Buffer
+    Buffer, glow::Buffer, WgpuBuffer
 );
 handle!(
     /// A texture on the GPU.
-    Texture, glow::Texture, wgpu::Texture
+    Texture, glow::Texture, WgpuTexture
 );
 handle!(
     /// A render buffer on the GPU.
@@ -391,6 +391,8 @@ pub enum Context {
     Wgpu(WgpuContext),
 }
 
+// Some information is only needed by OpenGL
+#[cfg_attr(not(feature = "glow"), allow(unused_variables))]
 impl Context {
     /// Returns the glow specific context, or `None` if another backend is used.
     #[cfg(feature = "glow")]
@@ -436,7 +438,7 @@ impl Context {
             #[cfg(feature = "glow")]
             Self::Glow(context) => context.delete_buffer(buffer.glow()),
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.delete_buffer(buffer.wgpu()),
+            Self::Wgpu(_) => {}
         }
     }
 
@@ -511,7 +513,7 @@ impl Context {
             }
             #[cfg(feature = "wgpu")]
             Self::Wgpu(context) => {
-                context.write_texture_2d(texture.wgpu(), format, width, height, mip_levels, data)
+                context.write_texture_2d(texture.wgpu(), format, width, height, data)
             }
         }
     }
@@ -566,15 +568,9 @@ impl Context {
                 data,
             ),
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.write_texture_2d_array(
-                texture.wgpu(),
-                format,
-                layer,
-                width,
-                height,
-                mip_levels,
-                data,
-            ),
+            Self::Wgpu(context) => {
+                context.write_texture_2d_array(texture.wgpu(), format, layer, width, height, data)
+            }
         }
     }
 
@@ -597,7 +593,7 @@ impl Context {
             }
             #[cfg(feature = "wgpu")]
             Self::Wgpu(context) => {
-                Texture::Wgpu(context.create_texture_3d(format, width, height, depth, mip_levels))
+                Texture::Wgpu(context.create_texture_3d(format, width, height, depth))
             }
         }
     }
@@ -628,15 +624,9 @@ impl Context {
                 data,
             ),
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.write_texture_3d(
-                texture.wgpu(),
-                format,
-                width,
-                height,
-                depth,
-                mip_levels,
-                data,
-            ),
+            Self::Wgpu(context) => {
+                context.write_texture_3d(texture.wgpu(), format, width, height, depth, data)
+            }
         }
     }
 
@@ -688,14 +678,9 @@ impl Context {
                 sides,
             ),
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.write_texture_cube_map(
-                texture.wgpu(),
-                format,
-                width,
-                height,
-                mip_levels,
-                sides,
-            ),
+            Self::Wgpu(context) => {
+                context.write_texture_cube_map(texture.wgpu(), format, width, height, sides)
+            }
         }
     }
 
@@ -717,7 +702,7 @@ impl Context {
             ),
             #[cfg(feature = "wgpu")]
             Self::Wgpu(context) => Texture::Wgpu(
-                context.create_depth_texture_2d(format, width, height, wrap_s, wrap_t),
+                context.create_depth_texture(format, width, height, 1, wrap_s, wrap_t, None),
             ),
         }
     }
@@ -739,7 +724,7 @@ impl Context {
             ),
             #[cfg(feature = "wgpu")]
             Self::Wgpu(context) => Texture::Wgpu(
-                context.create_depth_texture_2d_array(format, width, height, depth, wrap_s, wrap_t),
+                context.create_depth_texture(format, width, height, depth, wrap_s, wrap_t, None),
             ),
         }
     }
@@ -761,10 +746,15 @@ impl Context {
                     .create_depth_texture_cube_map(format, width, height, wrap_s, wrap_t, wrap_r),
             ),
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => Texture::Wgpu(
-                context
-                    .create_depth_texture_cube_map(format, width, height, wrap_s, wrap_t, wrap_r),
-            ),
+            Self::Wgpu(context) => Texture::Wgpu(context.create_depth_texture(
+                format,
+                width,
+                height,
+                6,
+                wrap_s,
+                wrap_t,
+                Some(wrap_r),
+            )),
         }
     }
 
@@ -809,9 +799,7 @@ impl Context {
                 context.use_texture(location.glow(), unit, target, texture.glow())
             }
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => {
-                context.use_texture(location.wgpu(), unit, target, texture.wgpu())
-            }
+            Self::Wgpu(context) => context.use_texture(location.wgpu(), unit, texture.wgpu()),
         }
     }
 
@@ -841,7 +829,6 @@ impl Context {
             ),
             #[cfg(feature = "wgpu")]
             Self::Wgpu(context) => context.set_parameters(
-                target,
                 texture.wgpu(),
                 min_filter,
                 mag_filter,
@@ -859,7 +846,7 @@ impl Context {
             #[cfg(feature = "glow")]
             Self::Glow(context) => context.generate_mipmap(target, texture.glow()),
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.generate_mipmap(target, texture.wgpu()),
+            Self::Wgpu(context) => context.generate_mipmap(texture.wgpu()),
         }
     }
 
@@ -869,7 +856,7 @@ impl Context {
             #[cfg(feature = "glow")]
             Self::Glow(context) => context.delete_renderbuffer(renderbuffer.glow()),
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.delete_renderbuffer(renderbuffer.wgpu()),
+            Self::Wgpu(_) => {}
         }
     }
 
@@ -883,7 +870,7 @@ impl Context {
             #[cfg(feature = "glow")]
             Self::Glow(context) => context.create_framebuffer().map(Framebuffer::Glow),
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.create_framebuffer().map(Framebuffer::Wgpu),
+            Self::Wgpu(_) => Ok(Framebuffer::Wgpu(WgpuFramebuffer::default())),
         }
     }
 
@@ -893,7 +880,7 @@ impl Context {
             #[cfg(feature = "glow")]
             Self::Glow(context) => context.delete_framebuffer(framebuffer.glow()),
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.delete_framebuffer(framebuffer.wgpu()),
+            Self::Wgpu(_) => {}
         }
     }
 
@@ -953,30 +940,23 @@ impl Context {
         }
     }
 
-    /// Blits from the read frame buffer to the draw frame buffer.
-    #[allow(clippy::too_many_arguments)]
+    /// Copies the content of the read frame buffer into the draw frame buffer, both of the given size.
+    /// If the sizes are different, the content is scaled using nearest interpolation.
     pub unsafe fn blit_framebuffer(
         &self,
-        src_x0: i32,
-        src_y0: i32,
-        src_x1: i32,
-        src_y1: i32,
-        dst_x0: i32,
-        dst_y0: i32,
-        dst_x1: i32,
-        dst_y1: i32,
+        width: u32,
+        height: u32,
+        target_width: u32,
+        target_height: u32,
         mask: ClearMask,
-        filter: Interpolation,
     ) {
         match self {
             #[cfg(feature = "glow")]
-            Self::Glow(context) => context.blit_framebuffer(
-                src_x0, src_y0, src_x1, src_y1, dst_x0, dst_y0, dst_x1, dst_y1, mask, filter,
-            ),
+            Self::Glow(context) => {
+                context.blit_framebuffer(width, height, target_width, target_height, mask)
+            }
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.blit_framebuffer(
-                src_x0, src_y0, src_x1, src_y1, dst_x0, dst_y0, dst_x1, dst_y1, mask, filter,
-            ),
+            Self::Wgpu(context) => context.blit_framebuffer(target_width, target_height, mask),
         }
     }
 
@@ -1013,7 +993,7 @@ impl Context {
             #[cfg(feature = "glow")]
             Self::Glow(context) => context.delete_program(program.glow()),
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.delete_program(program.wgpu()),
+            Self::Wgpu(_) => {}
         }
     }
 
@@ -1027,23 +1007,22 @@ impl Context {
         }
     }
 
-    /// Returns the index of the uniform block with the given name.
-    pub unsafe fn get_uniform_block_index(&self, program: &Program, name: &str) -> Option<u32> {
+    /// Uses the given uniform buffer for the uniform block with the given name in the given program.
+    /// The `binding` must be unique for each of the uniform blocks in the program.
+    pub unsafe fn use_uniform_block(
+        &self,
+        program: &Program,
+        name: &str,
+        binding: u32,
+        buffer: &Buffer,
+    ) {
         match self {
             #[cfg(feature = "glow")]
-            Self::Glow(context) => context.get_uniform_block_index(program.glow(), name),
+            Self::Glow(context) => {
+                context.use_uniform_block(program.glow(), name, binding, buffer.glow())
+            }
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.get_uniform_block_index(program.wgpu(), name),
-        }
-    }
-
-    /// Binds the given uniform block index to the given binding point.
-    pub unsafe fn uniform_block_binding(&self, program: &Program, index: u32, binding: u32) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.uniform_block_binding(program.glow(), index, binding),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.uniform_block_binding(program.wgpu(), index, binding),
+            Self::Wgpu(context) => context.use_uniform_block(program.wgpu(), name, buffer.wgpu()),
         }
     }
 
@@ -1069,9 +1048,14 @@ impl Context {
                 context.use_vertex_buffer(location, buffer.glow(), data_type, size, normalized)
             }
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => {
-                context.use_vertex_buffer(location, buffer.wgpu(), data_type, size, normalized)
-            }
+            Self::Wgpu(context) => context.use_attribute_buffer(
+                location,
+                buffer.wgpu(),
+                data_type,
+                size,
+                normalized,
+                wgpu::VertexStepMode::Vertex,
+            ),
         }
     }
 
@@ -1090,21 +1074,14 @@ impl Context {
                 context.use_instance_buffer(location, buffer.glow(), data_type, size, normalized)
             }
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => {
-                context.use_instance_buffer(location, buffer.wgpu(), data_type, size, normalized)
-            }
-        }
-    }
-
-    /// Associates the given uniform buffer with the uniform block binding point at `index`, so it
-    /// is used by the shader's uniform block bound to the same index. How the binding point is
-    /// represented is an internal detail of each backend.
-    pub unsafe fn use_uniform_buffer(&self, index: u32, buffer: &Buffer) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.use_uniform_buffer(index, buffer.glow()),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.use_uniform_buffer(index, buffer.wgpu()),
+            Self::Wgpu(context) => context.use_attribute_buffer(
+                location,
+                buffer.wgpu(),
+                data_type,
+                size,
+                normalized,
+                wgpu::VertexStepMode::Instance,
+            ),
         }
     }
 
@@ -1115,7 +1092,7 @@ impl Context {
             #[cfg(feature = "glow")]
             Self::Glow(context) => context.clear_vertex_attributes(locations),
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.clear_vertex_attributes(locations),
+            Self::Wgpu(context) => context.clear_vertex_attributes(),
         }
     }
 
@@ -1185,7 +1162,7 @@ impl Context {
             #[cfg(feature = "glow")]
             Self::Glow(context) => context.error_check(),
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.error_check(),
+            Self::Wgpu(_) => Ok(()),
         }
     }
 }

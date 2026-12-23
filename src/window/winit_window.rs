@@ -192,7 +192,7 @@ impl Window {
                         }
                         WindowEvent::RedrawRequested => {
                             let frame_input = frame_input_generator.generate(&self.gl);
-                            let frame_output = self.gl.render_pass(frame_input, &mut callback);
+                            let frame_output = callback(frame_input);
                             if frame_output.exit {
                                 event_loop.exit();
                             } else {

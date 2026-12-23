@@ -14,7 +14,7 @@ pub struct Program {
     attributes: HashMap<String, u32>,
     textures: RwLock<HashMap<String, u32>>,
     uniforms: HashMap<String, crate::context::UniformLocation>,
-    uniform_blocks: RwLock<HashMap<String, (u32, u32)>>,
+    uniform_blocks: RwLock<HashMap<String, u32>>,
 }
 
 impl Program {
@@ -225,22 +225,16 @@ impl Program {
     /// Use the given [UniformBuffer] in this shader program and associate it with the given named variable.
     ///
     pub fn use_uniform_block(&self, name: &str, buffer: &UniformBuffer) {
-        if !self.uniform_blocks.read().unwrap().contains_key(name) {
-            let mut map = self.uniform_blocks.write().unwrap();
-            let location = unsafe {
-                self.context
-                    .get_uniform_block_index(&self.id, name)
-                    .unwrap_or_else(|| panic!("the uniform block {} is sent to the shader but not defined or never used",
-                        name))
-            };
-            let index = map.len() as u32;
-            map.insert(name.to_owned(), (location, index));
+        let binding = {
+            let mut uniform_blocks = self.uniform_blocks.write().unwrap();
+            let next_binding = uniform_blocks.len() as u32;
+            *uniform_blocks
+                .entry(name.to_owned())
+                .or_insert(next_binding)
         };
-        let (location, index) = *self.uniform_blocks.read().unwrap().get(name).unwrap();
         unsafe {
             self.context
-                .uniform_block_binding(&self.id, location, index);
-            buffer.use_uniform_buffer(index);
+                .use_uniform_block(&self.id, name, binding, buffer.id());
         }
     }
 
