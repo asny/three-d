@@ -96,7 +96,7 @@ pub struct WindowSettings {
     /// The initial size of the window `(width, height)`, in logical pixels.
     /// If `None` is specified, defaults to max_size.
     ///
-    /// On web, the size will be applied to the [canvas][WindowSettings::canvas], in logical pixels.
+    /// On web, the size will be applied to the canvas, in logical pixels.
     /// If `None` is specified, the canvas is not resized.
     pub initial_size: Option<(u32, u32)>,
     /// Borderless mode.

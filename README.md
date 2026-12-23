@@ -11,7 +11,7 @@
 
 ### What is it?
 
-A OpenGL/WebGL/OpenGL ES renderer which seeks to make graphics simple but still have the power to efficiently draw exactly what you want.
+A renderer using OpenGL/WebGL or WebGPU/Vulkan/Metal/DirectX which seeks to make graphics simple but still have the power to efficiently draw exactly what you want.
 
 `three-d`
 
@@ -85,13 +85,45 @@ Here you will also find an overview of the examples, build instructions and link
 
 The examples that fit with a specific release can be found in the branch for that release, ie. the examples for the [0.9 release](https://crates.io/crates/three-d/0.9.0) can be found in the [0.9 branch](https://github.com/asny/three-d/tree/0.9/examples).
 
+### Backends
+
+`three-d` can render using two different backends:
+
+| Feature                    | Native                                                        | Web    |
+| :------------------------- | :------------------------------------------------------------ | :----- |
+| `glow` (enabled by default) | OpenGL 3.3 or OpenGL ES 3.0 using [glow](https://crates.io/crates/glow) | WebGL2 |
+| `wgpu`                     | Vulkan, Metal or DirectX using [wgpu](https://crates.io/crates/wgpu) | WebGPU |
+
+At least one of the features must be enabled. To only use `wgpu`, disable the default features:
+
+```toml
+three-d = { version = "0.21", default-features = false, features = ["window", "wgpu"] }
+```
+
+If both are enabled, choose the backend in the `SurfaceSettings` when creating the window. `Backend::Glow` is the default and `Backend::Auto` uses `wgpu` if it is supported and otherwise `glow`:
+
+```rust
+let window = Window::new_async(WindowSettings {
+    surface_settings: SurfaceSettings {
+        backend: Backend::Auto,
+        ..Default::default()
+    },
+    ..Default::default()
+})
+.await?;
+```
+
+On web, `Window::new_async` is necessary to use WebGPU. Otherwise, `Window::new` can be used as well. See the [`triangle_webgpu` example](https://github.com/asny/three-d/tree/master/examples/triangle_webgpu/src/main.rs).
+
 ### Support
 
 `three-d` is supported
 
-- on all major desktop OS (Windows, Mac, Linux) by using OpenGL 3.3 graphics API. _Note: MacOS has deprecated OpenGL so it still works, but it might not perform optimally._
-- in all major browsers (Chrome, Firefox, Edge and Safari) by compiling to WebAssembly and using the WebGL 2.0 graphics API (see `web/README.md`)
+- on all major desktop OS (Windows, Mac, Linux). _Note: MacOS has deprecated OpenGL so it still works, but it might not perform optimally._
+- in all major browsers (Chrome, Firefox, Edge and Safari) by compiling to WebAssembly (see `web/README.md`)
 - on embedded/mobile systems with OpenGL ES 3.0 support. _Note: this is not tested regularly, please report any issues._
+
+The `wgpu` backend is new and less tested than the `glow` backend, please report any issues.
 
 ### State of the project
 

@@ -32,6 +32,10 @@ This is the same as the `Triangle` example, except it only uses the core module 
 
 ![Triangle core example](https://asny.github.io/three-d/0.20/triangle_core.png)
 
+## Triangle WebGPU [[code](https://github.com/asny/three-d/tree/master/examples/triangle_webgpu/src/main.rs)]
+
+This is the same as the `Triangle` example, except it uses WebGPU, Vulkan, Metal or DirectX if it is supported.
+
 ## Shapes2D [[code](https://github.com/asny/three-d/tree/master/examples/shapes2d/src/main.rs)] [[demo](https://asny.github.io/three-d/0.20/shapes2d.html)]
 
 ![Shapes2d example](https://asny.github.io/three-d/0.20/shapes2d.png)

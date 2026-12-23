@@ -275,7 +275,7 @@ impl Program {
     ///
     /// Draws triangles with the given render states and viewport using this shader program.
     /// The number of vertices to draw is defined by the `count` parameter.
-    /// Requires that all attributes and uniforms have been defined using the use_attribute and use_uniform methods.
+    /// Requires that all attributes and uniforms have been defined using the [Program::use_vertex_attribute] and [Program::use_uniform] methods.
     /// Assumes that the data for the three vertices in a triangle is defined contiguous in each vertex buffer.
     /// If you want to use an [ElementBuffer], see [Program::draw_elements].
     ///
@@ -315,7 +315,7 @@ impl Program {
 
     ///
     /// Draws the triangles defined by the given [ElementBuffer] with the given render states and viewport using this shader program.
-    /// Requires that all attributes and uniforms have been defined using the use_attribute and use_uniform methods.
+    /// Requires that all attributes and uniforms have been defined using the [Program::use_vertex_attribute] and [Program::use_uniform] methods.
     /// If you do not want to use an [ElementBuffer], see [Program::draw_arrays]. If you only want to draw a subset of the triangles in the given [ElementBuffer], see [Program::draw_subset_of_elements].
     ///
     pub fn draw_elements<T: ElementBufferDataType>(
@@ -336,7 +336,7 @@ impl Program {
     ///
     /// Draws a subset of the triangles defined by the given [ElementBuffer] with the given render states and viewport using this shader program.
     /// The `first` parameter is the first index in the element buffer to use and the number of indices to use is defined by the `count` parameter.
-    /// Requires that all attributes and uniforms have been defined using the use_attribute and use_uniform methods.
+    /// Requires that all attributes and uniforms have been defined using the [Program::use_vertex_attribute] and [Program::use_uniform] methods.
     /// If you do not want to use an [ElementBuffer], see [Program::draw_arrays].
     ///
     pub fn draw_subset_of_elements<T: ElementBufferDataType>(
@@ -425,7 +425,7 @@ impl Program {
 
     ///
     /// Calls drawing callback `draw` after setting up rendering to use this shader program, cleaning up before return.
-    /// Requires that all attributes and uniforms have been defined using the [use_attribute] and [use_uniform] methods.
+    /// Requires that all attributes and uniforms have been defined using the [Program::use_vertex_attribute] and [Program::use_uniform] methods.
     ///
     /// # Panic
     /// Will panic if the context does not use the glow backend, since the callback is expected to use the glow context directly.
@@ -445,7 +445,7 @@ impl Program {
 
     ///
     /// Calls drawing callback `draw` after setting up rendering to use this shader program and element buffer `elements`, cleaning up before return.
-    /// Requires that all attributes and uniforms have been defined using the [use_attribute] and [use_uniform] methods.
+    /// Requires that all attributes and uniforms have been defined using the [Program::use_vertex_attribute] and [Program::use_uniform] methods.
     ///
     /// # Panic
     /// Will panic if the context does not use the glow backend, since the callback is expected to use the glow context directly.
