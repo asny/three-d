@@ -1,21 +1,16 @@
 use super::*;
-// TODO: temporary, see the note on the same import in `src/context.rs`. `::glow` below is imported
-// explicitly so the extern crate takes precedence over the `core::glow` type-alias module.
-use crate::core::{CoreError, Program};
-use ::glow;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::RwLock;
 
 #[doc(hidden)]
 pub use glow::HasContext;
 
+/// The OpenGL/WebGL backend.
 #[derive(Clone)]
 pub struct GlowContext {
+    /// The low-level [glow] context.
     pub context: Arc<glow::Context>,
     vao: glow::VertexArray,
-    /// A cache of programs to avoid recompiling a [Program] every frame.
-    programs: Arc<RwLock<HashMap<Vec<u8>, Program<GlowContext>>>>,
 }
 
 fn shader_compilation_error(typ: &str, log: String, source: &str) -> CoreError {
@@ -168,20 +163,13 @@ fn texture_format_to_gl_type(format: TextureFormat) -> u32 {
     }
 }
 
-impl Context for GlowContext {
-    type Buffer = glow::Buffer;
-    type Texture = glow::Texture;
-    type Renderbuffer = glow::Renderbuffer;
-    type Framebuffer = glow::Framebuffer;
-    type Shader = glow::Shader;
-    type Program = glow::Program;
-    type UniformLocation = glow::UniformLocation;
-
-    fn program_cache(&self) -> &RwLock<HashMap<Vec<u8>, Program<Self>>> {
-        &self.programs
-    }
-
-    fn create_buffer(&self, _target: BufferTarget, size_bytes: u32, dynamic: bool) -> Self::Buffer {
+impl GlowContext {
+    pub(super) fn create_buffer(
+        &self,
+        _target: BufferTarget,
+        size_bytes: u32,
+        dynamic: bool,
+    ) -> glow::Buffer {
         // GL buffer objects are untyped, so the target is irrelevant here; a scratch binding to
         // ARRAY_BUFFER is enough to allocate the storage.
         unsafe {
@@ -202,13 +190,13 @@ impl Context for GlowContext {
         }
     }
 
-    fn delete_buffer(&self, buffer: &Self::Buffer) {
+    pub(super) fn delete_buffer(&self, buffer: &glow::Buffer) {
         unsafe {
             self.context.delete_buffer(*buffer);
         }
     }
 
-    fn write_buffer(&self, buffer: &Self::Buffer, offset_bytes: u32, data: &[u8]) {
+    pub(super) fn write_buffer(&self, buffer: &glow::Buffer, offset_bytes: u32, data: &[u8]) {
         unsafe {
             self.context.bind_buffer(glow::ARRAY_BUFFER, Some(*buffer));
             self.context
@@ -217,24 +205,24 @@ impl Context for GlowContext {
         }
     }
 
-    unsafe fn bind_buffer(&self, target: BufferTarget, buffer: Option<&Self::Buffer>) {
+    pub(super) unsafe fn bind_buffer(&self, target: BufferTarget, buffer: Option<&glow::Buffer>) {
         self.context
             .bind_buffer(buffer_target_to_gl(target), buffer.copied());
     }
 
-    fn delete_texture(&self, texture: &Self::Texture) {
+    pub(super) fn delete_texture(&self, texture: &glow::Texture) {
         unsafe {
             self.context.delete_texture(*texture);
         }
     }
 
-    fn create_texture_2d(
+    pub(super) fn create_texture_2d(
         &self,
         format: TextureFormat,
         width: u32,
         height: u32,
         mip_levels: u32,
-    ) -> Self::Texture {
+    ) -> glow::Texture {
         unsafe {
             let texture = self
                 .context
@@ -253,9 +241,9 @@ impl Context for GlowContext {
         }
     }
 
-    fn write_texture_2d(
+    pub(super) fn write_texture_2d(
         &self,
-        texture: &Self::Texture,
+        texture: &glow::Texture,
         format: TextureFormat,
         width: u32,
         height: u32,
@@ -282,14 +270,14 @@ impl Context for GlowContext {
         }
     }
 
-    fn create_texture_2d_array(
+    pub(super) fn create_texture_2d_array(
         &self,
         format: TextureFormat,
         width: u32,
         height: u32,
         depth: u32,
         mip_levels: u32,
-    ) -> Self::Texture {
+    ) -> glow::Texture {
         unsafe {
             let texture = self
                 .context
@@ -310,9 +298,9 @@ impl Context for GlowContext {
         }
     }
 
-    fn write_texture_2d_array(
+    pub(super) fn write_texture_2d_array(
         &self,
-        texture: &Self::Texture,
+        texture: &glow::Texture,
         format: TextureFormat,
         layer: u32,
         width: u32,
@@ -343,14 +331,14 @@ impl Context for GlowContext {
         }
     }
 
-    fn create_texture_3d(
+    pub(super) fn create_texture_3d(
         &self,
         format: TextureFormat,
         width: u32,
         height: u32,
         depth: u32,
         mip_levels: u32,
-    ) -> Self::Texture {
+    ) -> glow::Texture {
         unsafe {
             let texture = self
                 .context
@@ -370,9 +358,9 @@ impl Context for GlowContext {
         }
     }
 
-    fn write_texture_3d(
+    pub(super) fn write_texture_3d(
         &self,
-        texture: &Self::Texture,
+        texture: &glow::Texture,
         format: TextureFormat,
         width: u32,
         height: u32,
@@ -402,13 +390,13 @@ impl Context for GlowContext {
         }
     }
 
-    fn create_texture_cube_map(
+    pub(super) fn create_texture_cube_map(
         &self,
         format: TextureFormat,
         width: u32,
         height: u32,
         mip_levels: u32,
-    ) -> Self::Texture {
+    ) -> glow::Texture {
         unsafe {
             let texture = self
                 .context
@@ -428,9 +416,9 @@ impl Context for GlowContext {
         }
     }
 
-    fn write_texture_cube_map(
+    pub(super) fn write_texture_cube_map(
         &self,
-        texture: &Self::Texture,
+        texture: &glow::Texture,
         format: TextureFormat,
         width: u32,
         height: u32,
@@ -460,14 +448,14 @@ impl Context for GlowContext {
         }
     }
 
-    fn create_depth_texture_2d(
+    pub(super) fn create_depth_texture_2d(
         &self,
         format: TextureFormat,
         width: u32,
         height: u32,
         wrap_s: Wrapping,
         wrap_t: Wrapping,
-    ) -> Self::Texture {
+    ) -> glow::Texture {
         unsafe {
             let texture = self
                 .context
@@ -495,7 +483,7 @@ impl Context for GlowContext {
         }
     }
 
-    fn create_depth_texture_2d_array(
+    pub(super) fn create_depth_texture_2d_array(
         &self,
         format: TextureFormat,
         width: u32,
@@ -503,7 +491,7 @@ impl Context for GlowContext {
         depth: u32,
         wrap_s: Wrapping,
         wrap_t: Wrapping,
-    ) -> Self::Texture {
+    ) -> glow::Texture {
         unsafe {
             let texture = self
                 .context
@@ -532,7 +520,7 @@ impl Context for GlowContext {
         }
     }
 
-    fn create_depth_texture_cube_map(
+    pub(super) fn create_depth_texture_cube_map(
         &self,
         format: TextureFormat,
         width: u32,
@@ -540,7 +528,7 @@ impl Context for GlowContext {
         wrap_s: Wrapping,
         wrap_t: Wrapping,
         wrap_r: Wrapping,
-    ) -> Self::Texture {
+    ) -> glow::Texture {
         unsafe {
             let texture = self
                 .context
@@ -568,13 +556,13 @@ impl Context for GlowContext {
         }
     }
 
-    fn create_renderbuffer_multisample(
+    pub(super) fn create_renderbuffer_multisample(
         &self,
         format: TextureFormat,
         width: u32,
         height: u32,
         samples: u32,
-    ) -> Self::Renderbuffer {
+    ) -> glow::Renderbuffer {
         unsafe {
             let renderbuffer = self
                 .context
@@ -594,12 +582,12 @@ impl Context for GlowContext {
         }
     }
 
-    unsafe fn use_texture(
+    pub(super) unsafe fn use_texture(
         &self,
-        location: &Self::UniformLocation,
+        location: &glow::UniformLocation,
         unit: u32,
         target: TextureTarget,
-        texture: &Self::Texture,
+        texture: &glow::Texture,
     ) {
         let target = texture_target_to_gl(target);
         self.context.uniform_1_i32(Some(location), unit as i32);
@@ -607,10 +595,10 @@ impl Context for GlowContext {
         self.context.bind_texture(target, Some(*texture));
     }
 
-    fn set_parameters(
+    pub(super) fn set_parameters(
         &self,
         target: TextureTarget,
-        texture: &Self::Texture,
+        texture: &glow::Texture,
         min_filter: Interpolation,
         mag_filter: Interpolation,
         mipmap: Option<Mipmap>,
@@ -701,34 +689,34 @@ impl Context for GlowContext {
         }
     }
 
-    unsafe fn generate_mipmap(&self, target: TextureTarget, texture: &Self::Texture) {
+    pub(super) unsafe fn generate_mipmap(&self, target: TextureTarget, texture: &glow::Texture) {
         let target = texture_target_to_gl(target);
         self.context.bind_texture(target, Some(*texture));
         self.context.generate_mipmap(target);
     }
 
-    fn delete_renderbuffer(&self, renderbuffer: &Self::Renderbuffer) {
+    pub(super) fn delete_renderbuffer(&self, renderbuffer: &glow::Renderbuffer) {
         unsafe {
             self.context.delete_renderbuffer(*renderbuffer);
         }
     }
 
-    unsafe fn create_framebuffer(&self) -> Result<Self::Framebuffer, String> {
+    pub(super) unsafe fn create_framebuffer(&self) -> Result<glow::Framebuffer, String> {
         self.context.create_framebuffer()
     }
 
-    fn delete_framebuffer(&self, framebuffer: &Self::Framebuffer) {
+    pub(super) fn delete_framebuffer(&self, framebuffer: &glow::Framebuffer) {
         unsafe {
             self.context.delete_framebuffer(*framebuffer);
         }
     }
 
-    unsafe fn use_framebuffer(
+    pub(super) unsafe fn use_framebuffer(
         &self,
         target: FramebufferTarget,
-        framebuffer: Option<&Self::Framebuffer>,
-        color_attachments: &[FramebufferAttachment<'_, Self>],
-        depth_attachment: Option<FramebufferAttachment<'_, Self>>,
+        framebuffer: Option<&glow::Framebuffer>,
+        color_attachments: &[FramebufferAttachment<'_>],
+        depth_attachment: Option<FramebufferAttachment<'_>>,
     ) {
         let target = framebuffer_target_to_gl(target);
         self.context.bind_framebuffer(target, framebuffer.copied());
@@ -746,7 +734,7 @@ impl Context for GlowContext {
         }
     }
 
-    unsafe fn read_pixels(
+    pub(super) unsafe fn read_pixels(
         &self,
         x: i32,
         y: i32,
@@ -767,7 +755,7 @@ impl Context for GlowContext {
         );
     }
 
-    unsafe fn blit_framebuffer(
+    pub(super) unsafe fn blit_framebuffer(
         &self,
         src_x0: i32,
         src_y0: i32,
@@ -798,11 +786,11 @@ impl Context for GlowContext {
         );
     }
 
-    fn create_program(
+    pub(super) fn create_program(
         &self,
         vertex_shader_source: &str,
         fragment_shader_source: &str,
-    ) -> Result<CompiledProgram<Self>, CoreError> {
+    ) -> Result<CompiledProgram, CoreError> {
         unsafe {
             let vert_shader = self
                 .context
@@ -902,26 +890,26 @@ impl Context for GlowContext {
                 {
                     if let Some(location) = self.context.get_uniform_location(id, &name) {
                         let name = name.split('[').next().unwrap().to_string();
-                        uniforms.insert(name, location);
+                        uniforms.insert(name, UniformLocation::Glow(location));
                     }
                 }
             }
 
             Ok(CompiledProgram {
-                program: id,
+                program: Program::Glow(id),
                 attributes,
                 uniforms,
             })
         }
     }
 
-    fn delete_program(&self, program: &Self::Program) {
+    pub(super) fn delete_program(&self, program: &glow::Program) {
         unsafe {
             self.context.delete_program(*program);
         }
     }
 
-    unsafe fn use_program(&self, program: Option<&Self::Program>) {
+    pub(super) unsafe fn use_program(&self, program: Option<&glow::Program>) {
         self.context.use_program(program.copied());
         if program.is_some() {
             // Re-bind our internal VAO before setting up vertex attributes or drawing. We use a
@@ -932,18 +920,27 @@ impl Context for GlowContext {
         }
     }
 
-    unsafe fn get_uniform_block_index(&self, program: &Self::Program, name: &str) -> Option<u32> {
+    pub(super) unsafe fn get_uniform_block_index(
+        &self,
+        program: &glow::Program,
+        name: &str,
+    ) -> Option<u32> {
         self.context.get_uniform_block_index(*program, name)
     }
 
-    unsafe fn uniform_block_binding(&self, program: &Self::Program, index: u32, binding: u32) {
+    pub(super) unsafe fn uniform_block_binding(
+        &self,
+        program: &glow::Program,
+        index: u32,
+        binding: u32,
+    ) {
         self.context.uniform_block_binding(*program, index, binding);
     }
 
-    unsafe fn use_vertex_buffer(
+    pub(super) unsafe fn use_vertex_buffer(
         &self,
         location: u32,
-        buffer: &Self::Buffer,
+        buffer: &glow::Buffer,
         data_type: ComponentType,
         size: u32,
         normalized: bool,
@@ -958,10 +955,10 @@ impl Context for GlowContext {
         );
     }
 
-    unsafe fn use_instance_buffer(
+    pub(super) unsafe fn use_instance_buffer(
         &self,
         location: u32,
-        buffer: &Self::Buffer,
+        buffer: &glow::Buffer,
         data_type: ComponentType,
         size: u32,
         normalized: bool,
@@ -976,12 +973,12 @@ impl Context for GlowContext {
         );
     }
 
-    unsafe fn use_index_buffer(&self, buffer: &Self::Buffer) {
+    pub(super) unsafe fn use_index_buffer(&self, buffer: &glow::Buffer) {
         self.context
             .bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(*buffer));
     }
 
-    unsafe fn use_uniform_buffer(&self, index: u32, buffer: &Self::Buffer) {
+    pub(super) unsafe fn use_uniform_buffer(&self, index: u32, buffer: &glow::Buffer) {
         self.context
             .bind_buffer_base(glow::UNIFORM_BUFFER, index, Some(*buffer));
         // Only the indexed binding point set above is used by the shader; reset the generic
@@ -989,18 +986,18 @@ impl Context for GlowContext {
         self.context.bind_buffer(glow::UNIFORM_BUFFER, None);
     }
 
-    unsafe fn clear_vertex_attributes(&self, locations: &[u32]) {
+    pub(super) unsafe fn clear_vertex_attributes(&self, locations: &[u32]) {
         for &location in locations {
             self.context.disable_vertex_attrib_array(location);
         }
     }
 
-    unsafe fn draw_arrays(&self, mode: Primitive, first: i32, count: i32) {
+    pub(super) unsafe fn draw_arrays(&self, mode: Primitive, first: i32, count: i32) {
         self.context
             .draw_arrays(primitive_to_gl(mode), first, count);
     }
 
-    unsafe fn draw_arrays_instanced(
+    pub(super) unsafe fn draw_arrays_instanced(
         &self,
         mode: Primitive,
         first: i32,
@@ -1011,7 +1008,7 @@ impl Context for GlowContext {
             .draw_arrays_instanced(primitive_to_gl(mode), first, count, instance_count);
     }
 
-    unsafe fn draw_elements(
+    pub(super) unsafe fn draw_elements(
         &self,
         mode: Primitive,
         count: i32,
@@ -1026,7 +1023,7 @@ impl Context for GlowContext {
         );
     }
 
-    unsafe fn draw_elements_instanced(
+    pub(super) unsafe fn draw_elements_instanced(
         &self,
         mode: Primitive,
         count: i32,
@@ -1043,66 +1040,114 @@ impl Context for GlowContext {
         );
     }
 
-    unsafe fn uniform_1_u32_slice(&self, location: Option<&Self::UniformLocation>, v: &[u32]) {
+    pub(super) unsafe fn uniform_1_u32_slice(
+        &self,
+        location: Option<&glow::UniformLocation>,
+        v: &[u32],
+    ) {
         self.context.uniform_1_u32_slice(location, v);
     }
-    unsafe fn uniform_2_u32_slice(&self, location: Option<&Self::UniformLocation>, v: &[u32]) {
+    pub(super) unsafe fn uniform_2_u32_slice(
+        &self,
+        location: Option<&glow::UniformLocation>,
+        v: &[u32],
+    ) {
         self.context.uniform_2_u32_slice(location, v);
     }
-    unsafe fn uniform_3_u32_slice(&self, location: Option<&Self::UniformLocation>, v: &[u32]) {
+    pub(super) unsafe fn uniform_3_u32_slice(
+        &self,
+        location: Option<&glow::UniformLocation>,
+        v: &[u32],
+    ) {
         self.context.uniform_3_u32_slice(location, v);
     }
-    unsafe fn uniform_4_u32_slice(&self, location: Option<&Self::UniformLocation>, v: &[u32]) {
+    pub(super) unsafe fn uniform_4_u32_slice(
+        &self,
+        location: Option<&glow::UniformLocation>,
+        v: &[u32],
+    ) {
         self.context.uniform_4_u32_slice(location, v);
     }
 
-    unsafe fn uniform_1_i32_slice(&self, location: Option<&Self::UniformLocation>, v: &[i32]) {
+    pub(super) unsafe fn uniform_1_i32_slice(
+        &self,
+        location: Option<&glow::UniformLocation>,
+        v: &[i32],
+    ) {
         self.context.uniform_1_i32_slice(location, v);
     }
-    unsafe fn uniform_2_i32_slice(&self, location: Option<&Self::UniformLocation>, v: &[i32]) {
+    pub(super) unsafe fn uniform_2_i32_slice(
+        &self,
+        location: Option<&glow::UniformLocation>,
+        v: &[i32],
+    ) {
         self.context.uniform_2_i32_slice(location, v);
     }
-    unsafe fn uniform_3_i32_slice(&self, location: Option<&Self::UniformLocation>, v: &[i32]) {
+    pub(super) unsafe fn uniform_3_i32_slice(
+        &self,
+        location: Option<&glow::UniformLocation>,
+        v: &[i32],
+    ) {
         self.context.uniform_3_i32_slice(location, v);
     }
-    unsafe fn uniform_4_i32_slice(&self, location: Option<&Self::UniformLocation>, v: &[i32]) {
+    pub(super) unsafe fn uniform_4_i32_slice(
+        &self,
+        location: Option<&glow::UniformLocation>,
+        v: &[i32],
+    ) {
         self.context.uniform_4_i32_slice(location, v);
     }
 
-    unsafe fn uniform_1_f32_slice(&self, location: Option<&Self::UniformLocation>, v: &[f32]) {
+    pub(super) unsafe fn uniform_1_f32_slice(
+        &self,
+        location: Option<&glow::UniformLocation>,
+        v: &[f32],
+    ) {
         self.context.uniform_1_f32_slice(location, v);
     }
-    unsafe fn uniform_2_f32_slice(&self, location: Option<&Self::UniformLocation>, v: &[f32]) {
+    pub(super) unsafe fn uniform_2_f32_slice(
+        &self,
+        location: Option<&glow::UniformLocation>,
+        v: &[f32],
+    ) {
         self.context.uniform_2_f32_slice(location, v);
     }
-    unsafe fn uniform_3_f32_slice(&self, location: Option<&Self::UniformLocation>, v: &[f32]) {
+    pub(super) unsafe fn uniform_3_f32_slice(
+        &self,
+        location: Option<&glow::UniformLocation>,
+        v: &[f32],
+    ) {
         self.context.uniform_3_f32_slice(location, v);
     }
-    unsafe fn uniform_4_f32_slice(&self, location: Option<&Self::UniformLocation>, v: &[f32]) {
+    pub(super) unsafe fn uniform_4_f32_slice(
+        &self,
+        location: Option<&glow::UniformLocation>,
+        v: &[f32],
+    ) {
         self.context.uniform_4_f32_slice(location, v);
     }
 
-    unsafe fn uniform_matrix_2_f32_slice(
+    pub(super) unsafe fn uniform_matrix_2_f32_slice(
         &self,
-        location: Option<&Self::UniformLocation>,
+        location: Option<&glow::UniformLocation>,
         transpose: bool,
         v: &[f32],
     ) {
         self.context
             .uniform_matrix_2_f32_slice(location, transpose, v);
     }
-    unsafe fn uniform_matrix_3_f32_slice(
+    pub(super) unsafe fn uniform_matrix_3_f32_slice(
         &self,
-        location: Option<&Self::UniformLocation>,
+        location: Option<&glow::UniformLocation>,
         transpose: bool,
         v: &[f32],
     ) {
         self.context
             .uniform_matrix_3_f32_slice(location, transpose, v);
     }
-    unsafe fn uniform_matrix_4_f32_slice(
+    pub(super) unsafe fn uniform_matrix_4_f32_slice(
         &self,
-        location: Option<&Self::UniformLocation>,
+        location: Option<&glow::UniformLocation>,
         transpose: bool,
         v: &[f32],
     ) {
@@ -1110,7 +1155,7 @@ impl Context for GlowContext {
             .uniform_matrix_4_f32_slice(location, transpose, v);
     }
 
-    fn set_scissor(&self, scissor_box: ScissorBox) {
+    pub(super) fn set_scissor(&self, scissor_box: ScissorBox) {
         unsafe {
             if scissor_box.width > 0 && scissor_box.height > 0 {
                 self.context.enable(glow::SCISSOR_TEST);
@@ -1126,7 +1171,7 @@ impl Context for GlowContext {
         }
     }
 
-    fn set_viewport(&self, viewport: Viewport) {
+    pub(super) fn set_viewport(&self, viewport: Viewport) {
         unsafe {
             self.context.viewport(
                 viewport.x,
@@ -1137,7 +1182,7 @@ impl Context for GlowContext {
         }
     }
 
-    fn set_write_mask(&self, write_mask: WriteMask) {
+    pub(super) fn set_write_mask(&self, write_mask: WriteMask) {
         unsafe {
             self.context.color_mask(
                 write_mask.red,
@@ -1149,7 +1194,7 @@ impl Context for GlowContext {
         }
     }
 
-    fn set_render_states(&self, render_states: RenderStates) {
+    pub(super) fn set_render_states(&self, render_states: RenderStates) {
         self.set_cull(render_states.cull);
         self.set_write_mask(render_states.write_mask);
         if !render_states.write_mask.depth && render_states.depth_test == DepthTest::Always {
@@ -1160,23 +1205,23 @@ impl Context for GlowContext {
         self.set_blend(render_states.blend);
     }
 
-    unsafe fn clear_color(&self, red: f32, green: f32, blue: f32, alpha: f32) {
+    pub(super) unsafe fn clear_color(&self, red: f32, green: f32, blue: f32, alpha: f32) {
         self.context.clear_color(red, green, blue, alpha);
     }
 
-    unsafe fn clear_depth_f32(&self, depth: f32) {
+    pub(super) unsafe fn clear_depth_f32(&self, depth: f32) {
         self.context.clear_depth_f32(depth);
     }
 
-    unsafe fn clear(&self, mask: ClearMask) {
+    pub(super) unsafe fn clear(&self, mask: ClearMask) {
         self.context.clear(clear_mask_to_gl(mask));
     }
 
-    fn max_samples(&self) -> u32 {
+    pub(super) fn max_samples(&self) -> u32 {
         unsafe { self.context.get_parameter_i32(glow::MAX_SAMPLES) as u32 }
     }
 
-    fn error_check(&self) -> Result<(), CoreError> {
+    pub(super) fn error_check(&self) -> Result<(), CoreError> {
         self.framebuffer_check()?;
         unsafe {
             let e = self.context.get_error();
@@ -1205,13 +1250,13 @@ impl std::fmt::Debug for GlowContext {
         f.debug_struct("GlowContext")
             .field("context", &self.context)
             .field("vao", &self.vao)
-            .field("programs", &self.programs.read().unwrap().len())
             .finish()
     }
 }
 
 impl GlowContext {
-    pub fn new(context: glow::Context) -> Result<Self, String> {
+    /// Creates a new backend from a [glow] context.
+    pub fn new(context: Arc<glow::Context>) -> Result<Self, String> {
         let vao = unsafe {
             if !context.version().is_embedded {
                 // Enable seamless cube map textures - not available on OpenGL ES and WebGL
@@ -1225,20 +1270,11 @@ impl GlowContext {
             context.bind_vertex_array(Some(vao));
             vao
         };
-        Ok(Self {
-            vao,
-            context: Arc::new(context),
-            programs: Arc::new(RwLock::new(HashMap::new())),
-        })
+        Ok(Self { vao, context })
     }
 
     /// Attaches a single color/depth image to the frame buffer currently bound to `target`.
-    unsafe fn attach_image(
-        &self,
-        target: u32,
-        attachment: u32,
-        image: &FramebufferAttachment<'_, Self>,
-    ) {
+    unsafe fn attach_image(&self, target: u32, attachment: u32, image: &FramebufferAttachment<'_>) {
         match *image {
             FramebufferAttachment::Texture {
                 texture_target,
@@ -1249,7 +1285,7 @@ impl GlowContext {
                     target,
                     attachment,
                     texture_target_to_gl(texture_target),
-                    Some(*texture),
+                    Some(*texture.glow()),
                     level as i32,
                 );
             }
@@ -1261,7 +1297,7 @@ impl GlowContext {
                 self.context.framebuffer_texture_layer(
                     target,
                     attachment,
-                    Some(*texture),
+                    Some(*texture.glow()),
                     level as i32,
                     layer as i32,
                 );
@@ -1271,7 +1307,7 @@ impl GlowContext {
                     target,
                     attachment,
                     glow::RENDERBUFFER,
-                    Some(*renderbuffer),
+                    Some(*renderbuffer.glow()),
                 );
             }
         }

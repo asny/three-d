@@ -1,8 +1,4 @@
 use super::*;
-// TODO: temporary, see the note on the same import in `src/context.rs`. `::wgpu` below is imported
-// explicitly so the extern crate takes precedence over the `core::wgpu` type-alias module.
-use crate::core::{CoreError, Program};
-use ::wgpu;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
@@ -198,15 +194,16 @@ struct PipelineKey {
     attributes: Vec<(u32, u32, u8)>,
 }
 
+/// The WebGPU, Vulkan, Metal and DirectX backend.
 #[derive(Clone)]
 pub struct WgpuContext {
+    /// The low-level wgpu device.
     pub device: Arc<wgpu::Device>,
+    /// The low-level wgpu queue.
     pub queue: Arc<wgpu::Queue>,
     frame: Arc<RwLock<Option<FrameState>>>,
     draw_state: Arc<RwLock<DrawState>>,
     pipelines: Arc<RwLock<HashMap<PipelineKey, Arc<wgpu::RenderPipeline>>>>,
-    /// A cache of programs to avoid recompiling a [Program] every frame.
-    programs: Arc<RwLock<HashMap<Vec<u8>, Program<WgpuContext>>>>,
 }
 
 fn buffer_usage(target: BufferTarget) -> wgpu::BufferUsages {
@@ -748,20 +745,13 @@ fn write_mask_to_wgpu(mask: WriteMask) -> wgpu::ColorWrites {
     w
 }
 
-impl Context for WgpuContext {
-    type Buffer = wgpu::Buffer;
-    type Texture = wgpu::Texture;
-    type Renderbuffer = wgpu::Texture;
-    type Framebuffer = WgpuFramebuffer;
-    type Shader = wgpu::ShaderModule;
-    type Program = WgpuProgram;
-    type UniformLocation = WgpuUniformLocation;
-
-    fn program_cache(&self) -> &RwLock<HashMap<Vec<u8>, Program<Self>>> {
-        &self.programs
-    }
-
-    fn create_buffer(&self, target: BufferTarget, size_bytes: u32, _dynamic: bool) -> Self::Buffer {
+impl WgpuContext {
+    pub(super) fn create_buffer(
+        &self,
+        target: BufferTarget,
+        size_bytes: u32,
+        _dynamic: bool,
+    ) -> wgpu::Buffer {
         self.device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
             // wgpu disallows zero-sized buffers, so allocate at least one alignment unit.
@@ -771,17 +761,17 @@ impl Context for WgpuContext {
         })
     }
 
-    fn delete_buffer(&self, _buffer: &Self::Buffer) {
+    pub(super) fn delete_buffer(&self, _buffer: &wgpu::Buffer) {
         // No-op: wgpu resources are freed via RAII when the handle is dropped.
     }
 
-    fn write_buffer(&self, buffer: &Self::Buffer, offset_bytes: u32, data: &[u8]) {
+    pub(super) fn write_buffer(&self, buffer: &wgpu::Buffer, offset_bytes: u32, data: &[u8]) {
         if !data.is_empty() {
             self.queue.write_buffer(buffer, offset_bytes as u64, data);
         }
     }
 
-    unsafe fn bind_buffer(&self, target: BufferTarget, buffer: Option<&Self::Buffer>) {
+    pub(super) unsafe fn bind_buffer(&self, target: BufferTarget, buffer: Option<&wgpu::Buffer>) {
         // Recorder: remember the bound element buffer so the draw path can pick it up. Vertex
         // buffers are recorded directly by `use_vertex_buffer`/`use_instance_buffer`.
         if target == BufferTarget::Element {
@@ -789,17 +779,17 @@ impl Context for WgpuContext {
         }
     }
 
-    fn delete_texture(&self, _texture: &Self::Texture) {
+    pub(super) fn delete_texture(&self, _texture: &wgpu::Texture) {
         // No-op: wgpu resources are freed via RAII when the handle is dropped.
     }
 
-    fn create_texture_2d(
+    pub(super) fn create_texture_2d(
         &self,
         format: TextureFormat,
         width: u32,
         height: u32,
         mip_levels: u32,
-    ) -> Self::Texture {
+    ) -> wgpu::Texture {
         create_wgpu_texture(
             &self.device,
             format,
@@ -811,9 +801,9 @@ impl Context for WgpuContext {
         )
     }
 
-    fn write_texture_2d(
+    pub(super) fn write_texture_2d(
         &self,
-        texture: &Self::Texture,
+        texture: &wgpu::Texture,
         format: TextureFormat,
         width: u32,
         height: u32,
@@ -834,14 +824,14 @@ impl Context for WgpuContext {
         );
     }
 
-    fn create_texture_2d_array(
+    pub(super) fn create_texture_2d_array(
         &self,
         format: TextureFormat,
         width: u32,
         height: u32,
         depth: u32,
         mip_levels: u32,
-    ) -> Self::Texture {
+    ) -> wgpu::Texture {
         create_wgpu_texture(
             &self.device,
             format,
@@ -853,9 +843,9 @@ impl Context for WgpuContext {
         )
     }
 
-    fn write_texture_2d_array(
+    pub(super) fn write_texture_2d_array(
         &self,
-        texture: &Self::Texture,
+        texture: &wgpu::Texture,
         format: TextureFormat,
         layer: u32,
         width: u32,
@@ -879,14 +869,14 @@ impl Context for WgpuContext {
         );
     }
 
-    fn create_texture_3d(
+    pub(super) fn create_texture_3d(
         &self,
         format: TextureFormat,
         width: u32,
         height: u32,
         depth: u32,
         mip_levels: u32,
-    ) -> Self::Texture {
+    ) -> wgpu::Texture {
         create_wgpu_texture(
             &self.device,
             format,
@@ -898,9 +888,9 @@ impl Context for WgpuContext {
         )
     }
 
-    fn write_texture_3d(
+    pub(super) fn write_texture_3d(
         &self,
-        texture: &Self::Texture,
+        texture: &wgpu::Texture,
         format: TextureFormat,
         width: u32,
         height: u32,
@@ -920,13 +910,13 @@ impl Context for WgpuContext {
         );
     }
 
-    fn create_texture_cube_map(
+    pub(super) fn create_texture_cube_map(
         &self,
         format: TextureFormat,
         width: u32,
         height: u32,
         mip_levels: u32,
-    ) -> Self::Texture {
+    ) -> wgpu::Texture {
         // A cube map is a 2D texture with 6 array layers; it is viewed as a cube at draw time.
         create_wgpu_texture(
             &self.device,
@@ -939,9 +929,9 @@ impl Context for WgpuContext {
         )
     }
 
-    fn write_texture_cube_map(
+    pub(super) fn write_texture_cube_map(
         &self,
-        texture: &Self::Texture,
+        texture: &wgpu::Texture,
         format: TextureFormat,
         width: u32,
         height: u32,
@@ -966,14 +956,14 @@ impl Context for WgpuContext {
         }
     }
 
-    fn create_depth_texture_2d(
+    pub(super) fn create_depth_texture_2d(
         &self,
         format: TextureFormat,
         width: u32,
         height: u32,
         _wrap_s: Wrapping,
         _wrap_t: Wrapping,
-    ) -> Self::Texture {
+    ) -> wgpu::Texture {
         create_wgpu_texture(
             &self.device,
             format,
@@ -985,7 +975,7 @@ impl Context for WgpuContext {
         )
     }
 
-    fn create_depth_texture_2d_array(
+    pub(super) fn create_depth_texture_2d_array(
         &self,
         format: TextureFormat,
         width: u32,
@@ -993,7 +983,7 @@ impl Context for WgpuContext {
         depth: u32,
         _wrap_s: Wrapping,
         _wrap_t: Wrapping,
-    ) -> Self::Texture {
+    ) -> wgpu::Texture {
         create_wgpu_texture(
             &self.device,
             format,
@@ -1005,7 +995,7 @@ impl Context for WgpuContext {
         )
     }
 
-    fn create_depth_texture_cube_map(
+    pub(super) fn create_depth_texture_cube_map(
         &self,
         format: TextureFormat,
         width: u32,
@@ -1013,7 +1003,7 @@ impl Context for WgpuContext {
         _wrap_s: Wrapping,
         _wrap_t: Wrapping,
         _wrap_r: Wrapping,
-    ) -> Self::Texture {
+    ) -> wgpu::Texture {
         create_wgpu_texture(
             &self.device,
             format,
@@ -1025,13 +1015,13 @@ impl Context for WgpuContext {
         )
     }
 
-    fn create_renderbuffer_multisample(
+    pub(super) fn create_renderbuffer_multisample(
         &self,
         format: TextureFormat,
         width: u32,
         height: u32,
         samples: u32,
-    ) -> Self::Renderbuffer {
+    ) -> wgpu::Texture {
         let usage = if format.is_depth() {
             wgpu::TextureUsages::RENDER_ATTACHMENT
         } else {
@@ -1053,12 +1043,12 @@ impl Context for WgpuContext {
         })
     }
 
-    unsafe fn use_texture(
+    pub(super) unsafe fn use_texture(
         &self,
-        location: &Self::UniformLocation,
+        location: &WgpuUniformLocation,
         _unit: u32,
         _target: TextureTarget,
-        texture: &Self::Texture,
+        texture: &wgpu::Texture,
     ) {
         // Recorder: bind the texture's default view directly to the sampler's binding. The GL texture
         // unit is irrelevant for wgpu; the sampler binding comes from the reflected location.
@@ -1072,10 +1062,10 @@ impl Context for WgpuContext {
         }
     }
 
-    fn set_parameters(
+    pub(super) fn set_parameters(
         &self,
         _target: TextureTarget,
-        _texture: &Self::Texture,
+        _texture: &wgpu::Texture,
         _min_filter: Interpolation,
         _mag_filter: Interpolation,
         _mipmap: Option<Mipmap>,
@@ -1087,28 +1077,28 @@ impl Context for WgpuContext {
         // textures.
     }
 
-    unsafe fn generate_mipmap(&self, _target: TextureTarget, _texture: &Self::Texture) {
+    pub(super) unsafe fn generate_mipmap(&self, _target: TextureTarget, _texture: &wgpu::Texture) {
         // Deferred: wgpu mip generation is a follow-up alongside sampled textures.
     }
 
-    fn delete_renderbuffer(&self, _renderbuffer: &Self::Renderbuffer) {
+    pub(super) fn delete_renderbuffer(&self, _renderbuffer: &wgpu::Texture) {
         // No-op: wgpu resources are freed via RAII when the handle is dropped.
     }
 
-    unsafe fn create_framebuffer(&self) -> Result<Self::Framebuffer, String> {
+    pub(super) unsafe fn create_framebuffer(&self) -> Result<WgpuFramebuffer, String> {
         Ok(Arc::new(RwLock::new(FramebufferAttachments::default())))
     }
 
-    fn delete_framebuffer(&self, _framebuffer: &Self::Framebuffer) {
+    pub(super) fn delete_framebuffer(&self, _framebuffer: &WgpuFramebuffer) {
         // No-op: wgpu resources are freed via RAII when the handle is dropped.
     }
 
-    unsafe fn use_framebuffer(
+    pub(super) unsafe fn use_framebuffer(
         &self,
         target: FramebufferTarget,
-        framebuffer: Option<&Self::Framebuffer>,
-        color_attachments: &[FramebufferAttachment<'_, Self>],
-        depth_attachment: Option<FramebufferAttachment<'_, Self>>,
+        framebuffer: Option<&WgpuFramebuffer>,
+        color_attachments: &[FramebufferAttachment<'_>],
+        depth_attachment: Option<FramebufferAttachment<'_>>,
     ) {
         // Populate the framebuffer's attachment set (the views a render pass renders into).
         if let Some(fb) = framebuffer {
@@ -1144,7 +1134,7 @@ impl Context for WgpuContext {
         }
     }
 
-    unsafe fn read_pixels(
+    pub(super) unsafe fn read_pixels(
         &self,
         x: i32,
         y: i32,
@@ -1157,7 +1147,7 @@ impl Context for WgpuContext {
         self.read_color_pixels(x, y, width, height, pixels);
     }
 
-    unsafe fn blit_framebuffer(
+    pub(super) unsafe fn blit_framebuffer(
         &self,
         _src_x0: i32,
         _src_y0: i32,
@@ -1174,11 +1164,11 @@ impl Context for WgpuContext {
         // `create_renderbuffer`).
     }
 
-    fn create_program(
+    pub(super) fn create_program(
         &self,
         vertex_shader_source: &str,
         fragment_shader_source: &str,
-    ) -> Result<CompiledProgram<Self>, CoreError> {
+    ) -> Result<CompiledProgram, CoreError> {
         // naga's GLSL frontend rejects three-d's loose uniforms and unlocated in/out declarations,
         // so rewrite the shaders (assigning locations, packing uniforms into std140 blocks, binding
         // samplers) before compiling. See [preprocess_glsl].
@@ -1195,21 +1185,25 @@ impl Context for WgpuContext {
             wgpu::naga::ShaderStage::Fragment,
         );
         Ok(CompiledProgram {
-            program: WgpuProgram {
+            program: Program::Wgpu(WgpuProgram {
                 vertex: Arc::new(vertex),
                 fragment: Arc::new(fragment),
                 blocks: reflection.blocks,
-            },
+            }),
             attributes: reflection.attributes,
-            uniforms: reflection.uniforms,
+            uniforms: reflection
+                .uniforms
+                .into_iter()
+                .map(|(name, location)| (name, UniformLocation::Wgpu(location)))
+                .collect(),
         })
     }
 
-    fn delete_program(&self, _program: &Self::Program) {
+    pub(super) fn delete_program(&self, _program: &WgpuProgram) {
         // No-op: wgpu resources are freed via RAII when the handle is dropped.
     }
 
-    unsafe fn use_program(&self, program: Option<&Self::Program>) {
+    pub(super) unsafe fn use_program(&self, program: Option<&WgpuProgram>) {
         // Recorder: track the bound program. When it changes, (re)allocate the zeroed CPU staging
         // buffers for its `_Globals` uniform blocks. `use_program(None)` is ignored so uniform state
         // recorded between draws is preserved.
@@ -1232,17 +1226,27 @@ impl Context for WgpuContext {
         }
     }
 
-    unsafe fn get_uniform_block_index(&self, _program: &Self::Program, _name: &str) -> Option<u32> {
+    pub(super) unsafe fn get_uniform_block_index(
+        &self,
+        _program: &WgpuProgram,
+        _name: &str,
+    ) -> Option<u32> {
         // UBOs (`use_uniform_block`) are not used by the walking-skeleton materials.
         None
     }
 
-    unsafe fn uniform_block_binding(&self, _program: &Self::Program, _index: u32, _binding: u32) {}
+    pub(super) unsafe fn uniform_block_binding(
+        &self,
+        _program: &WgpuProgram,
+        _index: u32,
+        _binding: u32,
+    ) {
+    }
 
-    unsafe fn use_vertex_buffer(
+    pub(super) unsafe fn use_vertex_buffer(
         &self,
         location: u32,
-        buffer: &Self::Buffer,
+        buffer: &wgpu::Buffer,
         data_type: ComponentType,
         size: u32,
         normalized: bool,
@@ -1257,10 +1261,10 @@ impl Context for WgpuContext {
         );
     }
 
-    unsafe fn use_instance_buffer(
+    pub(super) unsafe fn use_instance_buffer(
         &self,
         location: u32,
-        buffer: &Self::Buffer,
+        buffer: &wgpu::Buffer,
         data_type: ComponentType,
         size: u32,
         normalized: bool,
@@ -1275,26 +1279,26 @@ impl Context for WgpuContext {
         );
     }
 
-    unsafe fn use_index_buffer(&self, buffer: &Self::Buffer) {
+    pub(super) unsafe fn use_index_buffer(&self, buffer: &wgpu::Buffer) {
         // Recorder: remember the bound element buffer so the draw path can pick it up.
         self.draw_state.write().unwrap().element_buffer = Some(buffer.clone());
     }
 
-    unsafe fn use_uniform_buffer(&self, _index: u32, _buffer: &Self::Buffer) {
+    pub(super) unsafe fn use_uniform_buffer(&self, _index: u32, _buffer: &wgpu::Buffer) {
         // Uniform block (UBO) binding for `use_uniform_block`. Not needed by the walking-skeleton
         // materials (which use loose uniforms), so it is a no-op for now.
     }
 
-    unsafe fn clear_vertex_attributes(&self, _locations: &[u32]) {
+    pub(super) unsafe fn clear_vertex_attributes(&self, _locations: &[u32]) {
         // Recorder: drop the recorded attributes so the next draw starts clean.
         self.draw_state.write().unwrap().attributes.clear();
     }
 
-    unsafe fn draw_arrays(&self, _mode: Primitive, first: i32, count: i32) {
+    pub(super) unsafe fn draw_arrays(&self, _mode: Primitive, first: i32, count: i32) {
         self.issue_draw(first as u32, count as u32, 1, None);
     }
 
-    unsafe fn draw_arrays_instanced(
+    pub(super) unsafe fn draw_arrays_instanced(
         &self,
         _mode: Primitive,
         first: i32,
@@ -1304,7 +1308,7 @@ impl Context for WgpuContext {
         self.issue_draw(first as u32, count as u32, instance_count as u32, None);
     }
 
-    unsafe fn draw_elements(
+    pub(super) unsafe fn draw_elements(
         &self,
         _mode: Primitive,
         count: i32,
@@ -1319,7 +1323,7 @@ impl Context for WgpuContext {
         );
     }
 
-    unsafe fn draw_elements_instanced(
+    pub(super) unsafe fn draw_elements_instanced(
         &self,
         _mode: Primitive,
         count: i32,
@@ -1335,72 +1339,120 @@ impl Context for WgpuContext {
         );
     }
 
-    unsafe fn uniform_1_u32_slice(&self, location: Option<&Self::UniformLocation>, v: &[u32]) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-    unsafe fn uniform_2_u32_slice(&self, location: Option<&Self::UniformLocation>, v: &[u32]) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-    unsafe fn uniform_3_u32_slice(&self, location: Option<&Self::UniformLocation>, v: &[u32]) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-    unsafe fn uniform_4_u32_slice(&self, location: Option<&Self::UniformLocation>, v: &[u32]) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-
-    unsafe fn uniform_1_i32_slice(&self, location: Option<&Self::UniformLocation>, v: &[i32]) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-    unsafe fn uniform_2_i32_slice(&self, location: Option<&Self::UniformLocation>, v: &[i32]) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-    unsafe fn uniform_3_i32_slice(&self, location: Option<&Self::UniformLocation>, v: &[i32]) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-    unsafe fn uniform_4_i32_slice(&self, location: Option<&Self::UniformLocation>, v: &[i32]) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-
-    unsafe fn uniform_1_f32_slice(&self, location: Option<&Self::UniformLocation>, v: &[f32]) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-    unsafe fn uniform_2_f32_slice(&self, location: Option<&Self::UniformLocation>, v: &[f32]) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-    unsafe fn uniform_3_f32_slice(&self, location: Option<&Self::UniformLocation>, v: &[f32]) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-    unsafe fn uniform_4_f32_slice(&self, location: Option<&Self::UniformLocation>, v: &[f32]) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-
-    unsafe fn uniform_matrix_2_f32_slice(
+    pub(super) unsafe fn uniform_1_u32_slice(
         &self,
-        location: Option<&Self::UniformLocation>,
+        location: Option<&WgpuUniformLocation>,
+        v: &[u32],
+    ) {
+        self.set_uniform_bytes(location, slice_bytes(v));
+    }
+    pub(super) unsafe fn uniform_2_u32_slice(
+        &self,
+        location: Option<&WgpuUniformLocation>,
+        v: &[u32],
+    ) {
+        self.set_uniform_bytes(location, slice_bytes(v));
+    }
+    pub(super) unsafe fn uniform_3_u32_slice(
+        &self,
+        location: Option<&WgpuUniformLocation>,
+        v: &[u32],
+    ) {
+        self.set_uniform_bytes(location, slice_bytes(v));
+    }
+    pub(super) unsafe fn uniform_4_u32_slice(
+        &self,
+        location: Option<&WgpuUniformLocation>,
+        v: &[u32],
+    ) {
+        self.set_uniform_bytes(location, slice_bytes(v));
+    }
+
+    pub(super) unsafe fn uniform_1_i32_slice(
+        &self,
+        location: Option<&WgpuUniformLocation>,
+        v: &[i32],
+    ) {
+        self.set_uniform_bytes(location, slice_bytes(v));
+    }
+    pub(super) unsafe fn uniform_2_i32_slice(
+        &self,
+        location: Option<&WgpuUniformLocation>,
+        v: &[i32],
+    ) {
+        self.set_uniform_bytes(location, slice_bytes(v));
+    }
+    pub(super) unsafe fn uniform_3_i32_slice(
+        &self,
+        location: Option<&WgpuUniformLocation>,
+        v: &[i32],
+    ) {
+        self.set_uniform_bytes(location, slice_bytes(v));
+    }
+    pub(super) unsafe fn uniform_4_i32_slice(
+        &self,
+        location: Option<&WgpuUniformLocation>,
+        v: &[i32],
+    ) {
+        self.set_uniform_bytes(location, slice_bytes(v));
+    }
+
+    pub(super) unsafe fn uniform_1_f32_slice(
+        &self,
+        location: Option<&WgpuUniformLocation>,
+        v: &[f32],
+    ) {
+        self.set_uniform_bytes(location, slice_bytes(v));
+    }
+    pub(super) unsafe fn uniform_2_f32_slice(
+        &self,
+        location: Option<&WgpuUniformLocation>,
+        v: &[f32],
+    ) {
+        self.set_uniform_bytes(location, slice_bytes(v));
+    }
+    pub(super) unsafe fn uniform_3_f32_slice(
+        &self,
+        location: Option<&WgpuUniformLocation>,
+        v: &[f32],
+    ) {
+        self.set_uniform_bytes(location, slice_bytes(v));
+    }
+    pub(super) unsafe fn uniform_4_f32_slice(
+        &self,
+        location: Option<&WgpuUniformLocation>,
+        v: &[f32],
+    ) {
+        self.set_uniform_bytes(location, slice_bytes(v));
+    }
+
+    pub(super) unsafe fn uniform_matrix_2_f32_slice(
+        &self,
+        location: Option<&WgpuUniformLocation>,
         _transpose: bool,
         v: &[f32],
     ) {
         // three-d sends column-major matrices with `transpose == false`, matching std140/wgpu.
         self.set_uniform_bytes(location, slice_bytes(v));
     }
-    unsafe fn uniform_matrix_3_f32_slice(
+    pub(super) unsafe fn uniform_matrix_3_f32_slice(
         &self,
-        location: Option<&Self::UniformLocation>,
+        location: Option<&WgpuUniformLocation>,
         _transpose: bool,
         v: &[f32],
     ) {
         self.set_uniform_bytes(location, slice_bytes(v));
     }
-    unsafe fn uniform_matrix_4_f32_slice(
+    pub(super) unsafe fn uniform_matrix_4_f32_slice(
         &self,
-        location: Option<&Self::UniformLocation>,
+        location: Option<&WgpuUniformLocation>,
         _transpose: bool,
         v: &[f32],
     ) {
         self.set_uniform_bytes(location, slice_bytes(v));
     }
 
-    fn set_scissor(&self, scissor_box: ScissorBox) {
+    pub(super) fn set_scissor(&self, scissor_box: ScissorBox) {
         let mut state = self.draw_state.write().unwrap();
         state.scissor = if scissor_box.width == 0 && scissor_box.height == 0 {
             None
@@ -1409,21 +1461,21 @@ impl Context for WgpuContext {
         };
     }
 
-    fn set_viewport(&self, viewport: Viewport) {
+    pub(super) fn set_viewport(&self, viewport: Viewport) {
         self.draw_state.write().unwrap().viewport = Some(viewport);
     }
 
-    fn set_write_mask(&self, write_mask: WriteMask) {
+    pub(super) fn set_write_mask(&self, write_mask: WriteMask) {
         self.draw_state.write().unwrap().write_mask = write_mask;
     }
 
-    fn set_render_states(&self, render_states: RenderStates) {
+    pub(super) fn set_render_states(&self, render_states: RenderStates) {
         let mut state = self.draw_state.write().unwrap();
         state.render_states = render_states;
         state.write_mask = render_states.write_mask;
     }
 
-    unsafe fn clear_color(&self, red: f32, green: f32, blue: f32, alpha: f32) {
+    pub(super) unsafe fn clear_color(&self, red: f32, green: f32, blue: f32, alpha: f32) {
         self.ensure_frame();
         if let Some(frame) = self.frame.write().unwrap().as_mut() {
             frame.staged_clear_color = wgpu::Color {
@@ -1435,14 +1487,14 @@ impl Context for WgpuContext {
         }
     }
 
-    unsafe fn clear_depth_f32(&self, depth: f32) {
+    pub(super) unsafe fn clear_depth_f32(&self, depth: f32) {
         self.ensure_frame();
         if let Some(frame) = self.frame.write().unwrap().as_mut() {
             frame.staged_clear_depth = depth;
         }
     }
 
-    unsafe fn clear(&self, mask: ClearMask) {
+    pub(super) unsafe fn clear(&self, mask: ClearMask) {
         // Commit the staged clear values: end any active pass and mark the requested channels as
         // pending so the next draw (or a target switch / `end_render_pass`) begins a pass with the
         // matching `LoadOp::Clear`.
@@ -1460,12 +1512,12 @@ impl Context for WgpuContext {
         }
     }
 
-    fn max_samples(&self) -> u32 {
+    pub(super) fn max_samples(&self) -> u32 {
         // Only used for multisample sanity checks; report a permissive value.
         u32::MAX
     }
 
-    fn error_check(&self) -> Result<(), CoreError> {
+    pub(super) fn error_check(&self) -> Result<(), CoreError> {
         Ok(())
     }
 }
@@ -1505,6 +1557,7 @@ impl std::fmt::Debug for WgpuContext {
 }
 
 impl WgpuContext {
+    /// Creates a new backend from a wgpu device and queue.
     pub fn new(device: wgpu::Device, queue: wgpu::Queue) -> Self {
         Self {
             device: Arc::new(device),
@@ -1512,7 +1565,6 @@ impl WgpuContext {
             frame: Arc::new(RwLock::new(None)),
             draw_state: Arc::new(RwLock::new(DrawState::default())),
             pipelines: Arc::new(RwLock::new(HashMap::new())),
-            programs: Arc::new(RwLock::new(HashMap::new())),
         }
     }
 
@@ -1717,7 +1769,7 @@ impl WgpuContext {
     }
 
     /// Builds a renderable [Attachment] (and its mip-adjusted size) from an attachment descriptor.
-    fn build_attachment(&self, image: &FramebufferAttachment<'_, Self>) -> (Attachment, u32, u32) {
+    fn build_attachment(&self, image: &FramebufferAttachment<'_>) -> (Attachment, u32, u32) {
         match *image {
             FramebufferAttachment::Texture {
                 texture_target,
@@ -1734,13 +1786,13 @@ impl WgpuContext {
                     TextureTarget::TextureCubeMapNegativeZ => 5,
                     _ => 0,
                 };
-                self.make_attachment(texture, level, layer)
+                self.make_attachment(texture.wgpu(), level, layer)
             }
             FramebufferAttachment::TextureLayer {
                 texture,
                 level,
                 layer,
-            } => self.make_attachment(texture, level, layer),
+            } => self.make_attachment(texture.wgpu(), level, layer),
             FramebufferAttachment::Renderbuffer { .. } => {
                 unreachable!("wgpu multisample renderbuffers are unsupported")
             }
@@ -2237,8 +2289,9 @@ void main() {
         let (device, queue) =
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
 
-        let context = WgpuContext::new(device, queue);
-        let error_scope = context
+        let wgpu_context = WgpuContext::new(device, queue);
+        let context = Context::Wgpu(wgpu_context.clone());
+        let error_scope = wgpu_context
             .device
             .push_error_scope(wgpu::ErrorFilter::Validation);
 
@@ -2247,20 +2300,22 @@ void main() {
 
         // Offscreen color target.
         let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-        let target = context.device.create_texture(&wgpu::TextureDescriptor {
-            label: None,
-            size: wgpu::Extent3d {
-                width: 16,
-                height: 16,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            view_formats: &[],
-        });
+        let target = wgpu_context
+            .device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: None,
+                size: wgpu::Extent3d {
+                    width: 16,
+                    height: 16,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+            });
         let view = target.create_view(&wgpu::TextureViewDescriptor::default());
 
         // A single triangle of positions.
@@ -2268,7 +2323,7 @@ void main() {
         let vbo = context.create_buffer(BufferTarget::Vertex, 36, false);
         context.write_buffer(&vbo, 0, slice_bytes(&positions));
 
-        context.start_render_pass(view, format);
+        wgpu_context.start_render_pass(view, format);
         unsafe {
             // Clear.
             context.set_write_mask(WriteMask::COLOR_AND_DEPTH);
@@ -2306,7 +2361,7 @@ void main() {
             context.clear_vertex_attributes(&[loc]);
             context.use_program(None);
         }
-        context.end_render_pass();
+        wgpu_context.end_render_pass();
 
         let error = pollster::block_on(error_scope.pop());
         assert!(error.is_none(), "wgpu validation error: {error:?}");
@@ -2328,8 +2383,9 @@ void main() {
         let (device, queue) =
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
 
-        let context = WgpuContext::new(device, queue);
-        let error_scope = context
+        let wgpu_context = WgpuContext::new(device, queue);
+        let context = Context::Wgpu(wgpu_context.clone());
+        let error_scope = wgpu_context
             .device
             .push_error_scope(wgpu::ErrorFilter::Validation);
 
@@ -2337,12 +2393,7 @@ void main() {
         let program = compiled.program;
 
         const SIZE: u32 = 16;
-        let color = context.create_texture_2d(
-            TextureFormat::Rgba8,
-            SIZE,
-            SIZE,
-            1,
-        );
+        let color = context.create_texture_2d(TextureFormat::Rgba8, SIZE, SIZE, 1);
         let depth = context.create_depth_texture_2d(
             TextureFormat::Depth32F,
             SIZE,
