@@ -100,14 +100,12 @@ struct RecordedAttribute {
 #[derive(Default)]
 struct DrawState {
     program: Option<WgpuProgram>,
-    element_buffer: Option<wgpu::Buffer>,
     attributes: Vec<RecordedAttribute>,
     /// CPU staging for each `_Globals` uniform block, keyed by block binding.
     globals: HashMap<u32, Vec<u8>>,
     /// Texture views bound per sampler binding (set by `use_texture`).
     textures: HashMap<u32, wgpu::TextureView>,
     render_states: RenderStates,
-    write_mask: WriteMask,
     viewport: Option<Viewport>,
     scissor: Option<ScissorBox>,
     /// The framebuffer bound as `DRAW_FRAMEBUFFER` (`None` = the screen).
@@ -166,9 +164,6 @@ struct FrameState {
     pass_depth_view: Option<wgpu::TextureView>,
     pending_clear_color: Option<wgpu::Color>,
     pending_clear_depth: Option<f32>,
-    /// Clear values accumulated by `clear_color`/`clear_depth_f32` before `clear` commits them.
-    staged_clear_color: wgpu::Color,
-    staged_clear_depth: f32,
 }
 
 /// The attachments resolved for the currently bound render target: what a pass should render into.
@@ -771,14 +766,6 @@ impl WgpuContext {
         }
     }
 
-    pub(super) unsafe fn bind_buffer(&self, target: BufferTarget, buffer: Option<&wgpu::Buffer>) {
-        // Recorder: remember the bound element buffer so the draw path can pick it up. Vertex
-        // buffers are recorded directly by `use_vertex_buffer`/`use_instance_buffer`.
-        if target == BufferTarget::Element {
-            self.draw_state.write().unwrap().element_buffer = buffer.cloned();
-        }
-    }
-
     pub(super) fn delete_texture(&self, _texture: &wgpu::Texture) {
         // No-op: wgpu resources are freed via RAII when the handle is dropped.
     }
@@ -1279,11 +1266,6 @@ impl WgpuContext {
         );
     }
 
-    pub(super) unsafe fn use_index_buffer(&self, buffer: &wgpu::Buffer) {
-        // Recorder: remember the bound element buffer so the draw path can pick it up.
-        self.draw_state.write().unwrap().element_buffer = Some(buffer.clone());
-    }
-
     pub(super) unsafe fn use_uniform_buffer(&self, _index: u32, _buffer: &wgpu::Buffer) {
         // Uniform block (UBO) binding for `use_uniform_block`. Not needed by the walking-skeleton
         // materials (which use loose uniforms), so it is a no-op for now.
@@ -1294,49 +1276,13 @@ impl WgpuContext {
         self.draw_state.write().unwrap().attributes.clear();
     }
 
-    pub(super) unsafe fn draw_arrays(&self, _mode: Primitive, first: i32, count: i32) {
-        self.issue_draw(first as u32, count as u32, 1, None);
-    }
-
-    pub(super) unsafe fn draw_arrays_instanced(
-        &self,
-        _mode: Primitive,
-        first: i32,
-        count: i32,
-        instance_count: i32,
-    ) {
-        self.issue_draw(first as u32, count as u32, instance_count as u32, None);
-    }
-
-    pub(super) unsafe fn draw_elements(
-        &self,
-        _mode: Primitive,
-        count: i32,
-        element_type: ComponentType,
-        offset: i32,
-    ) {
-        self.issue_draw(
-            offset as u32,
-            count as u32,
-            1,
-            Some((element_type, offset as u32)),
-        );
-    }
-
-    pub(super) unsafe fn draw_elements_instanced(
-        &self,
-        _mode: Primitive,
-        count: i32,
-        element_type: ComponentType,
-        offset: i32,
-        instance_count: i32,
-    ) {
-        self.issue_draw(
-            offset as u32,
-            count as u32,
-            instance_count as u32,
-            Some((element_type, offset as u32)),
-        );
+    pub(super) unsafe fn draw(&self, draw_call: DrawCall<'_>) {
+        {
+            let mut state = self.draw_state.write().unwrap();
+            state.viewport = Some(draw_call.viewport);
+            state.render_states = draw_call.render_states;
+        }
+        self.issue_draw(draw_call);
     }
 
     pub(super) unsafe fn use_uniform(&self, location: &WgpuUniformLocation, data: UniformData<'_>) {
@@ -1369,53 +1315,29 @@ impl WgpuContext {
         };
     }
 
-    pub(super) fn set_viewport(&self, viewport: Viewport) {
-        self.draw_state.write().unwrap().viewport = Some(viewport);
-    }
-
-    pub(super) fn set_write_mask(&self, write_mask: WriteMask) {
-        self.draw_state.write().unwrap().write_mask = write_mask;
-    }
-
-    pub(super) fn set_render_states(&self, render_states: RenderStates) {
-        let mut state = self.draw_state.write().unwrap();
-        state.render_states = render_states;
-        state.write_mask = render_states.write_mask;
-    }
-
-    pub(super) unsafe fn clear_color(&self, red: f32, green: f32, blue: f32, alpha: f32) {
-        self.ensure_frame();
-        if let Some(frame) = self.frame.write().unwrap().as_mut() {
-            frame.staged_clear_color = wgpu::Color {
-                r: red as f64,
-                g: green as f64,
-                b: blue as f64,
-                a: alpha as f64,
-            };
-        }
-    }
-
-    pub(super) unsafe fn clear_depth_f32(&self, depth: f32) {
-        self.ensure_frame();
-        if let Some(frame) = self.frame.write().unwrap().as_mut() {
-            frame.staged_clear_depth = depth;
-        }
-    }
-
-    pub(super) unsafe fn clear(&self, mask: ClearMask) {
-        // Commit the staged clear values: end any active pass and mark the requested channels as
-        // pending so the next draw (or a target switch / `end_render_pass`) begins a pass with the
-        // matching `LoadOp::Clear`.
+    pub(super) unsafe fn clear(&self, clear_state: ClearState) {
+        // End any active pass and mark the requested channels as pending so the next draw (or a
+        // target switch / `end_render_pass`) begins a pass with the matching `LoadOp::Clear`.
         self.ensure_frame();
         let mut guard = self.frame.write().unwrap();
         if let Some(frame) = guard.as_mut() {
             frame.pass = None;
             frame.current_target = None;
-            if mask.color {
-                frame.pending_clear_color = Some(frame.staged_clear_color);
+            if let (Some(r), Some(g), Some(b), Some(a)) = (
+                clear_state.red,
+                clear_state.green,
+                clear_state.blue,
+                clear_state.alpha,
+            ) {
+                frame.pending_clear_color = Some(wgpu::Color {
+                    r: r as f64,
+                    g: g as f64,
+                    b: b as f64,
+                    a: a as f64,
+                });
             }
-            if mask.depth {
-                frame.pending_clear_depth = Some(frame.staged_clear_depth);
+            if clear_state.depth.is_some() {
+                frame.pending_clear_depth = clear_state.depth;
             }
         }
     }
@@ -1495,8 +1417,6 @@ impl WgpuContext {
             pass_depth_view: None,
             pending_clear_color: None,
             pending_clear_depth: None,
-            staged_clear_color: wgpu::Color::BLACK,
-            staged_clear_depth: 1.0,
         });
     }
 
@@ -1530,8 +1450,6 @@ impl WgpuContext {
                 pass_depth_view: None,
                 pending_clear_color: None,
                 pending_clear_depth: None,
-                staged_clear_color: wgpu::Color::BLACK,
-                staged_clear_depth: 1.0,
             });
         }
     }
@@ -1885,11 +1803,11 @@ impl WgpuContext {
     ) -> Arc<wgpu::RenderPipeline> {
         let (cull_mode, cull_id) = cull_to_wgpu(state.render_states.cull);
         let (blend, blend_id) = blend_to_wgpu(state.render_states.blend);
-        let color_writes = write_mask_to_wgpu(state.write_mask);
-        let write_bits = (state.write_mask.red as u8)
-            | ((state.write_mask.green as u8) << 1)
-            | ((state.write_mask.blue as u8) << 2)
-            | ((state.write_mask.alpha as u8) << 3);
+        let color_writes = write_mask_to_wgpu(state.render_states.write_mask);
+        let write_bits = (state.render_states.write_mask.red as u8)
+            | ((state.render_states.write_mask.green as u8) << 1)
+            | ((state.render_states.write_mask.blue as u8) << 2)
+            | ((state.render_states.write_mask.alpha as u8) << 3);
         let depth_compare = depth_test_to_wgpu(state.render_states.depth_test);
         let attr_key: Vec<(u32, u32, u8)> = state
             .attributes
@@ -1907,7 +1825,7 @@ impl WgpuContext {
             color_formats: color_formats.to_vec(),
             depth_format,
             depth_compare: depth_compare as u8,
-            depth_write: state.write_mask.depth,
+            depth_write: state.render_states.write_mask.depth,
             cull: cull_id,
             blend: blend_id,
             write_mask: write_bits,
@@ -1919,7 +1837,7 @@ impl WgpuContext {
 
         let depth_stencil = depth_format.map(|format| wgpu::DepthStencilState {
             format,
-            depth_write_enabled: Some(state.write_mask.depth),
+            depth_write_enabled: Some(state.render_states.write_mask.depth),
             depth_compare: Some(depth_compare),
             stencil: wgpu::StencilState::default(),
             bias: wgpu::DepthBiasState::default(),
@@ -2043,19 +1961,13 @@ impl WgpuContext {
     }
 
     /// Materializes the recorded state into a pipeline + bind group and issues the draw on the
-    /// active render pass. `indexed` is `Some((element_type, first_index))` for indexed draws.
-    fn issue_draw(
-        &self,
-        first: u32,
-        count: u32,
-        instances: u32,
-        indexed: Option<(ComponentType, u32)>,
-    ) {
+    /// active render pass.
+    fn issue_draw(&self, draw_call: DrawCall<'_>) {
         let state = self.draw_state.read().unwrap();
         let Some(program) = state.program.clone() else {
             return;
         };
-        if state.attributes.is_empty() || count == 0 {
+        if state.attributes.is_empty() || draw_call.count == 0 {
             return;
         }
 
@@ -2104,22 +2016,20 @@ impl WgpuContext {
             );
         }
 
-        match indexed {
-            Some((element_type, first_index)) => {
-                let Some(index_buffer) = &state.element_buffer else {
-                    return;
-                };
-                let index_format = if element_type == ComponentType::U32 {
-                    wgpu::IndexFormat::Uint32
-                } else {
-                    wgpu::IndexFormat::Uint16
-                };
-                pass.set_index_buffer(index_buffer.slice(..), index_format);
-                pass.draw_indexed(first_index..first_index + count, 0, 0..instances);
-            }
-            None => {
-                pass.draw(first..first + count, 0..instances);
-            }
+        let instances = 0..draw_call.instance_count.unwrap_or(1);
+        if let Some((buffer, data_type)) = draw_call.indices {
+            let index_format = if data_type == ComponentType::U32 {
+                wgpu::IndexFormat::Uint32
+            } else {
+                wgpu::IndexFormat::Uint16
+            };
+            pass.set_index_buffer(buffer.wgpu().slice(draw_call.first as u64..), index_format);
+            pass.draw_indexed(0..draw_call.count, 0, instances);
+        } else {
+            pass.draw(
+                draw_call.first..draw_call.first + draw_call.count,
+                instances,
+            );
         }
     }
 }
@@ -2234,9 +2144,7 @@ void main() {
         wgpu_context.start_render_pass(view, format);
         unsafe {
             // Clear.
-            context.set_write_mask(WriteMask::COLOR_AND_DEPTH);
-            context.clear_color(0.0, 0.0, 0.0, 1.0);
-            context.clear(ClearMask::COLOR);
+            context.clear(ClearState::color(0.0, 0.0, 0.0, 1.0));
 
             // Bind program + attribute exactly as Program::use_vertex_attribute does.
             context.use_program(Some(&program));
@@ -2264,11 +2172,16 @@ void main() {
                 UniformData::UInt(&[1]),
             );
 
-            context.set_viewport(Viewport::new_at_origo(16, 16));
-            context.set_render_states(RenderStates::default());
-
             // Draw + teardown (mirrors Program::draw_with).
-            context.draw_arrays(Primitive::Triangles, 0, 3);
+            context.draw(DrawCall {
+                render_states: RenderStates::default(),
+                viewport: Viewport::new_at_origo(16, 16),
+                primitive: Primitive::Triangles,
+                indices: None,
+                first: 0,
+                count: 3,
+                instance_count: None,
+            });
             context.clear_vertex_attributes(&[loc]);
             context.use_program(None);
         }
@@ -2336,10 +2249,7 @@ void main() {
             );
 
             // Clear color + depth.
-            context.set_write_mask(WriteMask::COLOR_AND_DEPTH);
-            context.clear_color(0.1, 0.2, 0.3, 1.0);
-            context.clear_depth_f32(1.0);
-            context.clear(ClearMask::COLOR_AND_DEPTH);
+            context.clear(ClearState::color_and_depth(0.1, 0.2, 0.3, 1.0, 1.0));
 
             // Draw the triangle.
             context.use_program(Some(&program));
@@ -2364,9 +2274,15 @@ void main() {
                 &compiled.uniforms["ColorMappingType"],
                 UniformData::UInt(&[1]),
             );
-            context.set_viewport(Viewport::new_at_origo(SIZE, SIZE));
-            context.set_render_states(RenderStates::default());
-            context.draw_arrays(Primitive::Triangles, 0, 3);
+            context.draw(DrawCall {
+                render_states: RenderStates::default(),
+                viewport: Viewport::new_at_origo(SIZE, SIZE),
+                primitive: Primitive::Triangles,
+                indices: None,
+                first: 0,
+                count: 3,
+                instance_count: None,
+            });
             context.clear_vertex_attributes(&[loc]);
             context.use_program(None);
 

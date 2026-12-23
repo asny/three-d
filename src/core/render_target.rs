@@ -99,7 +99,7 @@ impl<'a> RenderTarget<'a> {
     pub fn clear_partially(&self, scissor_box: ScissorBox, clear_state: ClearState) -> &Self {
         self.context.set_scissor(scissor_box);
         self.bind(FramebufferTarget::Draw);
-        clear_state.apply(&self.context);
+        unsafe { self.context.clear(clear_state) };
         self
     }
 

@@ -6,7 +6,7 @@
 #![allow(unsafe_code)]
 
 use crate::core::render_states::*;
-use crate::core::{CoreError, ScissorBox};
+use crate::core::{ClearState, CoreError, ScissorBox};
 use three_d_asset::{Interpolation, Mipmap, Viewport, Wrapping};
 
 use std::collections::HashMap;
@@ -174,7 +174,7 @@ pub enum FramebufferTarget {
 }
 
 ///
-/// Which buffers to clear (or blit). Combine with `|`, e.g. `ClearMask::COLOR | ClearMask::DEPTH`.
+/// Which buffers to blit. Combine with `|`, e.g. `ClearMask::COLOR | ClearMask::DEPTH`.
 ///
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClearMask {
@@ -288,6 +288,26 @@ pub enum UniformData<'a> {
     Mat2(&'a [f32]),
     Mat3(&'a [f32]),
     Mat4(&'a [f32]),
+}
+
+///
+/// Describes what to draw with the current program and how, see [Context::draw].
+///
+pub struct DrawCall<'a> {
+    /// The render states to use, including the write mask.
+    pub render_states: RenderStates,
+    /// The viewport to draw into.
+    pub viewport: Viewport,
+    /// The kind of primitive to assemble from the vertices.
+    pub primitive: Primitive,
+    /// The indices and the type of them, or `None` to use the vertices in the order they are defined.
+    pub indices: Option<(&'a Buffer, ComponentType)>,
+    /// The first vertex to draw or, if `indices` is specified, the offset in bytes into the index buffer.
+    pub first: u32,
+    /// The number of vertices or, if `indices` is specified, the number of indices to draw.
+    pub count: u32,
+    /// The number of instances to draw, or `None` if the draw call is not instanced.
+    pub instance_count: Option<u32>,
 }
 
 macro_rules! handle {
@@ -430,17 +450,6 @@ impl Context {
             Self::Glow(context) => context.write_buffer(buffer.glow(), offset_bytes, data),
             #[cfg(feature = "wgpu")]
             Self::Wgpu(context) => context.write_buffer(buffer.wgpu(), offset_bytes, data),
-        }
-    }
-
-    /// Binds the given buffer to the given target.
-    // NOTE: part of the draw path, which is still GL-shaped and handled in a later milestone.
-    pub unsafe fn bind_buffer(&self, target: BufferTarget, buffer: Option<&Buffer>) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.bind_buffer(target, buffer.map(|h| h.glow())),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.bind_buffer(target, buffer.map(|h| h.wgpu())),
         }
     }
 
@@ -1087,18 +1096,6 @@ impl Context {
         }
     }
 
-    /// Associates the given index (element) buffer so it is used as the source of indices by the
-    /// following `draw_elements` call. The vertex array machinery this requires is an internal
-    /// detail of each backend.
-    pub unsafe fn use_index_buffer(&self, buffer: &Buffer) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.use_index_buffer(buffer.glow()),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.use_index_buffer(buffer.wgpu()),
-        }
-    }
-
     /// Associates the given uniform buffer with the uniform block binding point at `index`, so it
     /// is used by the shader's uniform block bound to the same index. How the binding point is
     /// represented is an internal detail of each backend.
@@ -1126,70 +1123,13 @@ impl Context {
     // Drawing
     // ------------------------------------------------------------------
 
-    /// Draws primitives from array data.
-    pub unsafe fn draw_arrays(&self, mode: Primitive, first: i32, count: i32) {
+    /// Draws with the current program and the uniforms and vertex attributes set up for it.
+    pub unsafe fn draw(&self, draw_call: DrawCall<'_>) {
         match self {
             #[cfg(feature = "glow")]
-            Self::Glow(context) => context.draw_arrays(mode, first, count),
+            Self::Glow(context) => context.draw(draw_call),
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.draw_arrays(mode, first, count),
-        }
-    }
-
-    /// Draws instanced primitives from array data.
-    pub unsafe fn draw_arrays_instanced(
-        &self,
-        mode: Primitive,
-        first: i32,
-        count: i32,
-        instance_count: i32,
-    ) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => {
-                context.draw_arrays_instanced(mode, first, count, instance_count)
-            }
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => {
-                context.draw_arrays_instanced(mode, first, count, instance_count)
-            }
-        }
-    }
-
-    /// Draws primitives from element (index) data.
-    pub unsafe fn draw_elements(
-        &self,
-        mode: Primitive,
-        count: i32,
-        element_type: ComponentType,
-        offset: i32,
-    ) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.draw_elements(mode, count, element_type, offset),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.draw_elements(mode, count, element_type, offset),
-        }
-    }
-
-    /// Draws instanced primitives from element (index) data.
-    pub unsafe fn draw_elements_instanced(
-        &self,
-        mode: Primitive,
-        count: i32,
-        element_type: ComponentType,
-        offset: i32,
-        instance_count: i32,
-    ) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => {
-                context.draw_elements_instanced(mode, count, element_type, offset, instance_count)
-            }
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => {
-                context.draw_elements_instanced(mode, count, element_type, offset, instance_count)
-            }
+            Self::Wgpu(context) => context.draw(draw_call),
         }
     }
 
@@ -1204,7 +1144,7 @@ impl Context {
     }
 
     // ------------------------------------------------------------------
-    // Render states, clearing and misc
+    // Clearing and misc
     // ------------------------------------------------------------------
 
     /// Sets the scissor test (see [ScissorBox]).
@@ -1217,63 +1157,13 @@ impl Context {
         }
     }
 
-    /// Sets the viewport (see [Viewport]).
-    pub fn set_viewport(&self, viewport: Viewport) {
+    /// Clears the parts of the current draw frame buffer that are inside the scissor box as defined by the given [ClearState].
+    pub unsafe fn clear(&self, clear_state: ClearState) {
         match self {
             #[cfg(feature = "glow")]
-            Self::Glow(context) => context.set_viewport(viewport),
+            Self::Glow(context) => context.clear(clear_state),
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.set_viewport(viewport),
-        }
-    }
-
-    /// Sets the write mask (see [WriteMask]).
-    pub fn set_write_mask(&self, write_mask: WriteMask) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.set_write_mask(write_mask),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.set_write_mask(write_mask),
-        }
-    }
-
-    /// Sets the render states (see [RenderStates]).
-    pub fn set_render_states(&self, render_states: RenderStates) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.set_render_states(render_states),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.set_render_states(render_states),
-        }
-    }
-
-    /// Sets the clear color.
-    pub unsafe fn clear_color(&self, red: f32, green: f32, blue: f32, alpha: f32) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.clear_color(red, green, blue, alpha),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.clear_color(red, green, blue, alpha),
-        }
-    }
-
-    /// Sets the clear depth.
-    pub unsafe fn clear_depth_f32(&self, depth: f32) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.clear_depth_f32(depth),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.clear_depth_f32(depth),
-        }
-    }
-
-    /// Clears the buffers indicated by the given mask.
-    pub unsafe fn clear(&self, mask: ClearMask) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.clear(mask),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.clear(mask),
+            Self::Wgpu(context) => context.clear(clear_state),
         }
     }
 

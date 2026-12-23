@@ -290,9 +290,14 @@ impl Program {
     /// If you want to use an [ElementBuffer], see [Program::draw_elements].
     ///
     pub fn draw_arrays(&self, render_states: RenderStates, viewport: Viewport, count: u32) {
-        self.draw_with(render_states, viewport, move || unsafe {
-            self.context
-                .draw_arrays(Primitive::Triangles, 0, count as i32);
+        self.draw(DrawCall {
+            render_states,
+            viewport,
+            primitive: Primitive::Triangles,
+            indices: None,
+            first: 0,
+            count,
+            instance_count: None,
         })
     }
 
@@ -307,13 +312,14 @@ impl Program {
         count: u32,
         instance_count: u32,
     ) {
-        self.draw_with(render_states, viewport, move || unsafe {
-            self.context.draw_arrays_instanced(
-                Primitive::Triangles,
-                0,
-                count as i32,
-                instance_count as i32,
-            );
+        self.draw(DrawCall {
+            render_states,
+            viewport,
+            primitive: Primitive::Triangles,
+            indices: None,
+            first: 0,
+            count,
+            instance_count: Some(instance_count),
         })
     }
 
@@ -351,13 +357,14 @@ impl Program {
         first: u32,
         count: u32,
     ) {
-        self.draw_elements_with(render_states, viewport, element_buffer, move || unsafe {
-            self.context.draw_elements(
-                Primitive::Triangles,
-                count as i32,
-                T::data_type(),
-                first as i32,
-            );
+        self.draw(DrawCall {
+            render_states,
+            viewport,
+            primitive: Primitive::Triangles,
+            indices: Some(element_buffer.indices()),
+            first,
+            count,
+            instance_count: None,
         })
     }
 
@@ -395,28 +402,26 @@ impl Program {
         count: u32,
         instance_count: u32,
     ) {
-        self.draw_elements_with(render_states, viewport, element_buffer, move || unsafe {
-            self.context.draw_elements_instanced(
-                Primitive::Triangles,
-                count as i32,
-                T::data_type(),
-                first as i32,
-                instance_count as i32,
-            );
+        self.draw(DrawCall {
+            render_states,
+            viewport,
+            primitive: Primitive::Triangles,
+            indices: Some(element_buffer.indices()),
+            first,
+            count,
+            instance_count: Some(instance_count),
         })
     }
 
-    ///
-    /// Calls drawing callback `draw` after setting up rendering to use this shader program, cleaning up before return.
-    /// Requires that all attributes and uniforms have been defined using the [use_attribute] and [use_uniform] methods.
-    ///
-    pub fn draw_with(&self, render_states: RenderStates, viewport: Viewport, draw: impl FnOnce()) {
-        self.context.set_viewport(viewport);
-        self.context.set_render_states(render_states);
+    fn draw(&self, draw_call: DrawCall<'_>) {
         self.use_program();
+        unsafe {
+            self.context.draw(draw_call);
+        }
+        self.end_draw();
+    }
 
-        draw();
-
+    fn end_draw(&self) {
         unsafe {
             let locations: Vec<u32> = self.attributes.values().copied().collect();
             self.context.clear_vertex_attributes(&locations);
@@ -431,9 +436,33 @@ impl Program {
     }
 
     ///
+    /// Calls drawing callback `draw` after setting up rendering to use this shader program, cleaning up before return.
+    /// Requires that all attributes and uniforms have been defined using the [use_attribute] and [use_uniform] methods.
+    ///
+    /// # Panic
+    /// Will panic if the context does not use the glow backend, since the callback is expected to use the glow context directly.
+    ///
+    #[cfg(feature = "glow")]
+    pub fn draw_with(&self, render_states: RenderStates, viewport: Viewport, draw: impl FnOnce()) {
+        let context = self
+            .context
+            .glow()
+            .expect("drawing with a callback requires the glow backend");
+        context.set_viewport(viewport);
+        context.set_render_states(render_states);
+        self.use_program();
+        draw();
+        self.end_draw();
+    }
+
+    ///
     /// Calls drawing callback `draw` after setting up rendering to use this shader program and element buffer `elements`, cleaning up before return.
     /// Requires that all attributes and uniforms have been defined using the [use_attribute] and [use_uniform] methods.
     ///
+    /// # Panic
+    /// Will panic if the context does not use the glow backend, since the callback is expected to use the glow context directly.
+    ///
+    #[cfg(feature = "glow")]
     pub fn draw_elements_with<T: ElementBufferDataType>(
         &self,
         render_states: RenderStates,
@@ -441,12 +470,14 @@ impl Program {
         element_buffer: &ElementBuffer<T>,
         draw: impl FnOnce(),
     ) {
-        self.draw_with(render_states, viewport, move || {
-            element_buffer.use_index_buffer();
+        let context = self
+            .context
+            .glow()
+            .expect("drawing with a callback requires the glow backend");
+        self.draw_with(render_states, viewport, || unsafe {
+            context.use_index_buffer(Some(element_buffer.indices().0));
             draw();
-            unsafe {
-                self.context.bind_buffer(BufferTarget::Element, None);
-            }
+            context.use_index_buffer(None);
         })
     }
 

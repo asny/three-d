@@ -107,15 +107,6 @@ fn pixel_format_to_gl(format: PixelFormat) -> u32 {
     }
 }
 
-/// Maps a backend-neutral [BufferTarget] to the matching GL buffer binding target.
-fn buffer_target_to_gl(target: BufferTarget) -> u32 {
-    match target {
-        BufferTarget::Vertex => glow::ARRAY_BUFFER,
-        BufferTarget::Element => glow::ELEMENT_ARRAY_BUFFER,
-        BufferTarget::Uniform => glow::UNIFORM_BUFFER,
-    }
-}
-
 /// Maps a backend-neutral [FramebufferTarget] to the matching GL framebuffer target.
 fn framebuffer_target_to_gl(target: FramebufferTarget) -> u32 {
     match target {
@@ -203,11 +194,6 @@ impl GlowContext {
                 .buffer_sub_data_u8_slice(glow::ARRAY_BUFFER, offset_bytes as i32, data);
             self.context.bind_buffer(glow::ARRAY_BUFFER, None);
         }
-    }
-
-    pub(super) unsafe fn bind_buffer(&self, target: BufferTarget, buffer: Option<&glow::Buffer>) {
-        self.context
-            .bind_buffer(buffer_target_to_gl(target), buffer.copied());
     }
 
     pub(super) fn delete_texture(&self, texture: &glow::Texture) {
@@ -973,11 +959,6 @@ impl GlowContext {
         );
     }
 
-    pub(super) unsafe fn use_index_buffer(&self, buffer: &glow::Buffer) {
-        self.context
-            .bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(*buffer));
-    }
-
     pub(super) unsafe fn use_uniform_buffer(&self, index: u32, buffer: &glow::Buffer) {
         self.context
             .bind_buffer_base(glow::UNIFORM_BUFFER, index, Some(*buffer));
@@ -992,51 +973,35 @@ impl GlowContext {
         }
     }
 
-    pub(super) unsafe fn draw_arrays(&self, mode: Primitive, first: i32, count: i32) {
-        self.context
-            .draw_arrays(primitive_to_gl(mode), first, count);
+    pub(super) unsafe fn draw(&self, draw_call: DrawCall<'_>) {
+        self.set_viewport(draw_call.viewport);
+        self.set_render_states(draw_call.render_states);
+        let mode = primitive_to_gl(draw_call.primitive);
+        let first = draw_call.first as i32;
+        let count = draw_call.count as i32;
+        let instance_count = draw_call.instance_count.map(|count| count as i32);
+        if let Some((buffer, data_type)) = draw_call.indices {
+            self.use_index_buffer(Some(buffer));
+            let data_type = component_type_to_gl(data_type);
+            if let Some(instance_count) = instance_count {
+                self.context
+                    .draw_elements_instanced(mode, count, data_type, first, instance_count);
+            } else {
+                self.context.draw_elements(mode, count, data_type, first);
+            }
+            self.use_index_buffer(None);
+        } else if let Some(instance_count) = instance_count {
+            self.context
+                .draw_arrays_instanced(mode, first, count, instance_count);
+        } else {
+            self.context.draw_arrays(mode, first, count);
+        }
     }
 
-    pub(super) unsafe fn draw_arrays_instanced(
-        &self,
-        mode: Primitive,
-        first: i32,
-        count: i32,
-        instance_count: i32,
-    ) {
-        self.context
-            .draw_arrays_instanced(primitive_to_gl(mode), first, count, instance_count);
-    }
-
-    pub(super) unsafe fn draw_elements(
-        &self,
-        mode: Primitive,
-        count: i32,
-        element_type: ComponentType,
-        offset: i32,
-    ) {
-        self.context.draw_elements(
-            primitive_to_gl(mode),
-            count,
-            component_type_to_gl(element_type),
-            offset,
-        );
-    }
-
-    pub(super) unsafe fn draw_elements_instanced(
-        &self,
-        mode: Primitive,
-        count: i32,
-        element_type: ComponentType,
-        offset: i32,
-        instance_count: i32,
-    ) {
-        self.context.draw_elements_instanced(
-            primitive_to_gl(mode),
-            count,
-            component_type_to_gl(element_type),
-            offset,
-            instance_count,
+    pub(crate) unsafe fn use_index_buffer(&self, buffer: Option<&Buffer>) {
+        self.context.bind_buffer(
+            glow::ELEMENT_ARRAY_BUFFER,
+            buffer.map(|buffer| *buffer.glow()),
         );
     }
 
@@ -1081,7 +1046,7 @@ impl GlowContext {
         }
     }
 
-    pub(super) fn set_viewport(&self, viewport: Viewport) {
+    pub(crate) fn set_viewport(&self, viewport: Viewport) {
         unsafe {
             self.context.viewport(
                 viewport.x,
@@ -1092,7 +1057,7 @@ impl GlowContext {
         }
     }
 
-    pub(super) fn set_write_mask(&self, write_mask: WriteMask) {
+    fn set_write_mask(&self, write_mask: WriteMask) {
         unsafe {
             self.context.color_mask(
                 write_mask.red,
@@ -1104,7 +1069,7 @@ impl GlowContext {
         }
     }
 
-    pub(super) fn set_render_states(&self, render_states: RenderStates) {
+    pub(crate) fn set_render_states(&self, render_states: RenderStates) {
         self.set_cull(render_states.cull);
         self.set_write_mask(render_states.write_mask);
         if !render_states.write_mask.depth && render_states.depth_test == DepthTest::Always {
@@ -1115,16 +1080,37 @@ impl GlowContext {
         self.set_blend(render_states.blend);
     }
 
-    pub(super) unsafe fn clear_color(&self, red: f32, green: f32, blue: f32, alpha: f32) {
-        self.context.clear_color(red, green, blue, alpha);
-    }
-
-    pub(super) unsafe fn clear_depth_f32(&self, depth: f32) {
-        self.context.clear_depth_f32(depth);
-    }
-
-    pub(super) unsafe fn clear(&self, mask: ClearMask) {
-        self.context.clear(clear_mask_to_gl(mask));
+    pub(super) unsafe fn clear(&self, clear_state: ClearState) {
+        let ClearState {
+            red,
+            green,
+            blue,
+            alpha,
+            depth,
+        } = clear_state;
+        self.set_write_mask(WriteMask {
+            red: red.is_some(),
+            green: green.is_some(),
+            blue: blue.is_some(),
+            alpha: alpha.is_some(),
+            depth: depth.is_some(),
+        });
+        let clear_color = red.is_some() || green.is_some() || blue.is_some() || alpha.is_some();
+        if clear_color {
+            self.context.clear_color(
+                red.unwrap_or(0.0),
+                green.unwrap_or(0.0),
+                blue.unwrap_or(0.0),
+                alpha.unwrap_or(1.0),
+            );
+        }
+        if let Some(depth) = depth {
+            self.context.clear_depth_f32(depth);
+        }
+        self.context.clear(clear_mask_to_gl(ClearMask {
+            color: clear_color,
+            depth: depth.is_some(),
+        }));
     }
 
     pub(super) fn max_samples(&self) -> u32 {

@@ -100,10 +100,8 @@ impl<T: ElementBufferDataType> ElementBuffer<T> {
         self.count / 3
     }
 
-    pub(in crate::core) fn use_index_buffer(&self) {
-        unsafe {
-            self.context.use_index_buffer(&self.id);
-        }
+    pub(in crate::core) fn indices(&self) -> (&crate::context::Buffer, ComponentType) {
+        (&self.id, T::data_type())
     }
 }
 
