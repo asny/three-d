@@ -24,7 +24,7 @@ enum Surface {
     #[cfg(feature = "glow")]
     Glow(GlowSurface),
     #[cfg(feature = "wgpu")]
-    Wgpu(WgpuSurface),
+    Wgpu(Box<WgpuSurface>),
 }
 
 impl WindowedContext {
@@ -89,7 +89,9 @@ impl WindowedContext {
         #[cfg(not(target_arch = "wasm32"))]
         check_multisamples(settings)?;
         Ok(Self {
-            surface: Surface::Wgpu(WgpuSurface::from_winit_window(window, settings).await?),
+            surface: Surface::Wgpu(Box::new(
+                WgpuSurface::from_winit_window(window, settings).await?,
+            )),
         })
     }
 

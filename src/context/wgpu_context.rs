@@ -10,6 +10,8 @@ mod shader;
 mod blit;
 use blit::*;
 
+const GLOBALS_BUFFER_SIZE: u64 = 1024 * 1024;
+
 ///
 /// The location of a uniform in a [WgpuProgram].
 ///
@@ -226,6 +228,8 @@ struct State {
     encoder: Option<wgpu::CommandEncoder>,
     /// The number of commands in the encoder.
     commands: u32,
+    /// The content of the globals buffer for the draw calls in the encoder.
+    globals: Vec<u8>,
     program: Option<WgpuProgram>,
     attributes: Vec<Attribute>,
     /// The texture bound to each texture unit.
@@ -326,6 +330,8 @@ pub struct WgpuContext {
     pub device: wgpu::Device,
     /// The low-level wgpu queue.
     pub queue: wgpu::Queue,
+    /// The values of the uniforms that are not textures for all of the draw calls in a submission.
+    globals_buffer: wgpu::Buffer,
     state: Arc<RwLock<State>>,
     blitter: Arc<Blitter>,
 }
@@ -346,6 +352,12 @@ impl WgpuContext {
     pub fn new(device: wgpu::Device, queue: wgpu::Queue) -> Self {
         Self {
             blitter: Arc::new(Blitter::new(&device)),
+            globals_buffer: device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: GLOBALS_BUFFER_SIZE,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
             device,
             queue,
             state: Arc::new(RwLock::new(State::default())),
@@ -430,6 +442,11 @@ impl WgpuContext {
     fn submit_state(&self, state: &mut State) {
         state.pass = None;
         state.commands = 0;
+        if !state.globals.is_empty() {
+            self.queue
+                .write_buffer(&self.globals_buffer, 0, &state.globals);
+            state.globals.clear();
+        }
         if let Some(encoder) = state.encoder.take() {
             self.queue.submit([encoder.finish()]);
         }
@@ -1248,6 +1265,7 @@ impl WgpuContext {
         }
 
         let program = state.current_program().clone();
+        let globals_offset = self.push_globals(&mut state, &program);
         let (bindings, bind_group_layout, bind_group) = self.create_bind_group(&state, &program);
         let index_format = wgpu::IndexFormat::Uint32;
         let pipeline = self.pipeline(
@@ -1266,7 +1284,7 @@ impl WgpuContext {
         }
         let pass = state.pass.as_mut().unwrap();
         pass.set_pipeline(&pipeline);
-        pass.set_bind_group(0, &bind_group, &[]);
+        pass.set_bind_group(0, &bind_group, globals_offset.as_slice());
         pass.set_viewport(
             viewport.x as f32,
             viewport.y as f32,
@@ -1288,6 +1306,24 @@ impl WgpuContext {
         }
     }
 
+    /// Adds the current globals of the program to the globals buffer and returns the offset,
+    /// or `None` if the program does not have any globals.
+    fn push_globals(&self, state: &mut State, program: &WgpuProgram) -> Option<u32> {
+        let globals = &program.0.uniforms.read().unwrap().globals;
+        if globals.is_empty() {
+            return None;
+        }
+        let alignment = self.device.limits().min_uniform_buffer_offset_alignment as usize;
+        let mut offset = state.globals.len().next_multiple_of(alignment);
+        if (offset + globals.len()) as u64 > GLOBALS_BUFFER_SIZE {
+            self.submit_state(state);
+            offset = 0;
+        }
+        state.globals.resize(offset, 0);
+        state.globals.extend_from_slice(globals);
+        Some(offset as u32)
+    }
+
     fn create_bind_group(
         &self,
         state: &State,
@@ -1299,21 +1335,19 @@ impl WgpuContext {
     ) {
         let uniforms = program.0.uniforms.read().unwrap();
         let mut buffers = Vec::new();
-        if !uniforms.globals.is_empty() {
-            let buffer = self
-                .device
-                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: None,
-                    contents: &uniforms.globals,
-                    usage: wgpu::BufferUsages::UNIFORM,
-                });
-            buffers.push((shader::GLOBALS_BINDING, buffer));
+        if let Some(size) = wgpu::BufferSize::new(uniforms.globals.len() as u64) {
+            let binding = wgpu::BufferBinding {
+                buffer: &self.globals_buffer,
+                offset: 0,
+                size: Some(size),
+            };
+            buffers.push((shader::GLOBALS_BINDING, true, binding));
         }
         for (name, binding) in &program.0.uniform_blocks {
             let buffer = uniforms.blocks.get(binding).unwrap_or_else(|| {
                 panic!("the uniform block {name} is used in the shader but never set")
             });
-            buffers.push((*binding, buffer.clone()));
+            buffers.push((*binding, false, buffer.as_entire_buffer_binding()));
         }
         let textures = program
             .0
@@ -1343,18 +1377,18 @@ impl WgpuContext {
         };
         let mut layout_entries = Vec::new();
         let mut entries = Vec::new();
-        for (binding, buffer) in &buffers {
+        for (binding, has_dynamic_offset, buffer) in buffers {
             layout_entries.push(layout_entry(
-                *binding,
+                binding,
                 wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
+                    has_dynamic_offset,
                     min_binding_size: None,
                 },
             ));
             entries.push(wgpu::BindGroupEntry {
-                binding: *binding,
-                resource: buffer.as_entire_binding(),
+                binding,
+                resource: wgpu::BindingResource::Buffer(buffer),
             });
         }
         for (binding, view_dimension, view, sampler, filterable) in &textures {
