@@ -22,17 +22,6 @@ pub enum WgpuUniformLocation {
 }
 
 ///
-/// A buffer on the GPU.
-///
-#[derive(Clone, Debug)]
-pub struct WgpuBuffer {
-    /// The low-level buffer.
-    pub buffer: wgpu::Buffer,
-    /// The data is 8 bit indices, which are not supported by wgpu, so they are stored as 16 bit indices.
-    expand_indices: bool,
-}
-
-///
 /// A texture on the GPU together with the sampler to use when sampling it.
 ///
 #[derive(Clone, Debug)]
@@ -470,34 +459,40 @@ impl WgpuContext {
         target: BufferTarget,
         size_bytes: u32,
         _dynamic: bool,
-    ) -> WgpuBuffer {
+    ) -> wgpu::Buffer {
         let usage = match target {
             BufferTarget::Vertex => wgpu::BufferUsages::VERTEX,
             BufferTarget::Element(_) => wgpu::BufferUsages::INDEX,
             BufferTarget::Uniform => wgpu::BufferUsages::UNIFORM,
         };
-        let expand_indices = target == BufferTarget::Element(ComponentType::U8);
-        let size = size_bytes as u64 * if expand_indices { 2 } else { 1 };
-        WgpuBuffer {
-            buffer: self.device.create_buffer(&wgpu::BufferDescriptor {
-                label: None,
-                size: size
-                    .next_multiple_of(wgpu::COPY_BUFFER_ALIGNMENT)
-                    .max(wgpu::COPY_BUFFER_ALIGNMENT),
-                usage: usage | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            }),
-            expand_indices,
-        }
+        let size = match target {
+            // The indices are stored as u16
+            BufferTarget::Element(ComponentType::U8) => 2 * size_bytes as u64,
+            _ => size_bytes as u64,
+        };
+        self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: size
+                .next_multiple_of(wgpu::COPY_BUFFER_ALIGNMENT)
+                .max(wgpu::COPY_BUFFER_ALIGNMENT),
+            usage: usage | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        })
     }
 
-    pub(super) fn write_buffer(&self, buffer: &WgpuBuffer, offset_bytes: u32, data: &[u8]) {
+    pub(super) fn write_buffer(
+        &self,
+        target: BufferTarget,
+        buffer: &wgpu::Buffer,
+        offset_bytes: u32,
+        data: &[u8],
+    ) {
         if data.is_empty() {
             return;
         }
         // The data is written before the commands that are not submitted yet
         self.submit();
-        let (offset, mut data) = if buffer.expand_indices {
+        let (offset, mut data) = if target == BufferTarget::Element(ComponentType::U8) {
             let data = data.iter().flat_map(|i| (*i as u16).to_ne_bytes());
             (2 * offset_bytes, Cow::Owned(data.collect::<Vec<_>>()))
         } else {
@@ -508,8 +503,7 @@ impl WgpuContext {
             let size = data.len().next_multiple_of(alignment);
             data.to_mut().resize(size, 0);
         }
-        self.queue
-            .write_buffer(&buffer.buffer, offset as u64, &data);
+        self.queue.write_buffer(buffer, offset as u64, &data);
     }
 
     fn create_texture(
@@ -530,8 +524,8 @@ impl WgpuContext {
             texture: self.device.create_texture(&wgpu::TextureDescriptor {
                 label: None,
                 size: wgpu::Extent3d {
-                    width,
-                    height,
+                    width: width.max(1),
+                    height: height.max(1),
                     depth_or_array_layers,
                 },
                 mip_level_count: mip_levels,
@@ -1041,11 +1035,11 @@ impl WgpuContext {
         fragment_shader_source: &str,
     ) -> Result<CompiledProgram, CoreError> {
         let shader = shader::compile(vertex_shader_source, fragment_shader_source)?;
-        let create_module = |module| {
+        let create_module = |source| {
             self.device
                 .create_shader_module(wgpu::ShaderModuleDescriptor {
                     label: None,
-                    source: wgpu::ShaderSource::Naga(Cow::Owned(module)),
+                    source,
                 })
         };
         Ok(CompiledProgram {
@@ -1079,19 +1073,19 @@ impl WgpuContext {
         &self,
         program: &WgpuProgram,
         name: &str,
-        buffer: &WgpuBuffer,
+        buffer: &wgpu::Buffer,
     ) {
         let binding = *program.0.uniform_blocks.get(name).unwrap_or_else(|| {
             panic!("the uniform block {name} is sent to the shader but not defined")
         });
         let mut uniforms = program.0.uniforms.write().unwrap();
-        uniforms.blocks.insert(binding, buffer.buffer.clone());
+        uniforms.blocks.insert(binding, buffer.clone());
     }
 
     pub(super) unsafe fn use_attribute_buffer(
         &self,
         location: u32,
-        buffer: &WgpuBuffer,
+        buffer: &wgpu::Buffer,
         data_type: ComponentType,
         size: u32,
         normalized: bool,
@@ -1101,7 +1095,7 @@ impl WgpuContext {
         state.attributes.retain(|a| a.location != location);
         state.attributes.push(Attribute {
             location,
-            buffer: buffer.buffer.clone(),
+            buffer: buffer.clone(),
             format: vertex_format(data_type, size, normalized),
             step_mode,
         });
@@ -1262,10 +1256,13 @@ impl WgpuContext {
             pass.set_vertex_buffer(slot as u32, attribute.buffer.slice(..));
         }
         let instances = 0..instance_count.unwrap_or(1);
-        if let (Some((buffer, _)), Some(index_format)) = (indices, index_format) {
+        if let (Some((buffer, data_type)), Some(index_format)) = (indices, index_format) {
             let buffer = buffer.wgpu();
-            let offset = first as u64 * if buffer.expand_indices { 2 } else { 1 };
-            pass.set_index_buffer(buffer.buffer.slice(offset..), index_format);
+            let offset = match data_type {
+                ComponentType::U8 => 2 * first as u64,
+                _ => first as u64,
+            };
+            pass.set_index_buffer(buffer.slice(offset..), index_format);
             pass.draw_indexed(0..count, 0, instances);
         } else {
             pass.draw(first..first + count, instances);

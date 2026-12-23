@@ -74,7 +74,8 @@ impl<T: ElementBufferDataType> ElementBuffer<T> {
             bytes.len() as u32,
             false,
         );
-        self.context.write_buffer(&self.id, 0, bytes);
+        self.context
+            .write_buffer(BufferTarget::Element(T::data_type()), &self.id, 0, bytes);
         self.count = indices.len() as u32;
     }
 
@@ -83,8 +84,12 @@ impl<T: ElementBufferDataType> ElementBuffer<T> {
     /// This will increase the size of the buffer if there's not enough room. Otherwise, the size will remain unchanged.
     ///
     pub fn fill_subset(&mut self, offset: u32, indices: &[T]) {
-        self.context
-            .write_buffer(&self.id, offset, to_byte_slice(indices));
+        self.context.write_buffer(
+            BufferTarget::Element(T::data_type()),
+            &self.id,
+            offset,
+            to_byte_slice(indices),
+        );
         self.count = (offset + indices.len() as u32).max(self.count);
     }
 

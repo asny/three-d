@@ -50,7 +50,8 @@ impl<T: BufferDataType> VertexBuffer<T> {
         self.id = self
             .context
             .create_buffer(BufferTarget::Vertex, bytes.len() as u32, dynamic);
-        self.context.write_buffer(&self.id, 0, bytes);
+        self.context
+            .write_buffer(BufferTarget::Vertex, &self.id, 0, bytes);
         self.attribute_count = data.len() as u32;
     }
 
@@ -60,7 +61,7 @@ impl<T: BufferDataType> VertexBuffer<T> {
     ///
     pub fn fill_subset(&mut self, offset: u32, data: &[T]) {
         self.context
-            .write_buffer(&self.id, offset, to_byte_slice(data));
+            .write_buffer(BufferTarget::Vertex, &self.id, offset, to_byte_slice(data));
         self.attribute_count = (offset + data.len() as u32).max(self.attribute_count);
     }
 

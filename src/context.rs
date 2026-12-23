@@ -354,7 +354,7 @@ macro_rules! handle {
 
 handle!(
     /// A buffer on the GPU.
-    Buffer, glow::Buffer, WgpuBuffer
+    Buffer, glow::Buffer, wgpu::Buffer
 );
 handle!(
     /// A texture on the GPU.
@@ -443,15 +443,21 @@ impl Context {
     }
 
     ///
-    /// Writes `data` into the given buffer starting at the given byte offset. The buffer must
+    /// Writes `data` into the given buffer, which was created with the given target, starting at the given byte offset. The buffer must
     /// already be large enough to hold the data at that offset.
     ///
-    pub fn write_buffer(&self, buffer: &Buffer, offset_bytes: u32, data: &[u8]) {
+    pub fn write_buffer(
+        &self,
+        target: BufferTarget,
+        buffer: &Buffer,
+        offset_bytes: u32,
+        data: &[u8],
+    ) {
         match self {
             #[cfg(feature = "glow")]
-            Self::Glow(context) => context.write_buffer(buffer.glow(), offset_bytes, data),
+            Self::Glow(context) => context.write_buffer(target, buffer.glow(), offset_bytes, data),
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.write_buffer(buffer.wgpu(), offset_bytes, data),
+            Self::Wgpu(context) => context.write_buffer(target, buffer.wgpu(), offset_bytes, data),
         }
     }
 

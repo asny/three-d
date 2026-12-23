@@ -1,4 +1,5 @@
 use super::*;
+use std::borrow::Cow;
 use wgpu::naga;
 
 /// The binding of the uniform block that contains all uniforms which are not part of a user-defined block.
@@ -84,8 +85,8 @@ const TEXTURE_FUNCTIONS: &[&str] = &[
 ];
 
 pub(super) struct Shader {
-    pub vertex: naga::Module,
-    pub fragment: naga::Module,
+    pub vertex: wgpu::ShaderSource<'static>,
+    pub fragment: wgpu::ShaderSource<'static>,
     pub attributes: HashMap<String, u32>,
     pub uniforms: HashMap<String, WgpuUniformLocation>,
     pub uniform_blocks: HashMap<String, u32>,
@@ -174,8 +175,8 @@ pub(super) fn compile(vertex_source: &str, fragment_source: &str) -> Result<Shad
     }
 
     Ok(Shader {
-        vertex: vertex_module,
-        fragment: fragment_module,
+        vertex: shader_source(vertex_module, &vertex_info),
+        fragment: shader_source(fragment_module, &fragment_info),
         attributes: vertex.inputs,
         uniforms,
         uniform_blocks: translator.uniform_blocks,
@@ -183,6 +184,22 @@ pub(super) fn compile(vertex_source: &str, fragment_source: &str) -> Result<Shad
         textures,
         output_locations: fragment.outputs.into_values().collect(),
     })
+}
+
+fn shader_source(
+    module: naga::Module,
+    info: &naga::valid::ModuleInfo,
+) -> wgpu::ShaderSource<'static> {
+    if cfg!(target_arch = "wasm32") {
+        // Browsers only allow sampling a texture in non-uniform control flow, as is possible in OpenGL, if this check is turned off
+        let flags = naga::back::wgsl::WriterFlags::empty();
+        let source = naga::back::wgsl::write_string(&module, info, flags).unwrap();
+        wgpu::ShaderSource::Wgsl(
+            format!("diagnostic(off, derivative_uniformity);\n{source}").into(),
+        )
+    } else {
+        wgpu::ShaderSource::Naga(Cow::Owned(module))
+    }
 }
 
 fn global_variable(

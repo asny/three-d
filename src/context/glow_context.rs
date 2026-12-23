@@ -108,6 +108,15 @@ fn pixel_format_to_gl(format: PixelFormat) -> u32 {
 }
 
 /// Maps a backend-neutral [FramebufferTarget] to the matching GL framebuffer target.
+// WebGL only allows using a buffer for indices if it has never been bound to another target
+fn buffer_target_to_gl(target: BufferTarget) -> u32 {
+    match target {
+        BufferTarget::Vertex => glow::ARRAY_BUFFER,
+        BufferTarget::Element(_) => glow::ELEMENT_ARRAY_BUFFER,
+        BufferTarget::Uniform => glow::UNIFORM_BUFFER,
+    }
+}
+
 fn framebuffer_target_to_gl(target: FramebufferTarget) -> u32 {
     match target {
         FramebufferTarget::Draw => glow::DRAW_FRAMEBUFFER,
@@ -157,12 +166,11 @@ fn texture_format_to_gl_type(format: TextureFormat) -> u32 {
 impl GlowContext {
     pub(super) fn create_buffer(
         &self,
-        _target: BufferTarget,
+        target: BufferTarget,
         size_bytes: u32,
         dynamic: bool,
     ) -> glow::Buffer {
-        // GL buffer objects are untyped, so the target is irrelevant here; a scratch binding to
-        // ARRAY_BUFFER is enough to allocate the storage.
+        let target = buffer_target_to_gl(target);
         unsafe {
             let buffer = self
                 .context
@@ -173,10 +181,10 @@ impl GlowContext {
             } else {
                 glow::STATIC_DRAW
             };
-            self.context.bind_buffer(glow::ARRAY_BUFFER, Some(buffer));
+            self.context.bind_buffer(target, Some(buffer));
             self.context
-                .buffer_data_size(glow::ARRAY_BUFFER, size_bytes as i32, usage);
-            self.context.bind_buffer(glow::ARRAY_BUFFER, None);
+                .buffer_data_size(target, size_bytes as i32, usage);
+            self.context.bind_buffer(target, None);
             buffer
         }
     }
@@ -187,12 +195,19 @@ impl GlowContext {
         }
     }
 
-    pub(super) fn write_buffer(&self, buffer: &glow::Buffer, offset_bytes: u32, data: &[u8]) {
+    pub(super) fn write_buffer(
+        &self,
+        target: BufferTarget,
+        buffer: &glow::Buffer,
+        offset_bytes: u32,
+        data: &[u8],
+    ) {
+        let target = buffer_target_to_gl(target);
         unsafe {
-            self.context.bind_buffer(glow::ARRAY_BUFFER, Some(*buffer));
+            self.context.bind_buffer(target, Some(*buffer));
             self.context
-                .buffer_sub_data_u8_slice(glow::ARRAY_BUFFER, offset_bytes as i32, data);
-            self.context.bind_buffer(glow::ARRAY_BUFFER, None);
+                .buffer_sub_data_u8_slice(target, offset_bytes as i32, data);
+            self.context.bind_buffer(target, None);
         }
     }
 

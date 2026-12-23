@@ -97,8 +97,12 @@ impl UniformBuffer {
     }
 
     fn send(&self) {
-        self.context
-            .write_buffer(&self.id, 0, to_byte_slice(&self.data));
+        self.context.write_buffer(
+            BufferTarget::Uniform,
+            &self.id,
+            0,
+            to_byte_slice(&self.data),
+        );
     }
 }
 
