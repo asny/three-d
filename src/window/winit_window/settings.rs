@@ -20,9 +20,15 @@ pub enum Backend {
     #[default]
     Glow,
     /// Vulkan, Metal or DirectX on native and WebGPU on web.
+    /// On web, this requires asynchronous setup, for example using [Window::new_async](super::Window::new_async),
+    /// and it is not possible to read from the GPU, for example using [RenderTarget::read_color](crate::RenderTarget::read_color).
     #[cfg(feature = "wgpu")]
     #[cfg_attr(not(feature = "glow"), default)]
     Wgpu,
+    /// Use [Backend::Wgpu] if it is supported, otherwise [Backend::Glow].
+    /// On web, this requires asynchronous setup, for example using [Window::new_async](super::Window::new_async).
+    #[cfg(all(feature = "glow", feature = "wgpu"))]
+    Auto,
 }
 
 /// Settings controlling the behavior of the surface on where to draw, to present it on the screen.

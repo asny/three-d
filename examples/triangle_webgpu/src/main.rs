@@ -1,16 +1,25 @@
+// Entry point for non-wasm
+#[cfg(not(target_arch = "wasm32"))]
+#[tokio::main]
+async fn main() {
+    run().await;
+}
+
 use three_d::*;
 
-pub fn main() {
+pub async fn run() {
     // Create a window (a canvas on web)
-    let window = Window::new(WindowSettings {
+    let window = Window::new_async(WindowSettings {
         title: "WebGPU Triangle!".to_string(),
         max_size: Some((1280, 720)),
         surface_settings: SurfaceSettings {
-            backend: Backend::Wgpu,
+            // Falls back to WebGL if the browser does not support WebGPU
+            backend: Backend::Auto,
             ..Default::default()
         },
         ..Default::default()
     })
+    .await
     .unwrap();
 
     // Get the graphics context from the window

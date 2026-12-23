@@ -32,21 +32,65 @@ impl WindowedContext {
     /// Creates a new windowed context from a [winit](https://crates.io/crates/winit) window
     /// using the graphics backend specified in the settings.
     ///
+    /// On web, this returns an error if the backend requires asynchronous setup, use [WindowedContext::from_winit_window_async] instead.
+    ///
+    #[cfg_attr(
+        all(target_arch = "wasm32", not(feature = "glow")),
+        allow(unused_variables)
+    )]
     pub fn from_winit_window(
         window: &Arc<Window>,
         settings: SurfaceSettings,
     ) -> Result<Self, WindowError> {
-        #[cfg(not(target_arch = "wasm32"))]
-        if settings.multisamples > 0 && !settings.multisamples.is_power_of_two() {
-            Err(WindowError::InvalidNumberOfMSAASamples)?;
-        }
-        let surface = match settings.backend {
+        match settings.backend {
             #[cfg(feature = "glow")]
-            Backend::Glow => Surface::Glow(GlowSurface::from_winit_window(window, settings)?),
+            Backend::Glow => Self::new_glow(window, settings),
+            #[cfg(all(feature = "wgpu", not(target_arch = "wasm32")))]
+            _ => pollster::block_on(Self::from_winit_window_async(window, settings)),
+            #[cfg(all(feature = "wgpu", target_arch = "wasm32"))]
+            _ => Err(WindowError::AsyncSetupRequired),
+        }
+    }
+
+    ///
+    /// Same as [WindowedContext::from_winit_window] except that it supports all backends on web.
+    ///
+    pub async fn from_winit_window_async(
+        window: &Arc<Window>,
+        settings: SurfaceSettings,
+    ) -> Result<Self, WindowError> {
+        match settings.backend {
+            #[cfg(feature = "glow")]
+            Backend::Glow => Self::new_glow(window, settings),
             #[cfg(feature = "wgpu")]
-            Backend::Wgpu => Surface::Wgpu(WgpuSurface::from_winit_window(window, settings)?),
-        };
-        Ok(Self { surface })
+            Backend::Wgpu => Self::new_wgpu(window, settings).await,
+            #[cfg(all(feature = "glow", feature = "wgpu"))]
+            Backend::Auto => match Self::new_wgpu(window, settings).await {
+                Ok(context) => Ok(context),
+                Err(_) => Self::new_glow(window, settings),
+            },
+        }
+    }
+
+    #[cfg(feature = "glow")]
+    fn new_glow(window: &Window, settings: SurfaceSettings) -> Result<Self, WindowError> {
+        #[cfg(not(target_arch = "wasm32"))]
+        check_multisamples(settings)?;
+        Ok(Self {
+            surface: Surface::Glow(GlowSurface::from_winit_window(window, settings)?),
+        })
+    }
+
+    #[cfg(feature = "wgpu")]
+    async fn new_wgpu(
+        window: &Arc<Window>,
+        settings: SurfaceSettings,
+    ) -> Result<Self, WindowError> {
+        #[cfg(not(target_arch = "wasm32"))]
+        check_multisamples(settings)?;
+        Ok(Self {
+            surface: Surface::Wgpu(WgpuSurface::from_winit_window(window, settings).await?),
+        })
     }
 
     ///
@@ -88,10 +132,7 @@ impl WindowedContext {
             #[cfg(feature = "glow")]
             Surface::Glow(surface) => surface.swap_buffers(),
             #[cfg(feature = "wgpu")]
-            Surface::Wgpu(surface) => {
-                surface.present();
-                Ok(())
-            }
+            Surface::Wgpu(surface) => surface.present(),
         }
     }
 
@@ -108,6 +149,14 @@ impl WindowedContext {
             }
         }
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn check_multisamples(settings: SurfaceSettings) -> Result<(), WindowError> {
+    if settings.multisamples > 0 && !settings.multisamples.is_power_of_two() {
+        Err(WindowError::InvalidNumberOfMSAASamples)?;
+    }
+    Ok(())
 }
 
 impl std::ops::Deref for WindowedContext {
