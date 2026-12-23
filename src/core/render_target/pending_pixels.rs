@@ -11,30 +11,23 @@ pub struct PendingPixels<T: TextureDataType> {
     id: crate::context::PixelRead,
     width: u32,
     height: u32,
-    flip_y: bool,
     _data_type: std::marker::PhantomData<T>,
 }
 
 impl<T: TextureDataType> PendingPixels<T> {
     /// Reads from the frame buffer that is currently bound.
-    pub(super) fn new(
-        context: &Context,
-        scissor_box: ScissorBox,
-        format: PixelFormat,
-        flip_y: bool,
-    ) -> Self {
+    pub(super) fn new(context: &Context, scissor_box: ScissorBox, format: PixelFormat) -> Self {
         Self {
             context: context.clone(),
             id: unsafe { context.read_pixels(scissor_box, format, T::data_type()) },
             width: scissor_box.width,
             height: scissor_box.height,
-            flip_y,
             _data_type: std::marker::PhantomData,
         }
     }
 
     ///
-    /// Returns the pixels if they have arrived from the GPU, otherwise `None`.
+    /// Returns the pixels, starting with the top row, if they have arrived from the GPU, otherwise `None`.
     ///
     /// **Web:**
     /// The pixels do not arrive before the control is given back to the browser, so do not call this in a loop.
@@ -46,7 +39,7 @@ impl<T: TextureDataType> PendingPixels<T> {
     }
 
     ///
-    /// Waits for the pixels to arrive from the GPU. This can be slow, so use [PendingPixels::get] if the pixels are read while rendering.
+    /// Waits for the pixels to arrive from the GPU and returns them, starting with the top row. This can be slow, so use [PendingPixels::get] if the pixels are read while rendering.
     ///
     #[cfg(not(target_arch = "wasm32"))]
     pub fn wait(self) -> Vec<T> {
@@ -55,9 +48,7 @@ impl<T: TextureDataType> PendingPixels<T> {
 
     fn to_pixels(&self, bytes: &[u8]) -> Vec<T> {
         let mut pixels = from_byte_slice(bytes).to_vec();
-        if self.flip_y {
-            flip_y(&mut pixels, self.width as usize, self.height as usize);
-        }
+        flip_y(&mut pixels, self.width as usize, self.height as usize);
         pixels
     }
 }

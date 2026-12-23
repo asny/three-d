@@ -1895,8 +1895,8 @@ mod tests {
         assert_eq!(color[..half], vec![BLACK; half]);
         assert_eq!(color[half..], vec![RED; half]);
         let depth = target.read_depth().wait();
-        assert_eq!(depth[..half], vec![0.25; half]);
-        assert_eq!(depth[half..], vec![1.0; half]);
+        assert_eq!(depth[..half], vec![1.0; half]);
+        assert_eq!(depth[half..], vec![0.25; half]);
     }
 
     #[test]

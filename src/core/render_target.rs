@@ -181,7 +181,7 @@ impl<'a> RenderTarget<'a> {
 
         self.bind(FramebufferTarget::Draw);
         self.bind(FramebufferTarget::Read);
-        PendingPixels::new(&self.context, scissor_box, format, true)
+        PendingPixels::new(&self.context, scissor_box, format)
     }
 
     ///
@@ -202,12 +202,7 @@ impl<'a> RenderTarget<'a> {
         }
         self.bind(FramebufferTarget::Draw);
         self.bind(FramebufferTarget::Read);
-        PendingPixels::new(
-            &self.context,
-            scissor_box,
-            PixelFormat::DepthComponent,
-            false,
-        )
+        PendingPixels::new(&self.context, scissor_box, PixelFormat::DepthComponent)
     }
 
     ///
