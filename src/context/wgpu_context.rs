@@ -784,7 +784,7 @@ impl WgpuContext {
         self.create_attachment_texture(texture_format_to_wgpu(format), width, height, samples)
     }
 
-    pub(super) unsafe fn use_texture(
+    pub(super) fn use_texture(
         &self,
         location: &WgpuUniformLocation,
         unit: u32,
@@ -845,7 +845,7 @@ impl WgpuContext {
             == Some(wgpu::TextureSampleType::Float { filterable: true })
     }
 
-    pub(super) unsafe fn generate_mipmap(&self, texture: &WgpuTexture) {
+    pub(super) fn generate_mipmap(&self, texture: &WgpuTexture) {
         self.generate_mip_maps(&texture.texture);
     }
 
@@ -873,7 +873,7 @@ impl WgpuContext {
         }
     }
 
-    pub(super) unsafe fn use_framebuffer(
+    pub(super) fn use_framebuffer(
         &self,
         target: FramebufferTarget,
         framebuffer: Option<&WgpuFramebuffer>,
@@ -902,7 +902,7 @@ impl WgpuContext {
         }
     }
 
-    pub(super) unsafe fn read_pixels(
+    pub(super) fn read_pixels(
         &self,
         area: ScissorBox,
         format: PixelFormat,
@@ -1017,12 +1017,7 @@ impl WgpuContext {
         read.pixels()
     }
 
-    pub(super) unsafe fn blit_framebuffer(
-        &self,
-        target_width: u32,
-        target_height: u32,
-        mask: ClearMask,
-    ) {
+    pub(super) fn blit_framebuffer(&self, target_width: u32, target_height: u32, mask: ClearMask) {
         let mut state = self.state.write().unwrap();
         let source = state.read_target().clone();
         let target = state.draw_target().clone();
@@ -1098,11 +1093,11 @@ impl WgpuContext {
         })
     }
 
-    pub(super) unsafe fn use_program(&self, program: Option<&WgpuProgram>) {
+    pub(super) fn use_program(&self, program: Option<&WgpuProgram>) {
         self.state.write().unwrap().program = program.cloned();
     }
 
-    pub(super) unsafe fn use_uniform_block(
+    pub(super) fn use_uniform_block(
         &self,
         program: &WgpuProgram,
         name: &str,
@@ -1115,7 +1110,7 @@ impl WgpuContext {
         uniforms.blocks.insert(binding, buffer.clone());
     }
 
-    pub(super) unsafe fn use_attribute_buffer(
+    pub(super) fn use_attribute_buffer(
         &self,
         location: u32,
         buffer: &wgpu::Buffer,
@@ -1134,11 +1129,11 @@ impl WgpuContext {
         });
     }
 
-    pub(super) unsafe fn clear_vertex_attributes(&self) {
+    pub(super) fn clear_vertex_attributes(&self) {
         self.state.write().unwrap().attributes.clear();
     }
 
-    pub(super) unsafe fn use_uniform(&self, location: &WgpuUniformLocation, data: UniformData<'_>) {
+    pub(super) fn use_uniform(&self, location: &WgpuUniformLocation, data: UniformData<'_>) {
         let WgpuUniformLocation::Value { offset, size } = location else {
             panic!("a value is sent to a uniform that is a texture");
         };
@@ -1177,7 +1172,7 @@ impl WgpuContext {
             (scissor_box.width > 0 && scissor_box.height > 0).then_some(scissor_box);
     }
 
-    pub(super) unsafe fn clear(&self, clear_state: ClearState) {
+    pub(super) fn clear(&self, clear_state: ClearState) {
         let mut state = self.state.write().unwrap();
         self.count_command(&mut state);
         let Some(scissor) = state.clipped_scissor() else {

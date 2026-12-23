@@ -85,15 +85,13 @@ impl<T: BufferDataType> VertexBuffer<T> {
     }
 
     pub(in crate::core) fn use_at_location(&self, location: u32) {
-        unsafe {
-            self.context.use_vertex_buffer(
-                location,
-                &self.id,
-                T::data_type(),
-                T::size(),
-                T::normalized(),
-            );
-        }
+        self.context.use_vertex_buffer(
+            location,
+            &self.id,
+            T::data_type(),
+            T::size(),
+            T::normalized(),
+        );
     }
 }
 

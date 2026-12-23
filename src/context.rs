@@ -826,7 +826,7 @@ impl Context {
     /// `active_texture`, `bind_texture` and sampler-index uniform calls; how the texture is actually
     /// made available to the shader (a bound texture unit for GL, a bind group entry for wgpu) is an
     /// internal detail of each backend.
-    pub unsafe fn use_texture(
+    pub fn use_texture(
         &self,
         location: &UniformLocation,
         unit: u32,
@@ -881,7 +881,7 @@ impl Context {
     }
 
     /// Generates mip maps for the given texture (binding it internally as needed).
-    pub unsafe fn generate_mipmap(&self, target: TextureTarget, texture: &Texture) {
+    pub fn generate_mipmap(&self, target: TextureTarget, texture: &Texture) {
         match self {
             #[cfg(feature = "glow")]
             Self::Glow(context) => context.generate_mipmap(target, texture.glow()),
@@ -905,7 +905,7 @@ impl Context {
     // ------------------------------------------------------------------
 
     /// Creates a new frame buffer.
-    pub unsafe fn create_framebuffer(&self) -> Result<Framebuffer, String> {
+    pub fn create_framebuffer(&self) -> Result<Framebuffer, String> {
         match self {
             #[cfg(feature = "glow")]
             Self::Glow(context) => context.create_framebuffer().map(Framebuffer::Glow),
@@ -931,7 +931,7 @@ impl Context {
     /// etc. and become the frame buffer's draw buffers; `depth_attachment` is attached to the depth
     /// attachment point. Binding, draw-buffer selection and attachment are backend concerns kept
     /// internal to the implementation.
-    pub unsafe fn use_framebuffer(
+    pub fn use_framebuffer(
         &self,
         target: FramebufferTarget,
         framebuffer: Option<&Framebuffer>,
@@ -957,7 +957,7 @@ impl Context {
     }
 
     /// Starts reading the pixels inside the given area of the current read frame buffer without waiting for the GPU.
-    pub unsafe fn read_pixels(
+    pub fn read_pixels(
         &self,
         area: ScissorBox,
         format: PixelFormat,
@@ -1005,7 +1005,7 @@ impl Context {
 
     /// Copies the content of the read frame buffer into the draw frame buffer, both of the given size.
     /// If the sizes are different, the content is scaled using nearest interpolation.
-    pub unsafe fn blit_framebuffer(
+    pub fn blit_framebuffer(
         &self,
         width: u32,
         height: u32,
@@ -1061,7 +1061,7 @@ impl Context {
     }
 
     /// Makes the given program (or none) the current program.
-    pub unsafe fn use_program(&self, program: Option<&Program>) {
+    pub fn use_program(&self, program: Option<&Program>) {
         match self {
             #[cfg(feature = "glow")]
             Self::Glow(context) => context.use_program(program.map(|h| h.glow())),
@@ -1072,13 +1072,7 @@ impl Context {
 
     /// Uses the given uniform buffer for the uniform block with the given name in the given program.
     /// The `binding` must be unique for each of the uniform blocks in the program.
-    pub unsafe fn use_uniform_block(
-        &self,
-        program: &Program,
-        name: &str,
-        binding: u32,
-        buffer: &Buffer,
-    ) {
+    pub fn use_uniform_block(&self, program: &Program, name: &str, binding: u32, buffer: &Buffer) {
         match self {
             #[cfg(feature = "glow")]
             Self::Glow(context) => {
@@ -1097,7 +1091,7 @@ impl Context {
     /// each value is used once per vertex. `data_type`, `size` (number of components) and
     /// `normalized` describe the layout of one attribute value. The vertex array machinery this
     /// requires is an internal detail of each backend.
-    pub unsafe fn use_vertex_buffer(
+    pub fn use_vertex_buffer(
         &self,
         location: u32,
         buffer: &Buffer,
@@ -1123,7 +1117,7 @@ impl Context {
     }
 
     /// Same as [Context::use_vertex_buffer] except each value is used once per instance.
-    pub unsafe fn use_instance_buffer(
+    pub fn use_instance_buffer(
         &self,
         location: u32,
         buffer: &Buffer,
@@ -1150,7 +1144,7 @@ impl Context {
 
     /// Tears down the vertex attributes at the given locations after a draw, undoing the state set
     /// up by [Context::use_vertex_buffer] and [Context::use_instance_buffer].
-    pub unsafe fn clear_vertex_attributes(&self, locations: &[u32]) {
+    pub fn clear_vertex_attributes(&self, locations: &[u32]) {
         match self {
             #[cfg(feature = "glow")]
             Self::Glow(context) => context.clear_vertex_attributes(locations),
@@ -1164,6 +1158,11 @@ impl Context {
     // ------------------------------------------------------------------
 
     /// Draws with the current program and the uniforms and vertex attributes set up for it.
+    ///
+    /// # Safety
+    ///
+    /// The buffers used for the vertex attributes and indices must contain all of the values that the draw call uses.
+    ///
     pub unsafe fn draw(&self, draw_call: DrawCall<'_>) {
         match self {
             #[cfg(feature = "glow")]
@@ -1174,7 +1173,7 @@ impl Context {
     }
 
     /// Sets the uniform at the given location in the current program.
-    pub unsafe fn use_uniform(&self, location: &UniformLocation, data: UniformData<'_>) {
+    pub fn use_uniform(&self, location: &UniformLocation, data: UniformData<'_>) {
         match self {
             #[cfg(feature = "glow")]
             Self::Glow(context) => context.use_uniform(location.glow(), data),
@@ -1198,7 +1197,7 @@ impl Context {
     }
 
     /// Clears the parts of the current draw frame buffer that are inside the scissor box as defined by the given [ClearState].
-    pub unsafe fn clear(&self, clear_state: ClearState) {
+    pub fn clear(&self, clear_state: ClearState) {
         match self {
             #[cfg(feature = "glow")]
             Self::Glow(context) => context.clear(clear_state),

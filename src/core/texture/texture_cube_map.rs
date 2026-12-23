@@ -502,10 +502,8 @@ impl TextureCubeMap {
 
     pub(in crate::core) fn generate_mip_maps(&self) {
         if self.number_of_mip_maps > 1 {
-            unsafe {
-                self.context
-                    .generate_mipmap(TextureTarget::TextureCubeMap, &self.id);
-            }
+            self.context
+                .generate_mipmap(TextureTarget::TextureCubeMap, &self.id);
         }
     }
 
@@ -526,10 +524,8 @@ impl TextureCubeMap {
         location: &crate::context::UniformLocation,
         unit: u32,
     ) {
-        unsafe {
-            self.context
-                .use_texture(location, unit, TextureTarget::TextureCubeMap, &self.id);
-        }
+        self.context
+            .use_texture(location, unit, TextureTarget::TextureCubeMap, &self.id);
     }
 
     ///

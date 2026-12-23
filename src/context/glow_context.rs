@@ -593,17 +593,19 @@ impl GlowContext {
         }
     }
 
-    pub(super) unsafe fn use_texture(
+    pub(super) fn use_texture(
         &self,
         location: &glow::UniformLocation,
         unit: u32,
         target: TextureTarget,
         texture: &glow::Texture,
     ) {
-        let target = texture_target_to_gl(target);
-        self.context.uniform_1_i32(Some(location), unit as i32);
-        self.context.active_texture(glow::TEXTURE0 + unit);
-        self.context.bind_texture(target, Some(*texture));
+        unsafe {
+            let target = texture_target_to_gl(target);
+            self.context.uniform_1_i32(Some(location), unit as i32);
+            self.context.active_texture(glow::TEXTURE0 + unit);
+            self.context.bind_texture(target, Some(*texture));
+        }
     }
 
     pub(super) fn set_parameters(
@@ -700,10 +702,12 @@ impl GlowContext {
         }
     }
 
-    pub(super) unsafe fn generate_mipmap(&self, target: TextureTarget, texture: &glow::Texture) {
-        let target = texture_target_to_gl(target);
-        self.context.bind_texture(target, Some(*texture));
-        self.context.generate_mipmap(target);
+    pub(super) fn generate_mipmap(&self, target: TextureTarget, texture: &glow::Texture) {
+        unsafe {
+            let target = texture_target_to_gl(target);
+            self.context.bind_texture(target, Some(*texture));
+            self.context.generate_mipmap(target);
+        }
     }
 
     pub(super) fn delete_renderbuffer(&self, renderbuffer: &glow::Renderbuffer) {
@@ -712,8 +716,8 @@ impl GlowContext {
         }
     }
 
-    pub(super) unsafe fn create_framebuffer(&self) -> Result<glow::Framebuffer, String> {
-        self.context.create_framebuffer()
+    pub(super) fn create_framebuffer(&self) -> Result<glow::Framebuffer, String> {
+        unsafe { self.context.create_framebuffer() }
     }
 
     pub(super) fn delete_framebuffer(&self, framebuffer: &glow::Framebuffer) {
@@ -722,65 +726,70 @@ impl GlowContext {
         }
     }
 
-    pub(super) unsafe fn use_framebuffer(
+    pub(super) fn use_framebuffer(
         &self,
         target: FramebufferTarget,
         framebuffer: Option<&glow::Framebuffer>,
         color_attachments: &[FramebufferAttachment<'_>],
         depth_attachment: Option<FramebufferAttachment<'_>>,
     ) {
-        let target = framebuffer_target_to_gl(target);
-        self.context.bind_framebuffer(target, framebuffer.copied());
-        for (channel, attachment) in color_attachments.iter().enumerate() {
-            self.attach_image(target, glow::COLOR_ATTACHMENT0 + channel as u32, attachment);
-        }
-        if !color_attachments.is_empty() {
-            let buffers: Vec<u32> = (0..color_attachments.len() as u32)
-                .map(|i| glow::COLOR_ATTACHMENT0 + i)
-                .collect();
-            self.context.draw_buffers(&buffers);
-        }
-        if let Some(attachment) = &depth_attachment {
-            self.attach_image(target, glow::DEPTH_ATTACHMENT, attachment);
+        unsafe {
+            let target = framebuffer_target_to_gl(target);
+            self.context.bind_framebuffer(target, framebuffer.copied());
+            for (channel, attachment) in color_attachments.iter().enumerate() {
+                self.attach_image(target, glow::COLOR_ATTACHMENT0 + channel as u32, attachment);
+            }
+            if !color_attachments.is_empty() {
+                let buffers: Vec<u32> = (0..color_attachments.len() as u32)
+                    .map(|i| glow::COLOR_ATTACHMENT0 + i)
+                    .collect();
+                self.context.draw_buffers(&buffers);
+            }
+            if let Some(attachment) = &depth_attachment {
+                self.attach_image(target, glow::DEPTH_ATTACHMENT, attachment);
+            }
         }
     }
 
-    pub(super) unsafe fn read_pixels(
+    pub(super) fn read_pixels(
         &self,
         area: ScissorBox,
         format: PixelFormat,
         data_type: ComponentType,
     ) -> GlowPixelRead {
-        let size_bytes = area.width * area.height * format.channels() * data_type.size_in_bytes();
-        let buffer = self
-            .context
-            .create_buffer()
-            .expect("Failed creating buffer");
-        self.context
-            .bind_buffer(glow::PIXEL_PACK_BUFFER, Some(buffer));
-        self.context.buffer_data_size(
-            glow::PIXEL_PACK_BUFFER,
-            size_bytes as i32,
-            glow::STREAM_READ,
-        );
-        self.context.read_pixels(
-            area.x,
-            area.y,
-            area.width as i32,
-            area.height as i32,
-            pixel_format_to_gl(format),
-            component_type_to_gl(data_type),
-            glow::PixelPackData::BufferOffset(0),
-        );
-        self.context.bind_buffer(glow::PIXEL_PACK_BUFFER, None);
-        let fence = self
-            .context
-            .fence_sync(glow::SYNC_GPU_COMMANDS_COMPLETE, 0)
-            .expect("Failed creating fence");
-        GlowPixelRead {
-            buffer,
-            fence,
-            size_bytes,
+        unsafe {
+            let size_bytes =
+                area.width * area.height * format.channels() * data_type.size_in_bytes();
+            let buffer = self
+                .context
+                .create_buffer()
+                .expect("Failed creating buffer");
+            self.context
+                .bind_buffer(glow::PIXEL_PACK_BUFFER, Some(buffer));
+            self.context.buffer_data_size(
+                glow::PIXEL_PACK_BUFFER,
+                size_bytes as i32,
+                glow::STREAM_READ,
+            );
+            self.context.read_pixels(
+                area.x,
+                area.y,
+                area.width as i32,
+                area.height as i32,
+                pixel_format_to_gl(format),
+                component_type_to_gl(data_type),
+                glow::PixelPackData::BufferOffset(0),
+            );
+            self.context.bind_buffer(glow::PIXEL_PACK_BUFFER, None);
+            let fence = self
+                .context
+                .fence_sync(glow::SYNC_GPU_COMMANDS_COMPLETE, 0)
+                .expect("Failed creating fence");
+            GlowPixelRead {
+                buffer,
+                fence,
+                size_bytes,
+            }
         }
     }
 
@@ -834,7 +843,7 @@ impl GlowContext {
         }
     }
 
-    pub(super) unsafe fn blit_framebuffer(
+    pub(super) fn blit_framebuffer(
         &self,
         width: u32,
         height: u32,
@@ -842,18 +851,20 @@ impl GlowContext {
         target_height: u32,
         mask: ClearMask,
     ) {
-        self.context.blit_framebuffer(
-            0,
-            0,
-            width as i32,
-            height as i32,
-            0,
-            0,
-            target_width as i32,
-            target_height as i32,
-            clear_mask_to_gl(mask),
-            glow::NEAREST,
-        );
+        unsafe {
+            self.context.blit_framebuffer(
+                0,
+                0,
+                width as i32,
+                height as i32,
+                0,
+                0,
+                target_width as i32,
+                target_height as i32,
+                clear_mask_to_gl(mask),
+                glow::NEAREST,
+            );
+        }
     }
 
     pub(super) fn create_program(
@@ -979,41 +990,45 @@ impl GlowContext {
         }
     }
 
-    pub(super) unsafe fn use_program(&self, program: Option<&glow::Program>) {
-        self.context.use_program(program.copied());
-        if program.is_some() {
-            // Re-bind our internal VAO before setting up vertex attributes or drawing. We use a
-            // single VAO for the lifetime of the context, but another library sharing this GL
-            // context (for example egui via egui_glow) may have bound a different vertex array,
-            // so it must be made current again here.
-            self.context.bind_vertex_array(Some(self.vao));
+    pub(super) fn use_program(&self, program: Option<&glow::Program>) {
+        unsafe {
+            self.context.use_program(program.copied());
+            if program.is_some() {
+                // Re-bind our internal VAO before setting up vertex attributes or drawing. We use a
+                // single VAO for the lifetime of the context, but another library sharing this GL
+                // context (for example egui via egui_glow) may have bound a different vertex array,
+                // so it must be made current again here.
+                self.context.bind_vertex_array(Some(self.vao));
+            }
         }
     }
 
-    pub(super) unsafe fn use_uniform_block(
+    pub(super) fn use_uniform_block(
         &self,
         program: &glow::Program,
         name: &str,
         binding: u32,
         buffer: &glow::Buffer,
     ) {
-        let index = self
-            .context
-            .get_uniform_block_index(*program, name)
-            .unwrap_or_else(|| {
-                panic!(
+        unsafe {
+            let index = self
+                .context
+                .get_uniform_block_index(*program, name)
+                .unwrap_or_else(|| {
+                    panic!(
                     "the uniform block {name} is sent to the shader but not defined or never used"
                 )
-            });
-        self.context.uniform_block_binding(*program, index, binding);
-        self.context
-            .bind_buffer_base(glow::UNIFORM_BUFFER, binding, Some(*buffer));
-        // Only the indexed binding point set above is used by the shader; reset the generic
-        // UNIFORM_BUFFER binding point that `bind_buffer_base` also touches.
-        self.context.bind_buffer(glow::UNIFORM_BUFFER, None);
+                });
+            self.context.uniform_block_binding(*program, index, binding);
+            self.context
+                .bind_buffer_base(glow::UNIFORM_BUFFER, binding, Some(*buffer));
+            // Only the indexed binding point set above is used by the shader; reset the generic
+            // UNIFORM_BUFFER binding point that `bind_buffer_base` also touches.
+            self.context.bind_buffer(glow::UNIFORM_BUFFER, None);
+        }
     }
 
-    pub(super) unsafe fn use_vertex_buffer(
+    pub(super) fn use_vertex_buffer(
         &self,
         location: u32,
         buffer: &glow::Buffer,
@@ -1021,17 +1036,19 @@ impl GlowContext {
         size: u32,
         normalized: bool,
     ) {
-        self.use_attribute_buffer(
-            location,
-            buffer,
-            component_type_to_gl(data_type),
-            size,
-            normalized,
-            0,
-        );
+        unsafe {
+            self.use_attribute_buffer(
+                location,
+                buffer,
+                component_type_to_gl(data_type),
+                size,
+                normalized,
+                0,
+            );
+        }
     }
 
-    pub(super) unsafe fn use_instance_buffer(
+    pub(super) fn use_instance_buffer(
         &self,
         location: u32,
         buffer: &glow::Buffer,
@@ -1039,19 +1056,23 @@ impl GlowContext {
         size: u32,
         normalized: bool,
     ) {
-        self.use_attribute_buffer(
-            location,
-            buffer,
-            component_type_to_gl(data_type),
-            size,
-            normalized,
-            1,
-        );
+        unsafe {
+            self.use_attribute_buffer(
+                location,
+                buffer,
+                component_type_to_gl(data_type),
+                size,
+                normalized,
+                1,
+            );
+        }
     }
 
-    pub(super) unsafe fn clear_vertex_attributes(&self, locations: &[u32]) {
-        for &location in locations {
-            self.context.disable_vertex_attrib_array(location);
+    pub(super) fn clear_vertex_attributes(&self, locations: &[u32]) {
+        unsafe {
+            for &location in locations {
+                self.context.disable_vertex_attrib_array(location);
+            }
         }
     }
 
@@ -1087,35 +1108,35 @@ impl GlowContext {
         }
     }
 
-    pub(crate) unsafe fn use_index_buffer(&self, buffer: Option<&Buffer>) {
-        self.context.bind_buffer(
-            glow::ELEMENT_ARRAY_BUFFER,
-            buffer.map(|buffer| *buffer.glow()),
-        );
+    pub(crate) fn use_index_buffer(&self, buffer: Option<&Buffer>) {
+        unsafe {
+            self.context.bind_buffer(
+                glow::ELEMENT_ARRAY_BUFFER,
+                buffer.map(|buffer| *buffer.glow()),
+            );
+        }
     }
 
-    pub(super) unsafe fn use_uniform(
-        &self,
-        location: &glow::UniformLocation,
-        data: UniformData<'_>,
-    ) {
-        let location = Some(location);
-        match data {
-            UniformData::UInt(v) => self.context.uniform_1_u32_slice(location, v),
-            UniformData::UVec2(v) => self.context.uniform_2_u32_slice(location, v),
-            UniformData::UVec3(v) => self.context.uniform_3_u32_slice(location, v),
-            UniformData::UVec4(v) => self.context.uniform_4_u32_slice(location, v),
-            UniformData::Int(v) => self.context.uniform_1_i32_slice(location, v),
-            UniformData::IVec2(v) => self.context.uniform_2_i32_slice(location, v),
-            UniformData::IVec3(v) => self.context.uniform_3_i32_slice(location, v),
-            UniformData::IVec4(v) => self.context.uniform_4_i32_slice(location, v),
-            UniformData::Float(v) => self.context.uniform_1_f32_slice(location, v),
-            UniformData::Vec2(v) => self.context.uniform_2_f32_slice(location, v),
-            UniformData::Vec3(v) => self.context.uniform_3_f32_slice(location, v),
-            UniformData::Vec4(v) => self.context.uniform_4_f32_slice(location, v),
-            UniformData::Mat2(v) => self.context.uniform_matrix_2_f32_slice(location, false, v),
-            UniformData::Mat3(v) => self.context.uniform_matrix_3_f32_slice(location, false, v),
-            UniformData::Mat4(v) => self.context.uniform_matrix_4_f32_slice(location, false, v),
+    pub(super) fn use_uniform(&self, location: &glow::UniformLocation, data: UniformData<'_>) {
+        unsafe {
+            let location = Some(location);
+            match data {
+                UniformData::UInt(v) => self.context.uniform_1_u32_slice(location, v),
+                UniformData::UVec2(v) => self.context.uniform_2_u32_slice(location, v),
+                UniformData::UVec3(v) => self.context.uniform_3_u32_slice(location, v),
+                UniformData::UVec4(v) => self.context.uniform_4_u32_slice(location, v),
+                UniformData::Int(v) => self.context.uniform_1_i32_slice(location, v),
+                UniformData::IVec2(v) => self.context.uniform_2_i32_slice(location, v),
+                UniformData::IVec3(v) => self.context.uniform_3_i32_slice(location, v),
+                UniformData::IVec4(v) => self.context.uniform_4_i32_slice(location, v),
+                UniformData::Float(v) => self.context.uniform_1_f32_slice(location, v),
+                UniformData::Vec2(v) => self.context.uniform_2_f32_slice(location, v),
+                UniformData::Vec3(v) => self.context.uniform_3_f32_slice(location, v),
+                UniformData::Vec4(v) => self.context.uniform_4_f32_slice(location, v),
+                UniformData::Mat2(v) => self.context.uniform_matrix_2_f32_slice(location, false, v),
+                UniformData::Mat3(v) => self.context.uniform_matrix_3_f32_slice(location, false, v),
+                UniformData::Mat4(v) => self.context.uniform_matrix_4_f32_slice(location, false, v),
+            }
         }
     }
 
@@ -1169,37 +1190,39 @@ impl GlowContext {
         self.set_blend(render_states.blend);
     }
 
-    pub(super) unsafe fn clear(&self, clear_state: ClearState) {
-        let ClearState {
-            red,
-            green,
-            blue,
-            alpha,
-            depth,
-        } = clear_state;
-        self.set_write_mask(WriteMask {
-            red: red.is_some(),
-            green: green.is_some(),
-            blue: blue.is_some(),
-            alpha: alpha.is_some(),
-            depth: depth.is_some(),
-        });
-        let clear_color = red.is_some() || green.is_some() || blue.is_some() || alpha.is_some();
-        if clear_color {
-            self.context.clear_color(
-                red.unwrap_or(0.0),
-                green.unwrap_or(0.0),
-                blue.unwrap_or(0.0),
-                alpha.unwrap_or(1.0),
-            );
+    pub(super) fn clear(&self, clear_state: ClearState) {
+        unsafe {
+            let ClearState {
+                red,
+                green,
+                blue,
+                alpha,
+                depth,
+            } = clear_state;
+            self.set_write_mask(WriteMask {
+                red: red.is_some(),
+                green: green.is_some(),
+                blue: blue.is_some(),
+                alpha: alpha.is_some(),
+                depth: depth.is_some(),
+            });
+            let clear_color = red.is_some() || green.is_some() || blue.is_some() || alpha.is_some();
+            if clear_color {
+                self.context.clear_color(
+                    red.unwrap_or(0.0),
+                    green.unwrap_or(0.0),
+                    blue.unwrap_or(0.0),
+                    alpha.unwrap_or(1.0),
+                );
+            }
+            if let Some(depth) = depth {
+                self.context.clear_depth_f32(depth);
+            }
+            self.context.clear(clear_mask_to_gl(ClearMask {
+                color: clear_color,
+                depth: depth.is_some(),
+            }));
         }
-        if let Some(depth) = depth {
-            self.context.clear_depth_f32(depth);
-        }
-        self.context.clear(clear_mask_to_gl(ClearMask {
-            color: clear_color,
-            depth: depth.is_some(),
-        }));
     }
 
     pub(super) fn max_samples(&self) -> u32 {

@@ -103,7 +103,7 @@ impl<'a> RenderTarget<'a> {
     pub fn clear_partially(&self, scissor_box: ScissorBox, clear_state: ClearState) -> &Self {
         self.context.set_scissor(scissor_box);
         self.bind(FramebufferTarget::Draw);
-        unsafe { self.context.clear(clear_state) };
+        self.context.clear(clear_state);
         self
     }
 
@@ -251,15 +251,8 @@ impl<'a> RenderTarget<'a> {
         self.context
             .set_scissor(ScissorBox::new_at_origo(target.width, target.height));
         self.bind(FramebufferTarget::Read);
-        unsafe {
-            self.context.blit_framebuffer(
-                self.width,
-                self.height,
-                target.width,
-                target.height,
-                mask,
-            );
-        }
+        self.context
+            .blit_framebuffer(self.width, self.height, target.width, target.height, mask);
     }
 
     fn new_color(color: ColorTarget<'a>) -> Self {
@@ -295,10 +288,8 @@ impl<'a> RenderTarget<'a> {
             .map(|color| color.color_attachments())
             .unwrap_or_default();
         let depth = self.depth.as_ref().map(|depth| depth.depth_attachment());
-        unsafe {
-            self.context
-                .use_framebuffer(target, self.id.as_ref(), &color, depth);
-        }
+        self.context
+            .use_framebuffer(target, self.id.as_ref(), &color, depth);
     }
 }
 
@@ -329,11 +320,9 @@ fn size_with_mip(size: u32, mip: Option<u32>) -> u32 {
 }
 
 fn new_framebuffer(context: &Context) -> crate::context::Framebuffer {
-    unsafe {
-        context
-            .create_framebuffer()
-            .expect("Failed creating frame buffer")
-    }
+    context
+        .create_framebuffer()
+        .expect("Failed creating frame buffer")
 }
 
 #[cfg(debug_assertions)]

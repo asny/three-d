@@ -19,7 +19,7 @@ impl<T: TextureDataType> PendingPixels<T> {
     pub(super) fn new(context: &Context, scissor_box: ScissorBox, format: PixelFormat) -> Self {
         Self {
             context: context.clone(),
-            id: unsafe { context.read_pixels(scissor_box, format, T::data_type()) },
+            id: context.read_pixels(scissor_box, format, T::data_type()),
             width: scissor_box.width,
             height: scissor_box.height,
             _data_type: std::marker::PhantomData,

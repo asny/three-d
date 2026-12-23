@@ -67,10 +67,8 @@ impl DepthTexture2D {
         location: &crate::context::UniformLocation,
         unit: u32,
     ) {
-        unsafe {
-            self.context
-                .use_texture(location, unit, TextureTarget::Texture2D, &self.id);
-        }
+        self.context
+            .use_texture(location, unit, TextureTarget::Texture2D, &self.id);
     }
 }
 

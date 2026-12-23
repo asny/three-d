@@ -255,10 +255,8 @@ impl Texture2DArray {
 
     pub(in crate::core) fn generate_mip_maps(&self) {
         if self.number_of_mip_maps > 1 {
-            unsafe {
-                self.context
-                    .generate_mipmap(TextureTarget::Texture2DArray, &self.id);
-            }
+            self.context
+                .generate_mipmap(TextureTarget::Texture2DArray, &self.id);
         }
     }
 
@@ -279,10 +277,8 @@ impl Texture2DArray {
         location: &crate::context::UniformLocation,
         unit: u32,
     ) {
-        unsafe {
-            self.context
-                .use_texture(location, unit, TextureTarget::Texture2DArray, &self.id);
-        }
+        self.context
+            .use_texture(location, unit, TextureTarget::Texture2DArray, &self.id);
     }
 
     ///

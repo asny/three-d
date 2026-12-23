@@ -72,10 +72,8 @@ impl DepthTextureCubeMap {
         location: &crate::context::UniformLocation,
         unit: u32,
     ) {
-        unsafe {
-            self.context
-                .use_texture(location, unit, TextureTarget::TextureCubeMap, &self.id);
-        }
+        self.context
+            .use_texture(location, unit, TextureTarget::TextureCubeMap, &self.id);
     }
 }
 

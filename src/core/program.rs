@@ -204,9 +204,7 @@ impl Program {
     pub fn use_raw_texture(&self, name: &str, target: TextureTarget, id: crate::context::Texture) {
         let unit = self.assign_texture_unit(name);
         let location = self.get_uniform_location(name);
-        unsafe {
-            self.context.use_texture(location, unit, target, &id);
-        }
+        self.context.use_texture(location, unit, target, &id);
         self.unuse_program();
     }
 
@@ -232,10 +230,8 @@ impl Program {
                 .entry(name.to_owned())
                 .or_insert(next_binding)
         };
-        unsafe {
-            self.context
-                .use_uniform_block(&self.id, name, binding, buffer.id());
-        }
+        self.context
+            .use_uniform_block(&self.id, name, binding, buffer.id());
     }
 
     ///
@@ -416,10 +412,8 @@ impl Program {
     }
 
     fn end_draw(&self) {
-        unsafe {
-            let locations: Vec<u32> = self.attributes.values().copied().collect();
-            self.context.clear_vertex_attributes(&locations);
-        }
+        let locations: Vec<u32> = self.attributes.values().copied().collect();
+        self.context.clear_vertex_attributes(&locations);
 
         self.unuse_program();
 
@@ -468,7 +462,7 @@ impl Program {
             .context
             .glow()
             .expect("drawing with a callback requires the glow backend");
-        self.draw_with(render_states, viewport, || unsafe {
+        self.draw_with(render_states, viewport, || {
             context.use_index_buffer(Some(element_buffer.indices().0));
             draw();
             context.use_index_buffer(None);
@@ -500,15 +494,11 @@ impl Program {
     }
 
     fn use_program(&self) {
-        unsafe {
-            self.context.use_program(Some(&self.id));
-        }
+        self.context.use_program(Some(&self.id));
     }
 
     fn unuse_program(&self) {
-        unsafe {
-            self.context.use_program(None);
-        }
+        self.context.use_program(None);
     }
 }
 

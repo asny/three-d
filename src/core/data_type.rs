@@ -79,7 +79,7 @@ impl PrimitiveDataType for u32 {
             UniformType::Vec4 => UniformData::UVec4(data),
             _ => unimplemented!(),
         };
-        unsafe { context.use_uniform(location, data) }
+        context.use_uniform(location, data)
     }
 }
 impl PrimitiveDataType for i8 {
@@ -130,7 +130,7 @@ impl PrimitiveDataType for i32 {
             UniformType::Vec4 => UniformData::IVec4(data),
             _ => unimplemented!(),
         };
-        unsafe { context.use_uniform(location, data) }
+        context.use_uniform(location, data)
     }
 }
 impl PrimitiveDataType for f16 {
@@ -180,7 +180,7 @@ impl PrimitiveDataType for f32 {
             UniformType::Mat3 => UniformData::Mat3(data),
             UniformType::Mat4 => UniformData::Mat4(data),
         };
-        unsafe { context.use_uniform(location, data) }
+        context.use_uniform(location, data)
     }
 }
 

@@ -310,7 +310,7 @@ impl Translator {
         let mut i = 0;
         while i < tokens.len() {
             if tokens[i].starts_with('#') {
-                write_expression(&mut output.source, &tokens[i][..], &variables);
+                write_expression(&mut output.source, tokens[i], &variables);
                 i += 1;
                 continue;
             }
