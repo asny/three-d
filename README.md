@@ -97,7 +97,7 @@ The examples that fit with a specific release can be found in the branch for tha
 At least one of the features must be enabled. To only use `wgpu`, disable the default features:
 
 ```toml
-three-d = { version = "0.21", default-features = false, features = ["window", "wgpu"] }
+three-d = { version = "0.20", default-features = false, features = ["window", "wgpu"] }
 ```
 
 If both are enabled, choose the backend in the `SurfaceSettings` when creating the window. `Backend::Glow` is the default and `Backend::Auto` uses `wgpu` if it is supported and otherwise `glow`:
@@ -114,6 +114,13 @@ let window = Window::new_async(WindowSettings {
 ```
 
 On web, `Window::new_async` is necessary to use WebGPU. Otherwise, `Window::new` can be used as well. See the [`triangle_webgpu` example](https://github.com/asny/three-d/tree/master/examples/triangle_webgpu/src/main.rs).
+
+The `wgpu` backend has some limitations compared to the `glow` backend:
+
+- 3D textures do not have mip maps.
+- Multisampling always uses 4 samples.
+- The size of each value in a `VertexBuffer` or `InstanceBuffer` must be a multiple of 4 bytes, so for example use `Vector4<u8>` instead of `Vector3<u8>`.
+- The GLSL source code of custom shaders is translated, which does not support all of GLSL. For example, `#if` only supports `0`, `1` and `defined(NAME)`, optionally negated with `!`.
 
 ### Support
 
