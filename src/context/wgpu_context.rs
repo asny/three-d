@@ -2342,11 +2342,6 @@ void main() {
             SIZE,
             SIZE,
             1,
-            Interpolation::Nearest,
-            Interpolation::Nearest,
-            None,
-            Wrapping::ClampToEdge,
-            Wrapping::ClampToEdge,
         );
         let depth = context.create_depth_texture_2d(
             TextureFormat::Depth32F,
