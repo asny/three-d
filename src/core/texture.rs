@@ -44,31 +44,89 @@ pub use three_d_asset::texture::{
 };
 
 /// The basic data type used for each channel of each pixel in a texture.
-pub trait TextureDataType: DataType {}
-impl TextureDataType for u8 {}
-impl TextureDataType for f16 {}
-impl TextureDataType for f32 {}
+pub trait TextureDataType: DataType {
+    /// The backend-neutral [TextureFormat] corresponding to this data type.
+    fn texture_format() -> TextureFormat;
+}
+impl TextureDataType for u8 {
+    fn texture_format() -> TextureFormat {
+        Self::texture_format_with_channels(Self::size())
+    }
+}
+impl TextureDataType for f16 {
+    fn texture_format() -> TextureFormat {
+        Self::texture_format_with_channels(Self::size())
+    }
+}
+impl TextureDataType for f32 {
+    fn texture_format() -> TextureFormat {
+        Self::texture_format_with_channels(Self::size())
+    }
+}
 
-impl<T: TextureDataType + PrimitiveDataType> TextureDataType for Vector2<T> {}
-impl<T: TextureDataType + PrimitiveDataType> TextureDataType for Vector3<T> {}
-impl<T: TextureDataType + PrimitiveDataType> TextureDataType for Vector4<T> {}
-impl<T: TextureDataType + PrimitiveDataType> TextureDataType for [T; 2] {}
-impl<T: TextureDataType + PrimitiveDataType> TextureDataType for [T; 3] {}
-impl<T: TextureDataType + PrimitiveDataType> TextureDataType for [T; 4] {}
+impl<T: TextureDataType + PrimitiveDataType> TextureDataType for Vector2<T> {
+    fn texture_format() -> TextureFormat {
+        T::texture_format_with_channels(Self::size())
+    }
+}
+impl<T: TextureDataType + PrimitiveDataType> TextureDataType for Vector3<T> {
+    fn texture_format() -> TextureFormat {
+        T::texture_format_with_channels(Self::size())
+    }
+}
+impl<T: TextureDataType + PrimitiveDataType> TextureDataType for Vector4<T> {
+    fn texture_format() -> TextureFormat {
+        T::texture_format_with_channels(Self::size())
+    }
+}
+impl<T: TextureDataType + PrimitiveDataType> TextureDataType for [T; 2] {
+    fn texture_format() -> TextureFormat {
+        T::texture_format_with_channels(Self::size())
+    }
+}
+impl<T: TextureDataType + PrimitiveDataType> TextureDataType for [T; 3] {
+    fn texture_format() -> TextureFormat {
+        T::texture_format_with_channels(Self::size())
+    }
+}
+impl<T: TextureDataType + PrimitiveDataType> TextureDataType for [T; 4] {
+    fn texture_format() -> TextureFormat {
+        T::texture_format_with_channels(Self::size())
+    }
+}
 
-impl TextureDataType for Quat {}
+impl TextureDataType for Quat {
+    fn texture_format() -> TextureFormat {
+        f32::texture_format_with_channels(Self::size())
+    }
+}
 
 /// The basic data type used for each pixel in a depth texture.
-pub trait DepthTextureDataType: DepthDataType {}
+pub trait DepthTextureDataType: DepthDataType {
+    /// The backend-neutral [TextureFormat] corresponding to this depth data type.
+    fn depth_texture_format() -> TextureFormat;
+}
 
 /// 24 bit float which can be used as [DepthTextureDataType].
 #[allow(non_camel_case_types)]
 #[derive(Clone, Copy, Default, Debug)]
 pub struct f24 {}
 
-impl DepthTextureDataType for f16 {}
-impl DepthTextureDataType for f24 {}
-impl DepthTextureDataType for f32 {}
+impl DepthTextureDataType for f16 {
+    fn depth_texture_format() -> TextureFormat {
+        TextureFormat::Depth16
+    }
+}
+impl DepthTextureDataType for f24 {
+    fn depth_texture_format() -> TextureFormat {
+        TextureFormat::Depth24
+    }
+}
+impl DepthTextureDataType for f32 {
+    fn depth_texture_format() -> TextureFormat {
+        TextureFormat::Depth32F
+    }
+}
 
 ///
 /// A reference to some type of texture containing colors.
@@ -274,105 +332,6 @@ use crate::core::*;
 
 // COMMON TEXTURE FUNCTIONS
 
-fn generate(context: &Context) -> crate::context::Texture {
-    unsafe { context.create_texture().expect("Failed creating texture") }
-}
-
-fn set_parameters(
-    context: &Context,
-    target: u32,
-    min_filter: Interpolation,
-    mag_filter: Interpolation,
-    mipmap: Option<Mipmap>,
-    wrap_s: Wrapping,
-    wrap_t: Wrapping,
-    wrap_r: Option<Wrapping>,
-) {
-    unsafe {
-        match mipmap {
-            None => context.tex_parameter_i32(
-                target,
-                crate::context::TEXTURE_MIN_FILTER,
-                interpolation_from(min_filter),
-            ),
-            Some(Mipmap {
-                filter: Interpolation::Nearest,
-                ..
-            }) => {
-                if min_filter == Interpolation::Nearest {
-                    context.tex_parameter_i32(
-                        target,
-                        crate::context::TEXTURE_MIN_FILTER,
-                        crate::context::NEAREST_MIPMAP_NEAREST as i32,
-                    );
-                } else {
-                    context.tex_parameter_i32(
-                        target,
-                        crate::context::TEXTURE_MIN_FILTER,
-                        crate::context::LINEAR_MIPMAP_NEAREST as i32,
-                    )
-                }
-            }
-            Some(Mipmap {
-                filter: Interpolation::Linear,
-                ..
-            }) => {
-                if min_filter == Interpolation::Nearest {
-                    context.tex_parameter_i32(
-                        target,
-                        crate::context::TEXTURE_MIN_FILTER,
-                        crate::context::NEAREST_MIPMAP_LINEAR as i32,
-                    );
-                } else {
-                    context.tex_parameter_i32(
-                        target,
-                        crate::context::TEXTURE_MIN_FILTER,
-                        crate::context::LINEAR_MIPMAP_LINEAR as i32,
-                    )
-                }
-            }
-            _ => panic!("Can only sample textures using 'NEAREST' or 'LINEAR' interpolation"),
-        }
-        if let Some(Mipmap { max_ratio, .. }) = mipmap {
-            let extensions = context.supported_extensions();
-            // Desktop
-            if extensions.contains("GL_ARB_texture_filter_anisotropic") ||
-                extensions.contains("GL_EXT_texture_filter_anisotropic") ||
-                // Web
-                extensions.contains("EXT_texture_filter_anisotropic")
-            {
-                let max_ratio = max_ratio.min(
-                    context.get_parameter_i32(crate::context::MAX_TEXTURE_MAX_ANISOTROPY_EXT)
-                        as u32,
-                );
-                context.tex_parameter_i32(
-                    target,
-                    crate::context::TEXTURE_MAX_ANISOTROPY_EXT,
-                    max_ratio as i32,
-                );
-            }
-        }
-        context.tex_parameter_i32(
-            target,
-            crate::context::TEXTURE_MAG_FILTER,
-            interpolation_from(mag_filter),
-        );
-        context.tex_parameter_i32(
-            target,
-            crate::context::TEXTURE_WRAP_S,
-            wrapping_from(wrap_s),
-        );
-        context.tex_parameter_i32(
-            target,
-            crate::context::TEXTURE_WRAP_T,
-            wrapping_from(wrap_t),
-        );
-        if let Some(r) = wrap_r {
-            context.tex_parameter_i32(target, crate::context::TEXTURE_WRAP_R, wrapping_from(r));
-        }
-    }
-}
-
 fn calculate_number_of_mip_maps<T: TextureDataType>(
     mipmap: Option<Mipmap>,
     width: u32,
@@ -380,7 +339,7 @@ fn calculate_number_of_mip_maps<T: TextureDataType>(
     depth: Option<u32>,
 ) -> u32 {
     // Cannot generate mip maps for RGB16F or RGB32F textures on web (https://registry.khronos.org/webgl/extensions/EXT_color_buffer_float/)
-    if (T::data_type() == crate::context::FLOAT || T::data_type() == crate::context::HALF_FLOAT)
+    if (T::data_type() == ComponentType::F32 || T::data_type() == ComponentType::F16)
         && T::size() == 3
     {
         return 1;
@@ -397,22 +356,6 @@ fn calculate_number_of_mip_maps<T: TextureDataType>(
     } else {
         1
     }
-}
-
-fn wrapping_from(wrapping: Wrapping) -> i32 {
-    (match wrapping {
-        Wrapping::Repeat => crate::context::REPEAT,
-        Wrapping::MirroredRepeat => crate::context::MIRRORED_REPEAT,
-        Wrapping::ClampToEdge => crate::context::CLAMP_TO_EDGE,
-    }) as i32
-}
-
-fn interpolation_from(interpolation: Interpolation) -> i32 {
-    (match interpolation {
-        Interpolation::Nearest => crate::context::NEAREST,
-        Interpolation::Linear => crate::context::LINEAR,
-        _ => panic!("Can only sample textures using 'NEAREST' or 'LINEAR' interpolation"),
-    }) as i32
 }
 
 fn check_data_length<T: TextureDataType>(

@@ -19,14 +19,17 @@ impl UniformBuffer {
     /// The variables are initialized to 0.
     ///
     pub fn new(context: &Context, sizes: &[u32]) -> UniformBuffer {
-        let id = unsafe { context.create_buffer().expect("Failed creating buffer") };
-
         let mut offsets = Vec::new();
         let mut length = 0;
         for size in sizes {
             offsets.push(length);
             length += *size as usize;
         }
+        let id = context.create_buffer(
+            BufferTarget::Uniform,
+            (length * std::mem::size_of::<f32>()) as u32,
+            false,
+        );
         let buffer = UniformBuffer {
             context: context.clone(),
             id,
@@ -37,11 +40,8 @@ impl UniformBuffer {
         buffer
     }
 
-    pub(crate) fn bind(&self, id: u32) {
-        unsafe {
-            self.context
-                .bind_buffer_base(crate::context::UNIFORM_BUFFER, id, Some(self.id))
-        };
+    pub(in crate::core) fn id(&self) -> &crate::context::Buffer {
+        &self.id
     }
 
     ///
@@ -97,24 +97,17 @@ impl UniformBuffer {
     }
 
     fn send(&self) {
-        unsafe {
-            self.context
-                .bind_buffer(crate::context::UNIFORM_BUFFER, Some(self.id));
-            self.context.buffer_data_u8_slice(
-                crate::context::UNIFORM_BUFFER,
-                to_byte_slice(&self.data),
-                crate::context::STATIC_DRAW,
-            );
-            self.context
-                .bind_buffer(crate::context::UNIFORM_BUFFER, None);
-        }
+        self.context.write_buffer(
+            BufferTarget::Uniform,
+            &self.id,
+            0,
+            to_byte_slice(&self.data),
+        );
     }
 }
 
 impl Drop for UniformBuffer {
     fn drop(&mut self) {
-        unsafe {
-            self.context.delete_buffer(self.id);
-        }
+        self.context.delete_buffer(&self.id);
     }
 }

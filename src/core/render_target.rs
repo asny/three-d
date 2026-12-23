@@ -14,6 +14,10 @@ mod depth_target;
 #[doc(inline)]
 pub use depth_target::*;
 
+mod pending_pixels;
+#[doc(inline)]
+pub use pending_pixels::*;
+
 mod multisample;
 #[doc(inline)]
 pub use multisample::*;
@@ -28,15 +32,15 @@ pub use depth_target_multisample::*;
 
 use crate::core::*;
 
-use crate::context::Framebuffer;
 ///
 /// Adds additional functionality to clear, read from and write to the screen (see [RenderTarget::screen]) or a color texture and
 /// a depth texture at the same time (see [RenderTarget::new]).
 /// If you only want to perform an operation on either a color texture or depth texture, see [ColorTarget] and [DepthTarget] respectively.
 /// A render target purely adds functionality, so it can be created each time it is needed, the actual data is saved in the textures.
 ///
+#[derive(Clone)]
 pub struct RenderTarget<'a> {
-    id: Option<Framebuffer>,
+    id: Option<crate::context::Framebuffer>,
     color: Option<ColorTarget<'a>>,
     depth: Option<DepthTarget<'a>>,
     pub(crate) context: Context,
@@ -68,7 +72,7 @@ impl<'a> RenderTarget<'a> {
         let height = color.height();
         Self {
             context: color.context.clone(),
-            id: Some(new_framebuffer(&color.context)),
+            id: Some(color.context.create_framebuffer()),
             color: Some(color),
             depth: Some(depth),
             width,
@@ -98,8 +102,8 @@ impl<'a> RenderTarget<'a> {
     ///
     pub fn clear_partially(&self, scissor_box: ScissorBox, clear_state: ClearState) -> &Self {
         self.context.set_scissor(scissor_box);
-        self.bind(crate::context::DRAW_FRAMEBUFFER);
-        clear_state.apply(&self.context);
+        self.bind(FramebufferTarget::Draw);
+        self.context.clear(clear_state);
         self
     }
 
@@ -122,7 +126,7 @@ impl<'a> RenderTarget<'a> {
         render: impl FnOnce() -> Result<(), E>,
     ) -> Result<&Self, E> {
         self.context.set_scissor(scissor_box);
-        self.bind(crate::context::DRAW_FRAMEBUFFER);
+        self.bind(FramebufferTarget::Draw);
         render()?;
         if let Some(ref color) = self.color {
             color.generate_mip_maps();
@@ -131,8 +135,8 @@ impl<'a> RenderTarget<'a> {
     }
 
     ///
-    /// Returns the colors of the pixels in this render target.
-    /// The number of channels per pixel and the data format for each channel returned from this function is specified by the generic parameter `T`.
+    /// Reads the colors of the pixels in this render target.
+    /// The number of channels per pixel and the data format for each channel is specified by the generic parameter `T`.
     ///
     /// **Note:**
     /// The base type of the generic parameter `T` must match the base type of the render target, for example if the render targets base type is `u8`, the base type of `T` must also be `u8`.
@@ -142,13 +146,13 @@ impl<'a> RenderTarget<'a> {
     /// - Unsigned byte RGBA (Specify `T` as either `Vec4<u8>` or `[u8; 4]`) which works with any render target using `u8` as its base type.
     /// - 32-bit float RGBA (Specify `T` as either `Vec4<f32>` or `[f32; 4]`) which works with any render target using `f16` or `f32` as its base type.
     ///
-    pub fn read_color<T: TextureDataType>(&self) -> Vec<T> {
+    pub fn read_color<T: TextureDataType>(&self) -> PendingPixels<T> {
         self.read_color_partially(self.scissor_box())
     }
 
     ///
-    /// Returns the colors of the pixels in this render target inside the given scissor box.
-    /// The number of channels per pixel and the data format for each channel returned from this function is specified by the generic parameter `T`.
+    /// Reads the colors of the pixels in this render target inside the given scissor box.
+    /// The number of channels per pixel and the data format for each channel is specified by the generic parameter `T`.
     ///
     /// **Note:**
     /// The base type of the generic parameter `T` must match the base type of the render target, for example if the render targets base type is `u8`, the base type of `T` must also be `u8`.
@@ -158,88 +162,58 @@ impl<'a> RenderTarget<'a> {
     /// - Unsigned byte RGBA (Specify `T` as either `Vec4<u8>` or `[u8; 4]`) which works with any render target using `u8` as its base type.
     /// - 32-bit float RGBA (Specify `T` as either `Vec4<f32>` or `[f32; 4]`) which works with any render target using `f16` or `f32` as its base type.
     ///
-    pub fn read_color_partially<T: TextureDataType>(&self, scissor_box: ScissorBox) -> Vec<T> {
+    pub fn read_color_partially<T: TextureDataType>(
+        &self,
+        scissor_box: ScissorBox,
+    ) -> PendingPixels<T> {
         if self.id.is_some() && self.color.is_none() {
             panic!("Cannot read color from a render target without a color target");
         }
         let format = format_from_data_type::<T>();
-        let data_type = T::data_type();
 
         // On web, the read format needs to be RGBA and f16 is not supported (see https://webglfundamentals.org/webgl/lessons/webgl-readpixels.html).
         #[cfg(target_arch = "wasm32")]
-        if format != crate::context::RGBA
-            || !(data_type == crate::context::UNSIGNED_BYTE || data_type == crate::context::FLOAT)
+        if format != PixelFormat::Rgba
+            || !matches!(T::data_type(), ComponentType::U8 | ComponentType::F32)
         {
             panic!("Only the texture data types `Vec4<T>` and `[T; 4]` where `T` is either `u8` or `f32` are supported when reading color from a render target on web.");
         }
 
-        self.bind(crate::context::DRAW_FRAMEBUFFER);
-        self.bind(crate::context::READ_FRAMEBUFFER);
-        let data_size = std::mem::size_of::<T>();
-        let mut bytes =
-            vec![0u8; scissor_box.width as usize * scissor_box.height as usize * data_size];
-        unsafe {
-            self.context.read_pixels(
-                scissor_box.x,
-                scissor_box.y,
-                scissor_box.width as i32,
-                scissor_box.height as i32,
-                format,
-                data_type,
-                crate::context::PixelPackData::Slice(Some(&mut bytes)),
-            );
-        }
-        let mut pixels = from_byte_slice(&bytes).to_vec();
-        flip_y(
-            &mut pixels,
-            scissor_box.width as usize,
-            scissor_box.height as usize,
-        );
-        pixels
+        self.bind(FramebufferTarget::Draw);
+        self.bind(FramebufferTarget::Read);
+        PendingPixels::new(&self.context, scissor_box, format)
     }
 
     ///
-    /// Returns the depth values in this render target.
+    /// Reads the depth values in this render target.
     ///
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn read_depth(&self) -> Vec<f32> {
+    pub fn read_depth(&self) -> PendingPixels<f32> {
         self.read_depth_partially(self.scissor_box())
     }
 
     ///
-    /// Returns the depth values in this render target inside the given scissor box.
+    /// Reads the depth values in this render target inside the given scissor box.
     ///
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn read_depth_partially(&self, scissor_box: ScissorBox) -> Vec<f32> {
+    pub fn read_depth_partially(&self, scissor_box: ScissorBox) -> PendingPixels<f32> {
         if self.id.is_some() && self.depth.is_none() {
             panic!("cannot read depth from a render target without a depth target");
         }
-        self.bind(crate::context::DRAW_FRAMEBUFFER);
-        self.bind(crate::context::READ_FRAMEBUFFER);
-        let mut pixels = vec![0u8; scissor_box.width as usize * scissor_box.height as usize * 4];
-        unsafe {
-            self.context.read_pixels(
-                scissor_box.x,
-                scissor_box.y,
-                scissor_box.width as i32,
-                scissor_box.height as i32,
-                crate::context::DEPTH_COMPONENT,
-                crate::context::FLOAT,
-                crate::context::PixelPackData::Slice(Some(&mut pixels)),
-            );
-        }
-        from_byte_slice(&pixels).to_vec()
+        self.bind(FramebufferTarget::Draw);
+        self.bind(FramebufferTarget::Read);
+        PendingPixels::new(&self.context, scissor_box, PixelFormat::DepthComponent)
     }
 
     ///
-    /// Creates a [RenderTarget] with the given low-level [Framebuffer]. Should only be used if the [Framebuffer] is used for something else, ie. to be able
+    /// Creates a [RenderTarget] with the given low-level [Framebuffer](crate::context::Framebuffer). Should only be used if the framebuffer is used for something else, ie. to be able
     /// to combine this crate with functionality of another crate. Also see [Self::into_framebuffer].
     ///
     pub fn from_framebuffer(
         context: &Context,
         width: u32,
         height: u32,
-        framebuffer: Framebuffer,
+        framebuffer: crate::context::Framebuffer,
     ) -> Self {
         Self {
             id: Some(framebuffer),
@@ -252,47 +226,33 @@ impl<'a> RenderTarget<'a> {
     }
 
     ///
-    /// Transforms this [RenderTarget] into a low-level [Framebuffer]. Should only be used if the [Framebuffer] is used for something else, ie. to be able
+    /// Transforms this [RenderTarget] into a low-level [Framebuffer](crate::context::Framebuffer). Should only be used if the framebuffer is used for something else, ie. to be able
     /// to combine this crate with functionality of another crate. Also see [Self::from_framebuffer].
     ///
-    pub fn into_framebuffer(mut self) -> Option<Framebuffer> {
+    pub fn into_framebuffer(mut self) -> Option<crate::context::Framebuffer> {
         self.id.take()
     }
 
     pub(in crate::core) fn blit_to(&self, target: &RenderTarget) {
-        self.bind(crate::context::DRAW_FRAMEBUFFER);
-        target.bind(crate::context::DRAW_FRAMEBUFFER);
+        self.bind(FramebufferTarget::Draw);
+        target.bind(FramebufferTarget::Draw);
         let target_is_screen = target.color.is_none() && target.depth.is_none();
         let mask = if self.color.is_some() && (target.color.is_some() || target_is_screen) {
-            let mut mask = crate::context::COLOR_BUFFER_BIT;
+            let mut mask = ClearMask::COLOR;
             if self.depth.is_some() && (target.depth.is_some() || target_is_screen) {
-                mask |= crate::context::DEPTH_BUFFER_BIT;
+                mask |= ClearMask::DEPTH;
             }
             mask
         } else if self.depth.is_some() && (target.depth.is_some() || target_is_screen) {
-            crate::context::DEPTH_BUFFER_BIT
+            ClearMask::DEPTH
         } else {
             unreachable!()
         };
         self.context
             .set_scissor(ScissorBox::new_at_origo(target.width, target.height));
-        unsafe {
-            self.context
-                .bind_framebuffer(crate::context::READ_FRAMEBUFFER, self.id);
-
-            self.context.blit_framebuffer(
-                0,
-                0,
-                self.width as i32,
-                self.height as i32,
-                0,
-                0,
-                target.width as i32,
-                target.height as i32,
-                mask,
-                crate::context::NEAREST,
-            );
-        }
+        self.bind(FramebufferTarget::Read);
+        self.context
+            .blit_framebuffer(self.width, self.height, target.width, target.height, mask);
     }
 
     fn new_color(color: ColorTarget<'a>) -> Self {
@@ -300,7 +260,7 @@ impl<'a> RenderTarget<'a> {
         let height = color.height();
         Self {
             context: color.context.clone(),
-            id: Some(new_framebuffer(&color.context)),
+            id: Some(color.context.create_framebuffer()),
             color: Some(color),
             depth: None,
             width,
@@ -313,7 +273,7 @@ impl<'a> RenderTarget<'a> {
         let height = depth.height();
         Self {
             context: depth.context.clone(),
-            id: Some(new_framebuffer(&depth.context)),
+            id: Some(depth.context.create_framebuffer()),
             depth: Some(depth),
             color: None,
             width,
@@ -321,26 +281,33 @@ impl<'a> RenderTarget<'a> {
         }
     }
 
-    fn bind(&self, target: u32) {
-        unsafe {
-            self.context.bind_framebuffer(target, self.id);
-        }
-        if let Some(ref color) = self.color {
-            color.bind(&self.context);
-        }
-        if let Some(ref depth) = self.depth {
-            depth.bind();
-        }
+    fn bind(&self, target: FramebufferTarget) {
+        let color = self
+            .color
+            .as_ref()
+            .map(|color| color.color_attachments())
+            .unwrap_or_default();
+        let depth = self.depth.as_ref().map(|depth| depth.depth_attachment());
+        self.context
+            .use_framebuffer(target, self.id.as_ref(), &color, depth);
     }
 }
 
 impl Drop for RenderTarget<'_> {
     fn drop(&mut self) {
-        unsafe {
-            if let Some(id) = self.id {
-                self.context.delete_framebuffer(id);
-            }
+        if let Some(id) = &self.id {
+            self.context.delete_framebuffer(id);
         }
+    }
+}
+
+impl std::fmt::Debug for RenderTarget<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RenderTarget")
+            .field("id", &self.id)
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .finish()
     }
 }
 
@@ -352,22 +319,9 @@ fn size_with_mip(size: u32, mip: Option<u32>) -> u32 {
     }
 }
 
-fn new_framebuffer(context: &Context) -> crate::context::Framebuffer {
-    unsafe {
-        context
-            .create_framebuffer()
-            .expect("Failed creating frame buffer")
-    }
-}
-
 #[cfg(debug_assertions)]
 fn multisample_sanity_check(context: &Context, number_of_samples: u32) {
-    let max_samples: u32 = unsafe {
-        context
-            .get_parameter_i32(crate::context::MAX_SAMPLES)
-            .try_into()
-            .unwrap()
-    };
+    let max_samples: u32 = context.max_samples();
     if number_of_samples > max_samples {
         panic!("number_of_samples ({}) for multisample target is larger than supported number of samples: {}", number_of_samples, max_samples);
     }

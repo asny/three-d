@@ -17,26 +17,28 @@ rustdoc-args = ["--cfg", "docsrs"]
 targets = ["x86_64-apple-darwin", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc", "wasm32-unknown-unknown"]
 
 [features]
-default = ["window"]
-window = ["glutin", "winit", "raw-window-handle", "wasm-bindgen", "serde", "serde-wasm-bindgen", "web-sys"] # Window module
-egui-gui = ["egui_glow", "egui"] # Additional GUI features 
+default = ["window", "glow"]
+window = [ "winit", "wasm-bindgen", "serde", "serde-wasm-bindgen", "web-sys"] # Window module
+egui-gui = ["egui"] # Additional GUI features
 text = ["swash", "lyon"] # Text mesh generation features
+glow = ["glutin", "dep:glow"]
+wgpu = ["dep:wgpu", "pollster", "wgpu/glsl", "wgpu/naga-ir"]
 
 [dependencies]
-glow = "0.17"
+glow = { version = "0.17", optional = true }
 cgmath = "0.18"
 three-d-asset = { version = "0.10" }
 thiserror = "2"
 open-enum = "0.5"
 winit = {version = "0.30", optional = true}
 egui = { version = "0.34", optional = true }
-egui_glow = { version = "0.34", optional = true }
 swash = { version = "0.2", optional = true }
 lyon = { version = "1", optional = true }
+wgpu = { version = "29", optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 glutin = { version = "0.32", optional = true }
-raw-window-handle = { version = "0.6", optional = true }
+pollster = { version = "0.4", optional = true }
 image = { version = "0.25", default-features = false, features = ["png"], optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -62,6 +64,11 @@ path = "examples/triangle/src/main.rs"
 [[example]]
 name = "triangle_core"
 path = "examples/triangle_core/src/main.rs"
+
+[[example]]
+name = "triangle_webgpu"
+path = "examples/triangle_webgpu/src/main.rs"
+required-features = ["glow", "wgpu"]
 
 [[example]]
 name = "text"

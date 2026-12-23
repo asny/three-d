@@ -92,7 +92,7 @@ impl FrameInputGenerator {
             if exit_time < frame_input.accumulated_time {
                 #[cfg(feature = "image")]
                 if let Some(path) = option_env!("THREE_D_SCREENSHOT") {
-                    let pixels = frame_input.screen().read_color::<[u8; 4]>();
+                    let pixels = frame_input.screen().read_color::<[u8; 4]>().wait();
                     let img = image::DynamicImage::ImageRgba8(
                         image::ImageBuffer::from_raw(
                             frame_input.viewport.width,

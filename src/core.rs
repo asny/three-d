@@ -8,6 +8,12 @@ mod context;
 #[doc(inline)]
 pub use context::*;
 
+pub(crate) use crate::context::{
+    BufferTarget, ClearMask, CompiledProgram, ComponentType, DrawCall, FramebufferAttachment,
+    FramebufferTarget, PixelFormat, Primitive, TextureDescription, TextureFormat, TextureRegion,
+    TextureTarget, UniformData,
+};
+
 pub mod buffer;
 pub use buffer::*;
 
@@ -65,13 +71,7 @@ pub enum CoreError {
     ShaderCompilerError,
 }
 
-pub(crate) fn full_screen_draw(
-    context: &Context,
-    program: &Program,
-    render_states: RenderStates,
-    viewport: Viewport,
-) {
-    unsafe { context.bind_vertex_array(Some(context.vao)) };
+pub(crate) fn full_screen_draw(program: &Program, render_states: RenderStates, viewport: Viewport) {
     program.draw_arrays(render_states, viewport, 3);
 }
 
@@ -109,12 +109,12 @@ fn from_byte_slice<T: DataType>(data: &[u8]) -> &[T] {
     }
 }
 
-fn format_from_data_type<T: DataType>() -> u32 {
+fn format_from_data_type<T: DataType>() -> PixelFormat {
     match T::size() {
-        1 => crate::context::RED,
-        2 => crate::context::RG,
-        3 => crate::context::RGB,
-        4 => crate::context::RGBA,
+        1 => PixelFormat::R,
+        2 => PixelFormat::Rg,
+        3 => PixelFormat::Rgb,
+        4 => PixelFormat::Rgba,
         _ => unreachable!(),
     }
 }

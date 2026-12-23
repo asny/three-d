@@ -81,15 +81,7 @@ impl Texture2D {
                 mipmap,
                 wrap_s,
                 wrap_t,
-                |texture| {
-                    context.tex_storage_2d(
-                        crate::context::TEXTURE_2D,
-                        texture.number_of_mip_maps() as i32,
-                        T::internal_format(),
-                        width as i32,
-                        height as i32,
-                    );
-                },
+                |_| {},
             )
         }
     }
@@ -102,23 +94,47 @@ impl Texture2D {
     /// It is therefore necessary to create a new texture if the texture size or format has changed.
     ///
     pub fn fill<T: TextureDataType>(&self, data: &[T]) {
-        check_data_length::<T>(self.width, self.height, 1, self.data_byte_size, data.len());
-        self.bind();
-        let mut data = data.to_owned();
-        flip_y(&mut data, self.width as usize, self.height as usize);
-        unsafe {
-            self.context.tex_sub_image_2d(
-                crate::context::TEXTURE_2D,
-                0,
-                0,
-                0,
-                self.width as i32,
-                self.height as i32,
-                format_from_data_type::<T>(),
-                T::data_type(),
-                crate::context::PixelUnpackData::Slice(Some(to_byte_slice(&data))),
+        self.fill_partially(ScissorBox::new_at_origo(self.width, self.height), data);
+    }
+
+    ///
+    /// Fills the part of this texture inside the given scissor box with the given data and generate mip maps if specified at construction.
+    /// Reading the same part with [ColorTarget::read_partially] returns the same data.
+    ///
+    /// # Panic
+    /// Will panic if the scissor box is not inside the texture or if the length of the data does not correspond to
+    /// the size of the scissor box and the format specified at construction.
+    ///
+    pub fn fill_partially<T: TextureDataType>(&self, scissor_box: ScissorBox, data: &[T]) {
+        let ScissorBox {
+            x,
+            y,
+            width,
+            height,
+        } = scissor_box;
+        if x < 0 || y < 0 || x as u32 + width > self.width || y as u32 + height > self.height {
+            panic!(
+                "{scissor_box:?} is not inside the texture of size {}x{}",
+                self.width, self.height
             );
         }
+        check_data_length::<T>(width, height, 1, self.data_byte_size, data.len());
+        let mut data = data.to_owned();
+        flip_y(&mut data, width as usize, height as usize);
+        self.context.write_texture(
+            TextureTarget::Texture2D,
+            &self.id,
+            T::texture_format(),
+            TextureRegion {
+                x: x as u32,
+                y: y as u32,
+                z: 0,
+                width,
+                height,
+                depth: 1,
+            },
+            to_byte_slice(&data),
+        );
         self.generate_mip_maps();
     }
 
@@ -151,40 +167,40 @@ impl Texture2D {
 
     pub(crate) fn generate_mip_maps(&self) {
         if self.number_of_mip_maps > 1 {
-            self.bind();
-            unsafe {
-                self.context.generate_mipmap(crate::context::TEXTURE_2D);
-            }
+            self.context
+                .generate_mipmap(TextureTarget::Texture2D, &self.id);
         }
     }
 
-    pub(in crate::core) fn bind_as_color_target(&self, channel: u32, mip_level: u32) {
-        unsafe {
-            self.context.framebuffer_texture_2d(
-                crate::context::FRAMEBUFFER,
-                crate::context::COLOR_ATTACHMENT0 + channel,
-                crate::context::TEXTURE_2D,
-                Some(self.id),
-                mip_level as i32,
-            );
+    pub(in crate::core) fn as_color_attachment(&self, mip_level: u32) -> FramebufferAttachment<'_> {
+        FramebufferAttachment::Texture {
+            target: TextureTarget::Texture2D,
+            texture: &self.id,
+            level: mip_level,
+            layer: 0,
         }
     }
-    pub(in crate::core) fn bind(&self) {
-        unsafe {
-            self.context
-                .bind_texture(crate::context::TEXTURE_2D, Some(self.id));
-        }
+    pub(in crate::core) fn use_as_uniform(
+        &self,
+        location: &crate::context::UniformLocation,
+        unit: u32,
+    ) {
+        self.context
+            .use_texture(location, unit, TextureTarget::Texture2D, &self.id);
     }
 
     ///
-    /// Creates a new texture where it is up to the caller to allocate and transfer data to the GPU
-    /// using low-level context calls inside the callback.
-    /// This function binds the texture and sets the parameters before calling the callback and generates mip maps afterwards.
+    /// Creates a new texture with immutable storage using the format defined by the generic
+    /// [TextureDataType] parameter, leaving it to the caller to transfer the pixel data to the GPU
+    /// inside the callback, for example using [Self::fill].
+    /// The storage is allocated and the sampling parameters are set before the callback is invoked,
+    /// and mip maps are generated afterwards.
     ///
     /// # Safety
     ///
-    /// This function is unsafe and should only be used in special cases,
-    /// for example when you have an uncommon source of data or the data is in a special format like sRGB.
+    /// This function is unsafe and should only be used in special cases, for example when the pixel
+    /// data comes from an uncommon source. It is up to the caller to fully initialize the texture
+    /// data in the callback; the size and format of the transferred data is not checked.
     ///
     pub unsafe fn new_unchecked<T: TextureDataType>(
         context: &Context,
@@ -197,8 +213,15 @@ impl Texture2D {
         wrap_t: Wrapping,
         callback: impl FnOnce(&Self),
     ) -> Self {
-        let id = generate(context);
         let number_of_mip_maps = calculate_number_of_mip_maps::<T>(mipmap, width, height, None);
+        let id = context.create_texture(TextureDescription {
+            target: TextureTarget::Texture2D,
+            format: T::texture_format(),
+            width,
+            height,
+            depth: 1,
+            mip_levels: number_of_mip_maps,
+        });
         let texture = Self {
             context: context.clone(),
             id,
@@ -207,10 +230,9 @@ impl Texture2D {
             number_of_mip_maps,
             data_byte_size: std::mem::size_of::<T>(),
         };
-        texture.bind();
-        set_parameters(
-            context,
-            crate::context::TEXTURE_2D,
+        context.set_parameters(
+            TextureTarget::Texture2D,
+            &texture.id,
             min_filter,
             mag_filter,
             if number_of_mip_maps == 1 {
@@ -230,8 +252,6 @@ impl Texture2D {
 
 impl Drop for Texture2D {
     fn drop(&mut self) {
-        unsafe {
-            self.context.delete_texture(self.id);
-        }
+        self.context.delete_texture(&self.id);
     }
 }

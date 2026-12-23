@@ -89,6 +89,9 @@ pub async fn run() {
         ),
     );
 
+    // The result of a pick arrives in a later frame
+    let mut pending_pick = None;
+
     // main loop
     window.render_loop(move |mut frame_input| {
         let mut change = frame_input.first_frame;
@@ -100,46 +103,50 @@ pub async fn run() {
             } = *event
             {
                 if button == MouseButton::Left {
-                    // Reset colors and pick mesh position
-                    let mut instances = instances.clone();
-                    instanced_mesh.set_instances(&instances);
-                    monkey.material.albedo = original_color;
-                    cone.material.albedo = Srgba::BLUE;
-                    pick_mesh.set_transformation(Mat4::from_translation(vec3(0.0, 0.0, 0.0)));
-
-                    // Pick
-                    if let Some(pick) = pick(
-                        &context,
-                        &camera,
-                        position,
-                        monkey.into_iter().chain(&cone).chain(&instanced_mesh),
-                        Cull::Back,
-                    )
-                    .unwrap()
-                    {
-                        pick_mesh.set_transformation(
-                            Mat4::from_translation(pick.position) * Mat4::from_scale(0.3),
-                        );
-                        match pick.geometry_id {
-                            0 => {
-                                monkey.material.albedo = Srgba::RED;
-                            }
-                            1 => {
-                                cone.material.albedo = Srgba::RED;
-                            }
-                            2 => {
-                                instances.colors.as_mut().unwrap()[pick.instance_id as usize] =
-                                    Srgba::RED;
-                                instanced_mesh.set_instances(&instances);
-                            }
-                            _ => {
-                                unreachable!()
-                            }
-                        };
-                        change = true;
-                    }
+                    pending_pick = Some(
+                        pick(
+                            &context,
+                            &camera,
+                            position,
+                            monkey.into_iter().chain(&cone).chain(&instanced_mesh),
+                            Cull::Back,
+                        )
+                        .unwrap(),
+                    );
                 }
             }
+        }
+
+        if let Some(result) = pending_pick.as_ref().and_then(|pick| pick.get()) {
+            pending_pick = None;
+
+            // Reset colors and pick mesh position
+            let mut instances = instances.clone();
+            monkey.material.albedo = original_color;
+            cone.material.albedo = Srgba::BLUE;
+            pick_mesh.set_transformation(Mat4::from_translation(vec3(0.0, 0.0, 0.0)));
+
+            if let Some(pick) = result {
+                pick_mesh.set_transformation(
+                    Mat4::from_translation(pick.position) * Mat4::from_scale(0.3),
+                );
+                match pick.geometry_id {
+                    0 => {
+                        monkey.material.albedo = Srgba::RED;
+                    }
+                    1 => {
+                        cone.material.albedo = Srgba::RED;
+                    }
+                    2 => {
+                        instances.colors.as_mut().unwrap()[pick.instance_id as usize] = Srgba::RED;
+                    }
+                    _ => {
+                        unreachable!()
+                    }
+                };
+            }
+            instanced_mesh.set_instances(&instances);
+            change = true;
         }
 
         change |= control.handle_events(&mut camera, &mut frame_input.events);

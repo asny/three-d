@@ -22,17 +22,17 @@ impl DepthTextureCubeMap {
         wrap_t: Wrapping,
         wrap_r: Wrapping,
     ) -> Self {
-        let id = generate(context);
-        let texture = Self {
-            context: context.clone(),
-            id,
+        let id = context.create_texture(TextureDescription {
+            target: TextureTarget::TextureCubeMap,
+            format: T::depth_texture_format(),
             width,
             height,
-        };
-        texture.bind();
-        set_parameters(
-            context,
-            crate::context::TEXTURE_CUBE_MAP,
+            depth: 1,
+            mip_levels: 1,
+        });
+        context.set_parameters(
+            TextureTarget::TextureCubeMap,
+            &id,
             Interpolation::Nearest,
             Interpolation::Nearest,
             None,
@@ -40,16 +40,12 @@ impl DepthTextureCubeMap {
             wrap_t,
             Some(wrap_r),
         );
-        unsafe {
-            context.tex_storage_2d(
-                crate::context::TEXTURE_CUBE_MAP,
-                1,
-                T::internal_format(),
-                width as i32,
-                height as i32,
-            );
+        Self {
+            context: context.clone(),
+            id,
+            width,
+            height,
         }
-        texture
     }
 
     ///
@@ -70,30 +66,30 @@ impl DepthTextureCubeMap {
         self.height
     }
 
-    pub(in crate::core) fn bind_as_depth_target(&self, side: CubeMapSide) {
-        unsafe {
-            self.context.framebuffer_texture_2d(
-                crate::context::DRAW_FRAMEBUFFER,
-                crate::context::DEPTH_ATTACHMENT,
-                side.to_const(),
-                Some(self.id),
-                0,
-            );
+    pub(in crate::core) fn as_depth_attachment(
+        &self,
+        side: CubeMapSide,
+    ) -> FramebufferAttachment<'_> {
+        FramebufferAttachment::Texture {
+            target: TextureTarget::TextureCubeMap,
+            texture: &self.id,
+            level: 0,
+            layer: side.layer(),
         }
     }
 
-    pub(in crate::core) fn bind(&self) {
-        unsafe {
-            self.context
-                .bind_texture(crate::context::TEXTURE_CUBE_MAP, Some(self.id));
-        }
+    pub(in crate::core) fn use_as_uniform(
+        &self,
+        location: &crate::context::UniformLocation,
+        unit: u32,
+    ) {
+        self.context
+            .use_texture(location, unit, TextureTarget::TextureCubeMap, &self.id);
     }
 }
 
 impl Drop for DepthTextureCubeMap {
     fn drop(&mut self) {
-        unsafe {
-            self.context.delete_texture(self.id);
-        }
+        self.context.delete_texture(&self.id);
     }
 }

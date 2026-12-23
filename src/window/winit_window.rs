@@ -1,5 +1,6 @@
 #![allow(unsafe_code)]
 use crate::core::{Context, CoreError, Viewport};
+use std::sync::Arc;
 use winit::event::{Event, WindowEvent};
 use winit::event_loop::{ControlFlow, EventLoop};
 use winit::*;
@@ -20,49 +21,55 @@ use thiserror::Error;
 ///
 /// Error associated with a window.
 ///
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Error, Debug)]
 #[allow(missing_docs)]
 pub enum WindowError {
+    #[cfg(all(feature = "glow", not(target_arch = "wasm32")))]
     #[error("glutin error")]
     GlutinError(#[from] glutin::error::Error),
     #[error("winit error")]
     WinitError(#[from] winit::error::OsError),
     #[error("winit event loop error")]
     WinitEventLoopError(#[from] winit::error::EventLoopError),
+    #[cfg(not(target_arch = "wasm32"))]
     #[error("window/display handle error")]
-    HandleError(#[from] raw_window_handle::HandleError),
+    HandleError(#[from] winit::raw_window_handle::HandleError),
     #[error("error in three-d")]
     ThreeDError(#[from] CoreError),
     #[error("the number of MSAA samples must be a power of two")]
     InvalidNumberOfMSAASamples,
+    #[cfg(any(feature = "wgpu", not(target_arch = "wasm32")))]
     #[error("it's not possible to create a graphics context/surface with the given settings")]
     SurfaceCreationError,
-}
-
-///
-/// Error associated with a window.
-///
-#[cfg(target_arch = "wasm32")]
-#[derive(Error, Debug)]
-#[allow(missing_docs)]
-pub enum WindowError {
-    #[error("failed to create a new winit window")]
-    WinitError(#[from] winit::error::OsError),
-    #[error("winit event loop error")]
-    WinitEventLoopError(#[from] winit::error::EventLoopError),
+    #[cfg(feature = "wgpu")]
+    #[error("unable to create a wgpu surface")]
+    WgpuSurfaceError(#[from] wgpu::CreateSurfaceError),
+    #[cfg(feature = "wgpu")]
+    #[error(
+        "unable to find a wgpu adapter, maybe WebGPU, Vulkan, Metal or DirectX is not supported"
+    )]
+    WgpuAdapterError(#[from] wgpu::RequestAdapterError),
+    #[cfg(feature = "wgpu")]
+    #[error("unable to create a wgpu device")]
+    WgpuDeviceError(#[from] wgpu::RequestDeviceError),
+    #[cfg(all(feature = "wgpu", target_arch = "wasm32"))]
+    #[error("the backend requires asynchronous setup on web, for example using Window::new_async")]
+    AsyncSetupRequired,
+    #[cfg(target_arch = "wasm32")]
     #[error("failed to find a canvas")]
     CanvasMissing,
+    #[cfg(target_arch = "wasm32")]
     #[error("unable to convert canvas to html canvas: {0}")]
     CanvasConvertFailed(String),
+    #[cfg(target_arch = "wasm32")]
     #[error("unable to get webgl2 context for the given canvas, maybe the browser doesn't support WebGL2{0}")]
     WebGL2NotSupported(String),
+    #[cfg(target_arch = "wasm32")]
     #[error("unable to get EXT_color_buffer_float extension for the given canvas, maybe the browser doesn't support EXT_color_buffer_float: {0}")]
     ColorBufferFloatNotSupported(String),
+    #[cfg(target_arch = "wasm32")]
     #[error("unable to get OES_texture_float extension for the given canvas, maybe the browser doesn't support OES_texture_float: {0}")]
     OESTextureFloatNotSupported(String),
-    #[error("error in three-d")]
-    ThreeDError(#[from] CoreError),
 }
 
 ///
@@ -73,7 +80,7 @@ pub enum WindowError {
 /// use [WindowedContext::from_winit_window] and [FrameInputGenerator].
 ///
 pub struct Window {
-    window: winit::window::Window,
+    window: Arc<winit::window::Window>,
     event_loop: EventLoop<()>,
     gl: WindowedContext,
 }
@@ -88,13 +95,32 @@ impl Window {
         Self::from_event_loop(window_settings, EventLoop::new()?)
     }
 
+    ///
+    /// Same as [Window::new] except that it supports all [backends](Backend) on web.
+    ///
+    pub async fn new_async(window_settings: WindowSettings) -> Result<Self, WindowError> {
+        let event_loop = EventLoop::new()?;
+        let surface_settings = window_settings.surface_settings;
+        let winit_window = Self::create_winit_window(window_settings, &event_loop)?;
+        Self::from_winit_window_async(winit_window, event_loop, surface_settings).await
+    }
+
     /// Exactly the same as [`Window::new()`] except with the ability to supply
     /// an existing [`EventLoop`].
-    #[allow(deprecated)] // Uses the closure-based winit event loop for now
     pub fn from_event_loop(
         window_settings: WindowSettings,
         event_loop: EventLoop<()>,
     ) -> Result<Self, WindowError> {
+        let surface_settings = window_settings.surface_settings;
+        let winit_window = Self::create_winit_window(window_settings, &event_loop)?;
+        Self::from_winit_window(winit_window, event_loop, surface_settings)
+    }
+
+    #[allow(deprecated)] // Uses the closure-based winit event loop for now
+    fn create_winit_window(
+        window_settings: WindowSettings,
+        event_loop: &EventLoop<()>,
+    ) -> Result<window::Window, WindowError> {
         #[cfg(not(target_arch = "wasm32"))]
         let window_attributes = {
             let window_attributes = window::Window::default_attributes()
@@ -153,7 +179,7 @@ impl Window {
 
         let winit_window = event_loop.create_window(window_attributes)?;
         winit_window.focus_window();
-        Self::from_winit_window(winit_window, event_loop, window_settings.surface_settings)
+        Ok(winit_window)
     }
 
     ///
@@ -166,10 +192,34 @@ impl Window {
         event_loop: EventLoop<()>,
         mut surface_settings: SurfaceSettings,
     ) -> Result<Self, WindowError> {
+        let winit_window = Arc::new(winit_window);
         let mut gl = WindowedContext::from_winit_window(&winit_window, surface_settings);
         if gl.is_err() {
             surface_settings.multisamples = 0;
             gl = WindowedContext::from_winit_window(&winit_window, surface_settings);
+        }
+
+        Ok(Self {
+            window: winit_window,
+            event_loop,
+            gl: gl?,
+        })
+    }
+
+    ///
+    /// Same as [Window::from_winit_window] except that it supports all [backends](Backend) on web.
+    ///
+    pub async fn from_winit_window_async(
+        winit_window: window::Window,
+        event_loop: EventLoop<()>,
+        mut surface_settings: SurfaceSettings,
+    ) -> Result<Self, WindowError> {
+        let winit_window = Arc::new(winit_window);
+        let mut gl =
+            WindowedContext::from_winit_window_async(&winit_window, surface_settings).await;
+        if gl.is_err() {
+            surface_settings.multisamples = 0;
+            gl = WindowedContext::from_winit_window_async(&winit_window, surface_settings).await;
         }
 
         Ok(Self {
@@ -205,6 +255,7 @@ impl Window {
                                 if frame_output.swap_buffers
                                     && option_env!("THREE_D_SCREENSHOT").is_none()
                                 {
+                                    self.window.pre_present_notify();
                                     self.gl.swap_buffers().unwrap();
                                 }
                                 if frame_output.wait_next_event {
@@ -252,7 +303,14 @@ impl Window {
     ///
     /// Returns the graphics context for this window.
     ///
-    pub fn gl(&self) -> Context {
+    pub fn context(&self) -> Context {
         (*self.gl).clone()
+    }
+
+    ///
+    /// Same as [Window::context].
+    ///
+    pub fn gl(&self) -> Context {
+        self.context()
     }
 }

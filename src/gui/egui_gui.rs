@@ -1,7 +1,9 @@
 use crate::control::*;
 use crate::core::*;
-use egui_glow::Painter;
 use std::cell::RefCell;
+
+mod painter;
+use painter::Painter;
 
 #[doc(hidden)]
 pub use egui;
@@ -22,17 +24,9 @@ impl GUI {
     /// Creates a new GUI from a mid-level [Context].
     ///
     pub fn new(context: &Context) -> Self {
-        use std::ops::Deref;
-        Self::from_gl_context(context.deref().clone())
-    }
-
-    ///
-    /// Creates a new GUI from a low-level graphics [Context](crate::context::Context).
-    ///
-    pub fn from_gl_context(context: std::sync::Arc<crate::context::Context>) -> Self {
         GUI {
             egui_context: egui::Context::default(),
-            painter: RefCell::new(Painter::new(context, "", None, true).unwrap()),
+            painter: RefCell::new(Painter::new(context)),
             output: RefCell::new(None),
             viewport: Viewport::new_at_origo(1, 1),
             modifiers: Modifiers::default(),
@@ -263,6 +257,9 @@ impl GUI {
     /// Render the GUI defined in the [update](Self::update) function.
     /// Must be called in the callback given as input to a [RenderTarget], [ColorTarget] or [DepthTarget] write method.
     ///
+    /// # Panic
+    /// Will panic if the GUI contains an [egui::PaintCallback].
+    ///
     pub fn render(&self) -> Result<(), crate::CoreError> {
         let output = self
             .output
@@ -271,25 +268,14 @@ impl GUI {
             .expect("need to call GUI::update before GUI::render");
         let scale = self.egui_context.pixels_per_point();
         let clipped_meshes = self.egui_context.tessellate(output.shapes, scale);
-        self.painter.borrow_mut().paint_and_update_textures(
-            [self.viewport.width, self.viewport.height],
+        self.painter.borrow_mut().paint(
+            self.viewport.width,
+            self.viewport.height,
             scale,
             &clipped_meshes,
             &output.textures_delta,
         );
-        #[cfg(not(target_arch = "wasm32"))]
-        #[allow(unsafe_code)]
-        unsafe {
-            use glow::HasContext as _;
-            self.painter.borrow().gl().disable(glow::FRAMEBUFFER_SRGB);
-        }
         Ok(())
-    }
-}
-
-impl Drop for GUI {
-    fn drop(&mut self) {
-        self.painter.borrow_mut().destroy();
     }
 }
 

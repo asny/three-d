@@ -102,18 +102,18 @@ impl<'a> DepthTarget<'a> {
     }
 
     ///
-    /// Returns the depth values in this depth target.
+    /// Reads the depth values in this depth target.
     ///
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn read(&self) -> Vec<f32> {
+    pub fn read(&self) -> PendingPixels<f32> {
         self.read_partially(self.scissor_box())
     }
 
     ///
-    /// Returns the depth values in this depth target inside the given scissor box.
+    /// Reads the depth values in this depth target inside the given scissor box.
     ///
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn read_partially(&self, scissor_box: ScissorBox) -> Vec<f32> {
+    pub fn read_partially(&self, scissor_box: ScissorBox) -> PendingPixels<f32> {
         self.as_render_target().read_depth_partially(scissor_box)
     }
 
@@ -151,24 +151,18 @@ impl<'a> DepthTarget<'a> {
         }
     }
 
-    pub(super) fn bind(&self) {
+    pub(super) fn depth_attachment(&self) -> FramebufferAttachment<'a> {
         if let Some(target) = &self.target {
             match target {
-                DepthTexture::Single(texture) => {
-                    texture.bind_as_depth_target();
-                }
-                DepthTexture::Array { texture, layer } => {
-                    texture.bind_as_depth_target(*layer);
-                }
-                DepthTexture::CubeMap { texture, side } => {
-                    texture.bind_as_depth_target(*side);
-                }
+                DepthTexture::Single(texture) => texture.as_depth_attachment(),
+                DepthTexture::Array { texture, layer } => texture.as_depth_attachment(*layer),
+                DepthTexture::CubeMap { texture, side } => texture.as_depth_attachment(*side),
             }
         } else {
             self.multisample_target
                 .as_ref()
                 .unwrap()
-                .bind_as_depth_target()
+                .as_depth_attachment()
         }
     }
 }

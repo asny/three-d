@@ -85,16 +85,7 @@ impl Texture3D {
                 wrap_s,
                 wrap_t,
                 wrap_r,
-                |texture| {
-                    context.tex_storage_3d(
-                        crate::context::TEXTURE_3D,
-                        texture.number_of_mip_maps() as i32,
-                        T::internal_format(),
-                        width as i32,
-                        height as i32,
-                        depth as i32,
-                    )
-                },
+                |_| {},
             )
         }
     }
@@ -114,22 +105,20 @@ impl Texture3D {
             self.data_byte_size,
             data.len(),
         );
-        self.bind();
-        unsafe {
-            self.context.tex_sub_image_3d(
-                crate::context::TEXTURE_3D,
-                0,
-                0,
-                0,
-                0,
-                self.width as i32,
-                self.height as i32,
-                self.depth as i32,
-                format_from_data_type::<T>(),
-                T::data_type(),
-                crate::context::PixelUnpackData::Slice(Some(to_byte_slice(data))),
-            );
-        }
+        self.context.write_texture(
+            TextureTarget::Texture3D,
+            &self.id,
+            T::texture_format(),
+            TextureRegion {
+                x: 0,
+                y: 0,
+                z: 0,
+                width: self.width,
+                height: self.height,
+                depth: self.depth,
+            },
+            to_byte_slice(data),
+        );
         self.generate_mip_maps();
     }
 
@@ -155,28 +144,31 @@ impl Texture3D {
 
     fn generate_mip_maps(&self) {
         if self.number_of_mip_maps > 1 {
-            self.bind();
-            unsafe {
-                self.context.generate_mipmap(crate::context::TEXTURE_3D);
-            }
+            self.context
+                .generate_mipmap(TextureTarget::Texture3D, &self.id);
         }
     }
-    pub(in crate::core) fn bind(&self) {
-        unsafe {
-            self.context
-                .bind_texture(crate::context::TEXTURE_3D, Some(self.id));
-        }
+    pub(in crate::core) fn use_as_uniform(
+        &self,
+        location: &crate::context::UniformLocation,
+        unit: u32,
+    ) {
+        self.context
+            .use_texture(location, unit, TextureTarget::Texture3D, &self.id);
     }
 
     ///
-    /// Creates a new texture where it is up to the caller to allocate and transfer data to the GPU
-    /// using low-level context calls inside the callback.
-    /// This function binds the texture and sets the parameters before calling the callback and generates mip maps afterwards.
+    /// Creates a new texture with immutable storage using the format defined by the generic
+    /// [TextureDataType] parameter, leaving it to the caller to transfer the pixel data to the GPU
+    /// inside the callback, for example using [Self::fill].
+    /// The storage is allocated and the sampling parameters are set before the callback is invoked,
+    /// and mip maps are generated afterwards.
     ///
     /// # Safety
     ///
-    /// This function is unsafe and should only be used in special cases,
-    /// for example when you have an uncommon source of data or the data is in a special format like sRGB.
+    /// This function is unsafe and should only be used in special cases, for example when the pixel
+    /// data comes from an uncommon source. It is up to the caller to fully initialize the texture
+    /// data in the callback; the size and format of the transferred data is not checked.
     ///
     pub unsafe fn new_unchecked<T: TextureDataType>(
         context: &Context,
@@ -191,9 +183,16 @@ impl Texture3D {
         wrap_r: Wrapping,
         callback: impl FnOnce(&Self),
     ) -> Self {
-        let id = generate(context);
         let number_of_mip_maps =
             calculate_number_of_mip_maps::<T>(mipmap, width, height, Some(depth));
+        let id = context.create_texture(TextureDescription {
+            target: TextureTarget::Texture3D,
+            format: T::texture_format(),
+            width,
+            height,
+            depth,
+            mip_levels: number_of_mip_maps,
+        });
         let texture = Self {
             context: context.clone(),
             id,
@@ -203,10 +202,9 @@ impl Texture3D {
             number_of_mip_maps,
             data_byte_size: std::mem::size_of::<T>(),
         };
-        texture.bind();
-        set_parameters(
-            context,
-            crate::context::TEXTURE_3D,
+        context.set_parameters(
+            TextureTarget::Texture3D,
+            &texture.id,
             min_filter,
             mag_filter,
             if number_of_mip_maps == 1 {
@@ -226,8 +224,6 @@ impl Texture3D {
 
 impl Drop for Texture3D {
     fn drop(&mut self) {
-        unsafe {
-            self.context.delete_texture(self.id);
-        }
+        self.context.delete_texture(&self.id);
     }
 }

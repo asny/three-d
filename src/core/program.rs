@@ -14,7 +14,7 @@ pub struct Program {
     attributes: HashMap<String, u32>,
     textures: RwLock<HashMap<String, u32>>,
     uniforms: HashMap<String, crate::context::UniformLocation>,
-    uniform_blocks: RwLock<HashMap<String, (u32, u32)>>,
+    uniform_blocks: RwLock<HashMap<String, u32>>,
 }
 
 impl Program {
@@ -26,110 +26,20 @@ impl Program {
         vertex_shader_source: &str,
         fragment_shader_source: &str,
     ) -> Result<Self, CoreError> {
-        unsafe {
-            let vert_shader = context
-                .create_shader(crate::context::VERTEX_SHADER)
-                .expect("Failed creating vertex shader");
-            let frag_shader = context
-                .create_shader(crate::context::FRAGMENT_SHADER)
-                .expect("Failed creating fragment shader");
+        let CompiledProgram {
+            program,
+            attributes,
+            uniforms,
+        } = context.create_program(vertex_shader_source, fragment_shader_source)?;
 
-            let header: &str = if context.version().is_embedded {
-                "#version 300 es
-                    #ifdef GL_FRAGMENT_PRECISION_HIGH
-                        precision highp float;
-                        precision highp int;
-                        precision highp sampler2DArray;
-                        precision highp sampler3D;
-                    #else
-                        precision mediump float;
-                        precision mediump int;
-                        precision mediump sampler2DArray;
-                        precision mediump sampler3D;
-                    #endif\n"
-            } else {
-                "#version 330 core\n"
-            };
-            let vertex_shader_source = format!("{}{}", header, vertex_shader_source);
-            let fragment_shader_source = format!("{}{}", header, fragment_shader_source);
-
-            context.shader_source(vert_shader, &vertex_shader_source);
-            context.shader_source(frag_shader, &fragment_shader_source);
-            context.compile_shader(vert_shader);
-            context.compile_shader(frag_shader);
-
-            let id = context.create_program().expect("Failed creating program");
-            context.attach_shader(id, vert_shader);
-            context.attach_shader(id, frag_shader);
-            context.link_program(id);
-
-            if !context.get_program_link_status(id) {
-                let log = context.get_shader_info_log(vert_shader);
-                if !log.is_empty() {
-                    Err(shader_compilation_error(
-                        "vertex",
-                        log,
-                        vertex_shader_source,
-                    ))?;
-                }
-                let log = context.get_shader_info_log(frag_shader);
-                if !log.is_empty() {
-                    Err(shader_compilation_error(
-                        "fragment",
-                        log,
-                        fragment_shader_source,
-                    ))?;
-                }
-                let log = context.get_program_info_log(id);
-                if !log.is_empty() {
-                    Err(CoreError::ShaderLink(log))?;
-                }
-                Err(CoreError::ShaderCompilerError)?;
-            }
-
-            context.detach_shader(id, vert_shader);
-            context.detach_shader(id, frag_shader);
-            context.delete_shader(vert_shader);
-            context.delete_shader(frag_shader);
-
-            // Init vertex attributes
-            let num_attribs = context.get_active_attributes(id);
-            let mut attributes = HashMap::new();
-            for i in 0..num_attribs {
-                if let Some(crate::context::ActiveAttribute { name, .. }) = context
-                    .get_active_attribute(id, i)
-                    .filter(|a| !a.name.starts_with("gl_"))
-                {
-                    if let Some(location) = context.get_attrib_location(id, &name) {
-                        attributes.insert(name, location);
-                    }
-                }
-            }
-
-            // Init uniforms
-            let num_uniforms = context.get_active_uniforms(id);
-            let mut uniforms = HashMap::new();
-            for i in 0..num_uniforms {
-                if let Some(crate::context::ActiveUniform { name, .. }) = context
-                    .get_active_uniform(id, i)
-                    .filter(|a| !a.name.starts_with("gl_"))
-                {
-                    if let Some(location) = context.get_uniform_location(id, &name) {
-                        let name = name.split('[').next().unwrap().to_string();
-                        uniforms.insert(name, location);
-                    }
-                }
-            }
-
-            Ok(Program {
-                context: context.clone(),
-                id,
-                attributes,
-                uniforms,
-                uniform_blocks: RwLock::new(HashMap::new()),
-                textures: RwLock::new(HashMap::new()),
-            })
-        }
+        Ok(Program {
+            context: context.clone(),
+            id: program,
+            attributes,
+            uniforms,
+            uniform_blocks: RwLock::new(HashMap::new()),
+            textures: RwLock::new(HashMap::new()),
+        })
     }
 
     ///
@@ -190,8 +100,10 @@ impl Program {
     /// In the latter case the variable is removed by the shader compiler.
     ///
     pub fn use_texture(&self, name: &str, texture: &Texture2D) {
-        self.use_texture_internal(name);
-        texture.bind();
+        let unit = self.assign_texture_unit(name);
+        let location = self.get_uniform_location(name);
+        texture.use_as_uniform(location, unit);
+        self.unuse_program();
     }
 
     ///
@@ -203,8 +115,10 @@ impl Program {
     /// In the latter case the variable is removed by the shader compiler.
     ///
     pub fn use_depth_texture(&self, name: &str, texture: &DepthTexture2D) {
-        self.use_texture_internal(name);
-        texture.bind();
+        let unit = self.assign_texture_unit(name);
+        let location = self.get_uniform_location(name);
+        texture.use_as_uniform(location, unit);
+        self.unuse_program();
     }
 
     ///
@@ -216,8 +130,10 @@ impl Program {
     /// In the latter case the variable is removed by the shader compiler.
     ///
     pub fn use_texture_array(&self, name: &str, texture: &Texture2DArray) {
-        self.use_texture_internal(name);
-        texture.bind();
+        let unit = self.assign_texture_unit(name);
+        let location = self.get_uniform_location(name);
+        texture.use_as_uniform(location, unit);
+        self.unuse_program();
     }
 
     ///
@@ -229,8 +145,10 @@ impl Program {
     /// In the latter case the variable is removed by the shader compiler.
     ///
     pub fn use_depth_texture_array(&self, name: &str, texture: &DepthTexture2DArray) {
-        self.use_texture_internal(name);
-        texture.bind();
+        let unit = self.assign_texture_unit(name);
+        let location = self.get_uniform_location(name);
+        texture.use_as_uniform(location, unit);
+        self.unuse_program();
     }
 
     ///
@@ -242,8 +160,10 @@ impl Program {
     /// In the latter case the variable is removed by the shader compiler.
     ///
     pub fn use_texture_cube(&self, name: &str, texture: &TextureCubeMap) {
-        self.use_texture_internal(name);
-        texture.bind();
+        let unit = self.assign_texture_unit(name);
+        let location = self.get_uniform_location(name);
+        texture.use_as_uniform(location, unit);
+        self.unuse_program();
     }
 
     ///
@@ -255,8 +175,10 @@ impl Program {
     /// In the latter case the variable is removed by the shader compiler.
     ///
     pub fn use_depth_texture_cube(&self, name: &str, texture: &DepthTextureCubeMap) {
-        self.use_texture_internal(name);
-        texture.bind();
+        let unit = self.assign_texture_unit(name);
+        let location = self.get_uniform_location(name);
+        texture.use_as_uniform(location, unit);
+        self.unuse_program();
     }
 
     ///
@@ -268,8 +190,10 @@ impl Program {
     /// In the latter case the variable is removed by the shader compiler.
     ///
     pub fn use_texture_3d(&self, name: &str, texture: &Texture3D) {
-        self.use_texture_internal(name);
-        texture.bind();
+        let unit = self.assign_texture_unit(name);
+        let location = self.get_uniform_location(name);
+        texture.use_as_uniform(location, unit);
+        self.unuse_program();
     }
 
     ///
@@ -277,50 +201,37 @@ impl Program {
     /// This function is only needed in special cases for example if you have a special source of texture data.
     ///
     #[deprecated = "Instead, create normal textures, eg. Texture2D, using the new_unchecked() methods, eg. Texture2D::new_unchecked()"]
-    pub fn use_raw_texture(&self, name: &str, target: u32, id: crate::context::Texture) {
-        self.use_texture_internal(name);
-        unsafe {
-            self.context.bind_texture(target, Some(id));
-        }
+    pub fn use_raw_texture(&self, name: &str, target: TextureTarget, id: crate::context::Texture) {
+        let unit = self.assign_texture_unit(name);
+        let location = self.get_uniform_location(name);
+        self.context.use_texture(location, unit, target, &id);
+        self.unuse_program();
     }
 
-    fn use_texture_internal(&self, name: &str) -> u32 {
+    /// Assigns (or looks up) the texture unit index used for the sampler with the given name. Each
+    /// distinct sampler name gets its own stable unit for the lifetime of this program.
+    fn assign_texture_unit(&self, name: &str) -> u32 {
         if !self.textures.read().unwrap().contains_key(name) {
             let mut map = self.textures.write().unwrap();
             let index = map.len() as u32;
             map.insert(name.to_owned(), index);
         };
-        let index = *self.textures.read().unwrap().get(name).unwrap();
-        self.use_uniform(name, index as i32);
-        unsafe {
-            self.context
-                .active_texture(crate::context::TEXTURE0 + index);
-        }
-        index
+        *self.textures.read().unwrap().get(name).unwrap()
     }
 
     ///
     /// Use the given [UniformBuffer] in this shader program and associate it with the given named variable.
     ///
     pub fn use_uniform_block(&self, name: &str, buffer: &UniformBuffer) {
-        if !self.uniform_blocks.read().unwrap().contains_key(name) {
-            let mut map = self.uniform_blocks.write().unwrap();
-            let location = unsafe {
-                self.context
-                    .get_uniform_block_index(self.id, name)
-                    .unwrap_or_else(|| panic!("the uniform block {} is sent to the shader but not defined or never used",
-                        name))
-            };
-            let index = map.len() as u32;
-            map.insert(name.to_owned(), (location, index));
+        let binding = {
+            let mut uniform_blocks = self.uniform_blocks.write().unwrap();
+            let next_binding = uniform_blocks.len() as u32;
+            *uniform_blocks
+                .entry(name.to_owned())
+                .or_insert(next_binding)
         };
-        let (location, index) = *self.uniform_blocks.read().unwrap().get(name).unwrap();
-        unsafe {
-            self.context.uniform_block_binding(self.id, location, index);
-            buffer.bind(index);
-            self.context
-                .bind_buffer(crate::context::UNIFORM_BUFFER, None);
-        }
+        self.context
+            .use_uniform_block(&self.id, name, binding, buffer.id());
     }
 
     ///
@@ -334,39 +245,8 @@ impl Program {
     ///
     pub fn use_vertex_attribute<T: BufferDataType>(&self, name: &str, buffer: &VertexBuffer<T>) {
         if buffer.count() > 0 {
-            buffer.bind();
             let loc = self.location(name);
-            unsafe {
-                self.context.bind_vertex_array(Some(self.context.vao));
-                self.context.enable_vertex_attrib_array(loc);
-                if !T::normalized()
-                    && (T::data_type() == crate::context::UNSIGNED_BYTE
-                        || T::data_type() == crate::context::BYTE
-                        || T::data_type() == crate::context::UNSIGNED_SHORT
-                        || T::data_type() == crate::context::SHORT
-                        || T::data_type() == crate::context::UNSIGNED_INT
-                        || T::data_type() == crate::context::INT)
-                {
-                    self.context.vertex_attrib_pointer_i32(
-                        loc,
-                        T::size() as i32,
-                        T::data_type(),
-                        0,
-                        0,
-                    );
-                } else {
-                    self.context.vertex_attrib_pointer_f32(
-                        loc,
-                        T::size() as i32,
-                        T::data_type(),
-                        T::normalized(),
-                        0,
-                        0,
-                    );
-                }
-                self.context.vertex_attrib_divisor(loc, 0);
-                self.context.bind_buffer(crate::context::ARRAY_BUFFER, None);
-            }
+            buffer.use_at_location(loc);
             self.unuse_program();
         }
     }
@@ -386,39 +266,8 @@ impl Program {
         buffer: &InstanceBuffer<T>,
     ) {
         if buffer.count() > 0 {
-            buffer.bind();
             let loc = self.location(name);
-            unsafe {
-                self.context.bind_vertex_array(Some(self.context.vao));
-                self.context.enable_vertex_attrib_array(loc);
-                if !T::normalized()
-                    && (T::data_type() == crate::context::UNSIGNED_BYTE
-                        || T::data_type() == crate::context::BYTE
-                        || T::data_type() == crate::context::UNSIGNED_SHORT
-                        || T::data_type() == crate::context::SHORT
-                        || T::data_type() == crate::context::UNSIGNED_INT
-                        || T::data_type() == crate::context::INT)
-                {
-                    self.context.vertex_attrib_pointer_i32(
-                        loc,
-                        T::size() as i32,
-                        T::data_type(),
-                        0,
-                        0,
-                    );
-                } else {
-                    self.context.vertex_attrib_pointer_f32(
-                        loc,
-                        T::size() as i32,
-                        T::data_type(),
-                        T::normalized(),
-                        0,
-                        0,
-                    );
-                }
-                self.context.vertex_attrib_divisor(loc, 1);
-                self.context.bind_buffer(crate::context::ARRAY_BUFFER, None);
-            }
+            buffer.use_at_location(loc);
             self.unuse_program();
         }
     }
@@ -426,14 +275,19 @@ impl Program {
     ///
     /// Draws triangles with the given render states and viewport using this shader program.
     /// The number of vertices to draw is defined by the `count` parameter.
-    /// Requires that all attributes and uniforms have been defined using the use_attribute and use_uniform methods.
+    /// Requires that all attributes and uniforms have been defined using the [Program::use_vertex_attribute] and [Program::use_uniform] methods.
     /// Assumes that the data for the three vertices in a triangle is defined contiguous in each vertex buffer.
     /// If you want to use an [ElementBuffer], see [Program::draw_elements].
     ///
     pub fn draw_arrays(&self, render_states: RenderStates, viewport: Viewport, count: u32) {
-        self.draw_with(render_states, viewport, move || unsafe {
-            self.context
-                .draw_arrays(crate::context::TRIANGLES, 0, count as i32);
+        self.draw(DrawCall {
+            render_states,
+            viewport,
+            primitive: Primitive::Triangles,
+            indices: None,
+            first: 0,
+            count,
+            instance_count: None,
         })
     }
 
@@ -448,21 +302,20 @@ impl Program {
         count: u32,
         instance_count: u32,
     ) {
-        self.draw_with(render_states, viewport, move || unsafe {
-            self.context.draw_arrays_instanced(
-                crate::context::TRIANGLES,
-                0,
-                count as i32,
-                instance_count as i32,
-            );
-            self.context
-                .bind_buffer(crate::context::ELEMENT_ARRAY_BUFFER, None);
+        self.draw(DrawCall {
+            render_states,
+            viewport,
+            primitive: Primitive::Triangles,
+            indices: None,
+            first: 0,
+            count,
+            instance_count: Some(instance_count),
         })
     }
 
     ///
     /// Draws the triangles defined by the given [ElementBuffer] with the given render states and viewport using this shader program.
-    /// Requires that all attributes and uniforms have been defined using the use_attribute and use_uniform methods.
+    /// Requires that all attributes and uniforms have been defined using the [Program::use_vertex_attribute] and [Program::use_uniform] methods.
     /// If you do not want to use an [ElementBuffer], see [Program::draw_arrays]. If you only want to draw a subset of the triangles in the given [ElementBuffer], see [Program::draw_subset_of_elements].
     ///
     pub fn draw_elements<T: ElementBufferDataType>(
@@ -482,8 +335,8 @@ impl Program {
 
     ///
     /// Draws a subset of the triangles defined by the given [ElementBuffer] with the given render states and viewport using this shader program.
-    /// The number of vertices to draw is defined by the `count` parameter.
-    /// Requires that all attributes and uniforms have been defined using the use_attribute and use_uniform methods.
+    /// The `first` parameter is the first index in the element buffer to use and the number of indices to use is defined by the `count` parameter.
+    /// Requires that all attributes and uniforms have been defined using the [Program::use_vertex_attribute] and [Program::use_uniform] methods.
     /// If you do not want to use an [ElementBuffer], see [Program::draw_arrays].
     ///
     pub fn draw_subset_of_elements<T: ElementBufferDataType>(
@@ -494,13 +347,14 @@ impl Program {
         first: u32,
         count: u32,
     ) {
-        self.draw_elements_with(render_states, viewport, element_buffer, move || unsafe {
-            self.context.draw_elements(
-                crate::context::TRIANGLES,
-                count as i32,
-                T::data_type(),
-                first as i32,
-            );
+        self.draw(DrawCall {
+            render_states,
+            viewport,
+            primitive: Primitive::Triangles,
+            indices: Some(element_buffer.indices()),
+            first,
+            count,
+            instance_count: None,
         })
     }
 
@@ -538,34 +392,28 @@ impl Program {
         count: u32,
         instance_count: u32,
     ) {
-        self.draw_elements_with(render_states, viewport, element_buffer, move || unsafe {
-            self.context.draw_elements_instanced(
-                crate::context::TRIANGLES,
-                count as i32,
-                T::data_type(),
-                first as i32,
-                instance_count as i32,
-            );
+        self.draw(DrawCall {
+            render_states,
+            viewport,
+            primitive: Primitive::Triangles,
+            indices: Some(element_buffer.indices()),
+            first,
+            count,
+            instance_count: Some(instance_count),
         })
     }
 
-    ///
-    /// Calls drawing callback `draw` after setting up rendering to use this shader program, cleaning up before return.
-    /// Requires that all attributes and uniforms have been defined using the [use_attribute] and [use_uniform] methods.
-    ///
-    pub fn draw_with(&self, render_states: RenderStates, viewport: Viewport, draw: impl FnOnce()) {
-        self.context.set_viewport(viewport);
-        self.context.set_render_states(render_states);
+    fn draw(&self, draw_call: DrawCall<'_>) {
         self.use_program();
-
-        draw();
-
         unsafe {
-            for location in self.attributes.values() {
-                self.context.disable_vertex_attrib_array(*location);
-            }
-            self.context.bind_vertex_array(None);
+            self.context.draw(draw_call);
         }
+        self.end_draw();
+    }
+
+    fn end_draw(&self) {
+        let locations: Vec<u32> = self.attributes.values().copied().collect();
+        self.context.clear_vertex_attributes(&locations);
 
         self.unuse_program();
 
@@ -576,9 +424,33 @@ impl Program {
     }
 
     ///
-    /// Calls drawing callback `draw` after setting up rendering to use this shader program and element buffer `elements`, cleaning up before return.
-    /// Requires that all attributes and uniforms have been defined using the [use_attribute] and [use_uniform] methods.
+    /// Calls drawing callback `draw` after setting up rendering to use this shader program, cleaning up before return.
+    /// Requires that all attributes and uniforms have been defined using the [Program::use_vertex_attribute] and [Program::use_uniform] methods.
     ///
+    /// # Panic
+    /// Will panic if the context does not use the glow backend, since the callback is expected to use the glow context directly.
+    ///
+    #[cfg(feature = "glow")]
+    pub fn draw_with(&self, render_states: RenderStates, viewport: Viewport, draw: impl FnOnce()) {
+        let context = self
+            .context
+            .glow()
+            .expect("drawing with a callback requires the glow backend");
+        context.set_viewport(viewport);
+        context.set_render_states(render_states);
+        self.use_program();
+        draw();
+        self.end_draw();
+    }
+
+    ///
+    /// Calls drawing callback `draw` after setting up rendering to use this shader program and element buffer `elements`, cleaning up before return.
+    /// Requires that all attributes and uniforms have been defined using the [Program::use_vertex_attribute] and [Program::use_uniform] methods.
+    ///
+    /// # Panic
+    /// Will panic if the context does not use the glow backend, since the callback is expected to use the glow context directly.
+    ///
+    #[cfg(feature = "glow")]
     pub fn draw_elements_with<T: ElementBufferDataType>(
         &self,
         render_states: RenderStates,
@@ -586,13 +458,14 @@ impl Program {
         element_buffer: &ElementBuffer<T>,
         draw: impl FnOnce(),
     ) {
-        self.draw_with(render_states, viewport, move || {
-            element_buffer.bind();
+        let context = self
+            .context
+            .glow()
+            .expect("drawing with a callback requires the glow backend");
+        self.draw_with(render_states, viewport, || {
+            context.use_index_buffer(Some(element_buffer.indices().0));
             draw();
-            unsafe {
-                self.context
-                    .bind_buffer(crate::context::ELEMENT_ARRAY_BUFFER, None);
-            }
+            context.use_index_buffer(None);
         })
     }
 
@@ -621,30 +494,16 @@ impl Program {
     }
 
     fn use_program(&self) {
-        unsafe {
-            self.context.use_program(Some(self.id));
-        }
+        self.context.use_program(Some(&self.id));
     }
 
     fn unuse_program(&self) {
-        unsafe {
-            self.context.use_program(None);
-        }
+        self.context.use_program(None);
     }
 }
 
 impl Drop for Program {
     fn drop(&mut self) {
-        unsafe {
-            self.context.delete_program(self.id);
-        }
+        self.context.delete_program(&self.id);
     }
-}
-fn shader_compilation_error(typ: &str, log: String, source: String) -> CoreError {
-    let lines: Vec<String> = source
-        .lines()
-        .enumerate()
-        .map(|(index, l)| format!("{:0>3}: {}", index + 1, l))
-        .collect();
-    CoreError::ShaderCompilation(typ.to_string(), lines.join("\n"), log)
 }

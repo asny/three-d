@@ -28,7 +28,7 @@ pub fn main() {
             .with_inner_size(winit::dpi::LogicalSize::new(1280, 720))
             .with_prevent_default(true)
     };
-    let window = event_loop.create_window(window_builder).unwrap();
+    let window = std::sync::Arc::new(event_loop.create_window(window_builder).unwrap());
     let context = WindowedContext::from_winit_window(&window, SurfaceSettings::default()).unwrap();
 
     // Create camera

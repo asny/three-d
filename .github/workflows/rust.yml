@@ -35,7 +35,7 @@ jobs:
           override: true
 
       - if: startsWith(matrix.os, 'ubuntu')
-        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev mesa-vulkan-drivers
 
       - name: Check
         uses: actions-rs/cargo@v1
@@ -53,6 +53,40 @@ jobs:
         uses: actions-rs/cargo@v1
         with:
           command: clippy
+          args: --all-features
+
+      - name: Test
+        uses: actions-rs/cargo@v1
+        with:
+          command: test
+          args: --lib --all-features
+
+  features:
+    name: Check ${{ matrix.features }} on ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        features: ["window,glow", "window,glow,egui-gui,text", "window,wgpu,egui-gui,text"]
+        target: [x86_64-unknown-linux-gnu, wasm32-unknown-unknown]
+        include:
+          - features: "window,glow,wgpu,egui-gui,text"
+            target: wasm32-unknown-unknown
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust Toolchain
+        uses: actions-rs/toolchain@v1
+        with:
+          profile: minimal
+          toolchain: stable
+          target: ${{ matrix.target }}
+          override: true
+
+      - name: Check
+        uses: actions-rs/cargo@v1
+        with:
+          command: check
+          args: --lib --no-default-features --features ${{ matrix.features }} --target ${{ matrix.target }}
 
   web:
     name: Check Web

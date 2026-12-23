@@ -9,6 +9,9 @@
 //! the [examples](https://github.com/asny/three-d/tree/master/examples) for how to use it.
 //!
 
+#[cfg(not(any(feature = "glow", feature = "wgpu")))]
+compile_error!("at least one of the features `glow` and `wgpu` must be enabled");
+
 pub mod context;
 
 pub mod core;

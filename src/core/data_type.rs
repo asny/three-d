@@ -1,4 +1,3 @@
-use crate::context::UniformLocation;
 use crate::core::*;
 
 pub enum UniformType {
@@ -14,27 +13,32 @@ pub enum UniformType {
 pub trait PrimitiveDataType: DataType + Copy + Default {
     fn send_uniform_with_type(
         context: &Context,
-        location: &UniformLocation,
+        location: &crate::context::UniformLocation,
         data: &[Self],
         type_: UniformType,
     );
-    fn internal_format_with_size(size: u32) -> u32;
+    ///
+    /// The backend-neutral [TextureFormat] for this primitive type with the given number of
+    /// channels (1-4). Only implemented for the primitive types that can back a texture
+    /// (`u8`, `f16`, `f32`); the integer types are unreachable here.
+    ///
+    fn texture_format_with_channels(channels: u32) -> TextureFormat;
 }
 
 impl PrimitiveDataType for u8 {
-    fn internal_format_with_size(size: u32) -> u32 {
-        match size {
-            1 => crate::context::R8,
-            2 => crate::context::RG8,
-            3 => crate::context::RGB8,
-            4 => crate::context::RGBA8,
+    fn texture_format_with_channels(channels: u32) -> TextureFormat {
+        match channels {
+            1 => TextureFormat::R8,
+            2 => TextureFormat::Rg8,
+            3 => TextureFormat::Rgb8,
+            4 => TextureFormat::Rgba8,
             _ => unreachable!(),
         }
     }
 
     fn send_uniform_with_type(
         context: &Context,
-        location: &UniformLocation,
+        location: &crate::context::UniformLocation,
         data: &[Self],
         type_: UniformType,
     ) {
@@ -43,19 +47,13 @@ impl PrimitiveDataType for u8 {
     }
 }
 impl PrimitiveDataType for u16 {
-    fn internal_format_with_size(size: u32) -> u32 {
-        match size {
-            1 => crate::context::R16UI,
-            2 => crate::context::RG16UI,
-            3 => crate::context::RGB16UI,
-            4 => crate::context::RGBA16UI,
-            _ => unreachable!(),
-        }
+    fn texture_format_with_channels(_channels: u32) -> TextureFormat {
+        unreachable!("u16 is not a valid texture format")
     }
 
     fn send_uniform_with_type(
         context: &Context,
-        location: &UniformLocation,
+        location: &crate::context::UniformLocation,
         data: &[Self],
         type_: UniformType,
     ) {
@@ -64,47 +62,34 @@ impl PrimitiveDataType for u16 {
     }
 }
 impl PrimitiveDataType for u32 {
-    fn internal_format_with_size(size: u32) -> u32 {
-        match size {
-            1 => crate::context::R32UI,
-            2 => crate::context::RG32UI,
-            3 => crate::context::RGB32UI,
-            4 => crate::context::RGBA32UI,
-            _ => unreachable!(),
-        }
+    fn texture_format_with_channels(_channels: u32) -> TextureFormat {
+        unreachable!("u32 is not a valid texture format")
     }
 
     fn send_uniform_with_type(
         context: &Context,
-        location: &UniformLocation,
+        location: &crate::context::UniformLocation,
         data: &[Self],
         type_: UniformType,
     ) {
-        unsafe {
-            match type_ {
-                UniformType::Value => context.uniform_1_u32_slice(Some(location), data),
-                UniformType::Vec2 => context.uniform_2_u32_slice(Some(location), data),
-                UniformType::Vec3 => context.uniform_3_u32_slice(Some(location), data),
-                UniformType::Vec4 => context.uniform_4_u32_slice(Some(location), data),
-                _ => unimplemented!(),
-            }
-        }
+        let data = match type_ {
+            UniformType::Value => UniformData::UInt(data),
+            UniformType::Vec2 => UniformData::UVec2(data),
+            UniformType::Vec3 => UniformData::UVec3(data),
+            UniformType::Vec4 => UniformData::UVec4(data),
+            _ => unimplemented!(),
+        };
+        context.use_uniform(location, data)
     }
 }
 impl PrimitiveDataType for i8 {
-    fn internal_format_with_size(size: u32) -> u32 {
-        match size {
-            1 => crate::context::R8I,
-            2 => crate::context::RG8I,
-            3 => crate::context::RGB8I,
-            4 => crate::context::RGBA8I,
-            _ => unreachable!(),
-        }
+    fn texture_format_with_channels(_channels: u32) -> TextureFormat {
+        unreachable!("i8 is not a valid texture format")
     }
 
     fn send_uniform_with_type(
         context: &Context,
-        location: &UniformLocation,
+        location: &crate::context::UniformLocation,
         data: &[Self],
         type_: UniformType,
     ) {
@@ -113,19 +98,13 @@ impl PrimitiveDataType for i8 {
     }
 }
 impl PrimitiveDataType for i16 {
-    fn internal_format_with_size(size: u32) -> u32 {
-        match size {
-            1 => crate::context::R16I,
-            2 => crate::context::RG16I,
-            3 => crate::context::RGB16I,
-            4 => crate::context::RGBA16I,
-            _ => unreachable!(),
-        }
+    fn texture_format_with_channels(_channels: u32) -> TextureFormat {
+        unreachable!("i16 is not a valid texture format")
     }
 
     fn send_uniform_with_type(
         context: &Context,
-        location: &UniformLocation,
+        location: &crate::context::UniformLocation,
         data: &[Self],
         type_: UniformType,
     ) {
@@ -134,47 +113,40 @@ impl PrimitiveDataType for i16 {
     }
 }
 impl PrimitiveDataType for i32 {
-    fn internal_format_with_size(size: u32) -> u32 {
-        match size {
-            1 => crate::context::R32I,
-            2 => crate::context::RG32I,
-            3 => crate::context::RGB32I,
-            4 => crate::context::RGBA32I,
-            _ => unreachable!(),
-        }
+    fn texture_format_with_channels(_channels: u32) -> TextureFormat {
+        unreachable!("i32 is not a valid texture format")
     }
 
     fn send_uniform_with_type(
         context: &Context,
-        location: &UniformLocation,
+        location: &crate::context::UniformLocation,
         data: &[Self],
         type_: UniformType,
     ) {
-        unsafe {
-            match type_ {
-                UniformType::Value => context.uniform_1_i32_slice(Some(location), data),
-                UniformType::Vec2 => context.uniform_2_i32_slice(Some(location), data),
-                UniformType::Vec3 => context.uniform_3_i32_slice(Some(location), data),
-                UniformType::Vec4 => context.uniform_4_i32_slice(Some(location), data),
-                _ => unimplemented!(),
-            }
-        }
+        let data = match type_ {
+            UniformType::Value => UniformData::Int(data),
+            UniformType::Vec2 => UniformData::IVec2(data),
+            UniformType::Vec3 => UniformData::IVec3(data),
+            UniformType::Vec4 => UniformData::IVec4(data),
+            _ => unimplemented!(),
+        };
+        context.use_uniform(location, data)
     }
 }
 impl PrimitiveDataType for f16 {
-    fn internal_format_with_size(size: u32) -> u32 {
-        match size {
-            1 => crate::context::R16F,
-            2 => crate::context::RG16F,
-            3 => crate::context::RGB16F,
-            4 => crate::context::RGBA16F,
+    fn texture_format_with_channels(channels: u32) -> TextureFormat {
+        match channels {
+            1 => TextureFormat::R16F,
+            2 => TextureFormat::Rg16F,
+            3 => TextureFormat::Rgb16F,
+            4 => TextureFormat::Rgba16F,
             _ => unreachable!(),
         }
     }
 
     fn send_uniform_with_type(
         context: &Context,
-        location: &UniformLocation,
+        location: &crate::context::UniformLocation,
         data: &[Self],
         type_: UniformType,
     ) {
@@ -183,57 +155,46 @@ impl PrimitiveDataType for f16 {
     }
 }
 impl PrimitiveDataType for f32 {
-    fn internal_format_with_size(size: u32) -> u32 {
-        match size {
-            1 => crate::context::R32F,
-            2 => crate::context::RG32F,
-            3 => crate::context::RGB32F,
-            4 => crate::context::RGBA32F,
+    fn texture_format_with_channels(channels: u32) -> TextureFormat {
+        match channels {
+            1 => TextureFormat::R32F,
+            2 => TextureFormat::Rg32F,
+            3 => TextureFormat::Rgb32F,
+            4 => TextureFormat::Rgba32F,
             _ => unreachable!(),
         }
     }
 
     fn send_uniform_with_type(
         context: &Context,
-        location: &UniformLocation,
+        location: &crate::context::UniformLocation,
         data: &[Self],
         type_: UniformType,
     ) {
-        unsafe {
-            match type_ {
-                UniformType::Value => context.uniform_1_f32_slice(Some(location), data),
-                UniformType::Vec2 => context.uniform_2_f32_slice(Some(location), data),
-                UniformType::Vec3 => context.uniform_3_f32_slice(Some(location), data),
-                UniformType::Vec4 => context.uniform_4_f32_slice(Some(location), data),
-                UniformType::Mat2 => {
-                    context.uniform_matrix_2_f32_slice(Some(location), false, data)
-                }
-                UniformType::Mat3 => {
-                    context.uniform_matrix_3_f32_slice(Some(location), false, data)
-                }
-                UniformType::Mat4 => {
-                    context.uniform_matrix_4_f32_slice(Some(location), false, data)
-                }
-            }
-        }
+        let data = match type_ {
+            UniformType::Value => UniformData::Float(data),
+            UniformType::Vec2 => UniformData::Vec2(data),
+            UniformType::Vec3 => UniformData::Vec3(data),
+            UniformType::Vec4 => UniformData::Vec4(data),
+            UniformType::Mat2 => UniformData::Mat2(data),
+            UniformType::Mat3 => UniformData::Mat3(data),
+            UniformType::Mat4 => UniformData::Mat4(data),
+        };
+        context.use_uniform(location, data)
     }
 }
 
 pub trait DataType: std::fmt::Debug + Clone {
-    fn internal_format() -> u32;
-    fn data_type() -> u32;
+    fn data_type() -> ComponentType;
     fn size() -> u32;
     fn normalized() -> bool {
         false
     }
-    fn send_uniform(context: &Context, location: &UniformLocation, data: &[Self]);
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]);
 }
 
 impl<T: DataType> DataType for &T {
-    fn internal_format() -> u32 {
-        T::internal_format()
-    }
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
     fn size() -> u32 {
@@ -243,7 +204,7 @@ impl<T: DataType> DataType for &T {
         T::normalized()
     }
 
-    fn send_uniform(context: &Context, location: &UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         T::send_uniform(
             context,
             location,
@@ -253,153 +214,119 @@ impl<T: DataType> DataType for &T {
 }
 
 impl DataType for u8 {
-    fn internal_format() -> u32 {
-        Self::internal_format_with_size(1)
-    }
-
-    fn data_type() -> u32 {
-        crate::context::UNSIGNED_BYTE
+    fn data_type() -> ComponentType {
+        ComponentType::U8
     }
 
     fn size() -> u32 {
         1
     }
 
-    fn send_uniform(context: &Context, location: &UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         Self::send_uniform_with_type(context, location, data, UniformType::Value)
     }
 }
 
 impl DataType for u16 {
-    fn internal_format() -> u32 {
-        Self::internal_format_with_size(1)
-    }
-    fn data_type() -> u32 {
-        crate::context::UNSIGNED_SHORT
+    fn data_type() -> ComponentType {
+        ComponentType::U16
     }
 
     fn size() -> u32 {
         1
     }
 
-    fn send_uniform(context: &Context, location: &UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         Self::send_uniform_with_type(context, location, data, UniformType::Value)
     }
 }
 
 impl DataType for u32 {
-    fn internal_format() -> u32 {
-        Self::internal_format_with_size(1)
-    }
-
-    fn data_type() -> u32 {
-        crate::context::UNSIGNED_INT
+    fn data_type() -> ComponentType {
+        ComponentType::U32
     }
 
     fn size() -> u32 {
         1
     }
 
-    fn send_uniform(context: &Context, location: &UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         Self::send_uniform_with_type(context, location, data, UniformType::Value)
     }
 }
 
 impl DataType for i8 {
-    fn internal_format() -> u32 {
-        Self::internal_format_with_size(1)
-    }
-
-    fn data_type() -> u32 {
-        crate::context::BYTE
+    fn data_type() -> ComponentType {
+        ComponentType::I8
     }
 
     fn size() -> u32 {
         1
     }
 
-    fn send_uniform(context: &Context, location: &UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         Self::send_uniform_with_type(context, location, data, UniformType::Value)
     }
 }
 
 impl DataType for i16 {
-    fn internal_format() -> u32 {
-        Self::internal_format_with_size(1)
-    }
-
-    fn data_type() -> u32 {
-        crate::context::SHORT
+    fn data_type() -> ComponentType {
+        ComponentType::I16
     }
 
     fn size() -> u32 {
         1
     }
 
-    fn send_uniform(context: &Context, location: &UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         Self::send_uniform_with_type(context, location, data, UniformType::Value)
     }
 }
 
 impl DataType for i32 {
-    fn internal_format() -> u32 {
-        Self::internal_format_with_size(1)
-    }
-
-    fn data_type() -> u32 {
-        crate::context::INT
+    fn data_type() -> ComponentType {
+        ComponentType::I32
     }
 
     fn size() -> u32 {
         1
     }
 
-    fn send_uniform(context: &Context, location: &UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         Self::send_uniform_with_type(context, location, data, UniformType::Value)
     }
 }
 
 impl DataType for f16 {
-    fn internal_format() -> u32 {
-        Self::internal_format_with_size(1)
-    }
-    fn data_type() -> u32 {
-        crate::context::HALF_FLOAT
+    fn data_type() -> ComponentType {
+        ComponentType::F16
     }
 
     fn size() -> u32 {
         1
     }
 
-    fn send_uniform(context: &Context, location: &UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         Self::send_uniform_with_type(context, location, data, UniformType::Value)
     }
 }
 
 impl DataType for f32 {
-    fn internal_format() -> u32 {
-        Self::internal_format_with_size(1)
-    }
-
-    fn data_type() -> u32 {
-        crate::context::FLOAT
+    fn data_type() -> ComponentType {
+        ComponentType::F32
     }
 
     fn size() -> u32 {
         1
     }
 
-    fn send_uniform(context: &Context, location: &UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         Self::send_uniform_with_type(context, location, data, UniformType::Value)
     }
 }
 
 impl<T: PrimitiveDataType> DataType for Vector2<T> {
-    fn internal_format() -> u32 {
-        T::internal_format_with_size(Self::size())
-    }
-
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
 
@@ -407,18 +334,14 @@ impl<T: PrimitiveDataType> DataType for Vector2<T> {
         2
     }
 
-    fn send_uniform(context: &Context, location: &UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         let data = data.iter().flat_map(|v| [v.x, v.y]).collect::<Vec<_>>();
         T::send_uniform_with_type(context, location, &data, UniformType::Vec2)
     }
 }
 
 impl<T: PrimitiveDataType> DataType for [T; 2] {
-    fn internal_format() -> u32 {
-        T::internal_format_with_size(Self::size())
-    }
-
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
 
@@ -426,17 +349,14 @@ impl<T: PrimitiveDataType> DataType for [T; 2] {
         2
     }
 
-    fn send_uniform(context: &Context, location: &UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         let data = data.iter().flatten().copied().collect::<Vec<_>>();
         T::send_uniform_with_type(context, location, &data, UniformType::Vec2)
     }
 }
 
 impl<T: PrimitiveDataType> DataType for Vector3<T> {
-    fn internal_format() -> u32 {
-        T::internal_format_with_size(Self::size())
-    }
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
 
@@ -444,7 +364,7 @@ impl<T: PrimitiveDataType> DataType for Vector3<T> {
         3
     }
 
-    fn send_uniform(context: &Context, location: &UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         let data = data
             .iter()
             .flat_map(|v| [v.x, v.y, v.z])
@@ -454,10 +374,7 @@ impl<T: PrimitiveDataType> DataType for Vector3<T> {
 }
 
 impl<T: PrimitiveDataType> DataType for [T; 3] {
-    fn internal_format() -> u32 {
-        T::internal_format_with_size(Self::size())
-    }
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
 
@@ -465,18 +382,14 @@ impl<T: PrimitiveDataType> DataType for [T; 3] {
         3
     }
 
-    fn send_uniform(context: &Context, location: &UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         let data = data.iter().flatten().copied().collect::<Vec<_>>();
         T::send_uniform_with_type(context, location, &data, UniformType::Vec3)
     }
 }
 
 impl<T: PrimitiveDataType> DataType for Vector4<T> {
-    fn internal_format() -> u32 {
-        T::internal_format_with_size(Self::size())
-    }
-
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
 
@@ -484,7 +397,7 @@ impl<T: PrimitiveDataType> DataType for Vector4<T> {
         4
     }
 
-    fn send_uniform(context: &Context, location: &UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         let data = data
             .iter()
             .flat_map(|v| [v.x, v.y, v.z, v.w])
@@ -494,11 +407,7 @@ impl<T: PrimitiveDataType> DataType for Vector4<T> {
 }
 
 impl<T: PrimitiveDataType> DataType for [T; 4] {
-    fn internal_format() -> u32 {
-        T::internal_format_with_size(Self::size())
-    }
-
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
 
@@ -506,18 +415,14 @@ impl<T: PrimitiveDataType> DataType for [T; 4] {
         4
     }
 
-    fn send_uniform(context: &Context, location: &UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         let data = data.iter().flatten().copied().collect::<Vec<_>>();
         T::send_uniform_with_type(context, location, &data, UniformType::Vec4)
     }
 }
 
 impl<T: PrimitiveDataType> DataType for Quaternion<T> {
-    fn internal_format() -> u32 {
-        T::internal_format_with_size(Self::size())
-    }
-
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
 
@@ -525,7 +430,7 @@ impl<T: PrimitiveDataType> DataType for Quaternion<T> {
         4
     }
 
-    fn send_uniform(context: &Context, location: &UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         let data = data
             .iter()
             .flat_map(|v| [v.v.x, v.v.y, v.v.z, v.s])
@@ -535,11 +440,7 @@ impl<T: PrimitiveDataType> DataType for Quaternion<T> {
 }
 
 impl<T: PrimitiveDataType> DataType for Matrix2<T> {
-    fn internal_format() -> u32 {
-        T::internal_format_with_size(Self::size())
-    }
-
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
 
@@ -547,7 +448,7 @@ impl<T: PrimitiveDataType> DataType for Matrix2<T> {
         4
     }
 
-    fn send_uniform(context: &Context, location: &UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         let data = data
             .iter()
             .flat_map(|v| [v.x.x, v.x.y, v.y.x, v.y.y])
@@ -557,11 +458,7 @@ impl<T: PrimitiveDataType> DataType for Matrix2<T> {
 }
 
 impl<T: PrimitiveDataType> DataType for Matrix3<T> {
-    fn internal_format() -> u32 {
-        T::internal_format_with_size(Self::size())
-    }
-
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
 
@@ -569,7 +466,7 @@ impl<T: PrimitiveDataType> DataType for Matrix3<T> {
         9
     }
 
-    fn send_uniform(context: &Context, location: &UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         let data = data
             .iter()
             .flat_map(|v| {
@@ -583,11 +480,7 @@ impl<T: PrimitiveDataType> DataType for Matrix3<T> {
 }
 
 impl<T: PrimitiveDataType> DataType for Matrix4<T> {
-    fn internal_format() -> u32 {
-        T::internal_format_with_size(Self::size())
-    }
-
-    fn data_type() -> u32 {
+    fn data_type() -> ComponentType {
         T::data_type()
     }
 
@@ -595,7 +488,7 @@ impl<T: PrimitiveDataType> DataType for Matrix4<T> {
         16
     }
 
-    fn send_uniform(context: &Context, location: &UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         let data = data
             .iter()
             .flat_map(|v| {
@@ -609,22 +502,8 @@ impl<T: PrimitiveDataType> DataType for Matrix4<T> {
     }
 }
 
-pub trait DepthDataType {
-    fn internal_format() -> u32;
-}
+pub trait DepthDataType {}
 
-impl DepthDataType for f16 {
-    fn internal_format() -> u32 {
-        crate::context::DEPTH_COMPONENT16
-    }
-}
-impl DepthDataType for f24 {
-    fn internal_format() -> u32 {
-        crate::context::DEPTH_COMPONENT24
-    }
-}
-impl DepthDataType for f32 {
-    fn internal_format() -> u32 {
-        crate::context::DEPTH_COMPONENT32F
-    }
-}
+impl DepthDataType for f16 {}
+impl DepthDataType for f24 {}
+impl DepthDataType for f32 {}

@@ -12,10 +12,30 @@ pub enum HardwareAcceleration {
     Off,
 }
 
+/// The graphics backend used for rendering.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Backend {
+    /// OpenGL on native and WebGL2 on web. This is the default if the `glow` feature is enabled.
+    #[cfg(feature = "glow")]
+    #[default]
+    Glow,
+    /// Vulkan, Metal or DirectX on native and WebGPU on web.
+    /// On web, this requires asynchronous setup, for example using [Window::new_async](super::Window::new_async).
+    #[cfg(feature = "wgpu")]
+    #[cfg_attr(not(feature = "glow"), default)]
+    Wgpu,
+    /// Use [Backend::Wgpu] if it is supported, otherwise [Backend::Glow].
+    /// On web, this requires asynchronous setup, for example using [Window::new_async](super::Window::new_async).
+    #[cfg(all(feature = "glow", feature = "wgpu"))]
+    Auto,
+}
+
 /// Settings controlling the behavior of the surface on where to draw, to present it on the screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(dead_code)]
 pub struct SurfaceSettings {
+    /// The graphics backend used for rendering.
+    pub backend: Backend,
     /// Turn on vertical syncing, limiting the FPS to the display refresh rate.
     /// The default is true.
     /// On web this has no effect since vsync is always on.
@@ -45,6 +65,7 @@ pub struct SurfaceSettings {
 impl Default for SurfaceSettings {
     fn default() -> Self {
         Self {
+            backend: Backend::default(),
             vsync: true,
             depth_buffer: 24,
             stencil_buffer: 0,
@@ -75,7 +96,7 @@ pub struct WindowSettings {
     /// The initial size of the window `(width, height)`, in logical pixels.
     /// If `None` is specified, defaults to max_size.
     ///
-    /// On web, the size will be applied to the [canvas][WindowSettings::canvas], in logical pixels.
+    /// On web, the size will be applied to the canvas, in logical pixels.
     /// If `None` is specified, the canvas is not resized.
     pub initial_size: Option<(u32, u32)>,
     /// Borderless mode.

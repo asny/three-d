@@ -42,7 +42,7 @@ impl<T: ElementBufferDataType> ElementBuffer<T> {
     /// Creates a new empty element buffer.
     ///
     pub fn new(context: &Context) -> Self {
-        let id = unsafe { context.create_buffer().expect("Failed creating buffer") };
+        let id = context.create_buffer(BufferTarget::Element(T::data_type()), 0, false);
         Self {
             context: context.clone(),
             id,
@@ -67,34 +67,30 @@ impl<T: ElementBufferDataType> ElementBuffer<T> {
     /// This function will resize the buffer to have the same size as the indices array, if that is not desired, use [fill_subset](Self::fill_subset) instead.
     ///
     pub fn fill(&mut self, indices: &[T]) {
-        self.bind();
-        unsafe {
-            self.context.buffer_data_u8_slice(
-                crate::context::ELEMENT_ARRAY_BUFFER,
-                to_byte_slice(indices),
-                crate::context::STATIC_DRAW,
-            );
-            self.context
-                .bind_buffer(crate::context::ELEMENT_ARRAY_BUFFER, None);
-        }
+        let bytes = to_byte_slice(indices);
+        self.context.delete_buffer(&self.id);
+        self.id = self.context.create_buffer(
+            BufferTarget::Element(T::data_type()),
+            bytes.len() as u32,
+            false,
+        );
+        self.context
+            .write_buffer(BufferTarget::Element(T::data_type()), &self.id, 0, bytes);
         self.count = indices.len() as u32;
     }
 
     ///
-    /// Fills the buffer with the given indices starting at the given offset.
-    /// This will increase the size of the buffer if there's not enough room. Otherwise, the size will remain unchanged.
+    /// Fills the buffer with the given indices starting at the given offset, which is the number of values to skip.
+    /// The size of the buffer does not change, so use [Self::fill] if there is not enough room for the data.
     ///
     pub fn fill_subset(&mut self, offset: u32, indices: &[T]) {
-        self.bind();
-        unsafe {
-            self.context.buffer_sub_data_u8_slice(
-                crate::context::ELEMENT_ARRAY_BUFFER,
-                offset as i32,
-                to_byte_slice(indices),
-            );
-            self.context
-                .bind_buffer(crate::context::ELEMENT_ARRAY_BUFFER, None);
-        }
+        let offset_bytes = offset * std::mem::size_of::<T>() as u32;
+        self.context.write_buffer(
+            BufferTarget::Element(T::data_type()),
+            &self.id,
+            offset_bytes,
+            to_byte_slice(indices),
+        );
         self.count = (offset + indices.len() as u32).max(self.count);
     }
 
@@ -112,18 +108,13 @@ impl<T: ElementBufferDataType> ElementBuffer<T> {
         self.count / 3
     }
 
-    pub(crate) fn bind(&self) {
-        unsafe {
-            self.context
-                .bind_buffer(crate::context::ELEMENT_ARRAY_BUFFER, Some(self.id));
-        }
+    pub(in crate::core) fn indices(&self) -> (&crate::context::Buffer, ComponentType) {
+        (&self.id, T::data_type())
     }
 }
 
 impl<T: ElementBufferDataType> Drop for ElementBuffer<T> {
     fn drop(&mut self) {
-        unsafe {
-            self.context.delete_buffer(self.id);
-        }
+        self.context.delete_buffer(&self.id);
     }
 }

@@ -1,7 +1,963 @@
 //!
-//! Low-level graphics abstraction layer which maps one-to-one with the OpenGL graphics API on native
-//! and WebGL2 graphics API on web. This is just a re-export of the [glow](https://crates.io/crates/glow) crate.
+//! Low-level graphics abstraction layer. The [Context] forwards each call to the graphics backend it was created with,
+//! either OpenGL/WebGL through [glow](https://crates.io/crates/glow) or [wgpu](https://crates.io/crates/wgpu).
 //! Use this if you want to have complete control of a feature but be aware that there are no safety checks.
 //!
+#![allow(unsafe_code)]
 
-pub use glow::*;
+use crate::core::render_states::*;
+use crate::core::{ClearState, CoreError, ScissorBox};
+use three_d_asset::{Interpolation, Mipmap, Viewport, Wrapping};
+
+use std::collections::HashMap;
+
+#[cfg(feature = "glow")]
+pub use glow;
+#[cfg(feature = "glow")]
+mod glow_context;
+#[cfg(feature = "glow")]
+pub use glow_context::*;
+
+#[cfg(feature = "wgpu")]
+pub use wgpu;
+#[cfg(feature = "wgpu")]
+mod wgpu_context;
+#[cfg(feature = "wgpu")]
+pub use wgpu_context::*;
+
+///
+/// The intended usage of a GPU buffer. Used by the mid-level buffer operations on [Context] to let
+/// each backend pick the appropriate binding target (glow) or usage flags (wgpu).
+///
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BufferTarget {
+    /// Per-vertex or per-instance attribute data.
+    Vertex,
+    /// Element (index) data with indices of the given type.
+    Element(ComponentType),
+    /// Uniform block data.
+    Uniform,
+}
+
+///
+/// A backend-neutral description of the scalar type of the components of vertex attribute data,
+/// element (index) data or pixel data. Each backend maps this to its own representation (a GL type
+/// enum for glow, a [wgpu::VertexFormat]/[wgpu::IndexFormat] component for wgpu).
+///
+#[allow(missing_docs)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ComponentType {
+    U8,
+    I8,
+    U16,
+    I16,
+    U32,
+    I32,
+    F16,
+    F32,
+}
+
+impl ComponentType {
+    pub(crate) fn size_in_bytes(&self) -> u32 {
+        match self {
+            Self::U8 | Self::I8 => 1,
+            Self::U16 | Self::I16 | Self::F16 => 2,
+            Self::U32 | Self::I32 | Self::F32 => 4,
+        }
+    }
+}
+
+///
+/// A backend-neutral description of the pixel format of a texture. Each backend maps this to its
+/// own representation (GL internal/format/type enums or a [wgpu::TextureFormat]).
+///
+#[allow(missing_docs)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextureFormat {
+    R8,
+    Rg8,
+    Rgb8,
+    Rgba8,
+    R16F,
+    Rg16F,
+    Rgb16F,
+    Rgba16F,
+    R32F,
+    Rg32F,
+    Rgb32F,
+    Rgba32F,
+    Depth16,
+    Depth24,
+    Depth32F,
+}
+
+impl TextureFormat {
+    /// The number of channels (1-4). Depth formats report 1.
+    pub fn channels(&self) -> u32 {
+        match self {
+            Self::R8 | Self::R16F | Self::R32F => 1,
+            Self::Rg8 | Self::Rg16F | Self::Rg32F => 2,
+            Self::Rgb8 | Self::Rgb16F | Self::Rgb32F => 3,
+            Self::Rgba8 | Self::Rgba16F | Self::Rgba32F => 4,
+            Self::Depth16 | Self::Depth24 | Self::Depth32F => 1,
+        }
+    }
+
+    /// The size in bytes of a single channel component.
+    pub fn bytes_per_component(&self) -> u32 {
+        match self {
+            Self::R8 | Self::Rg8 | Self::Rgb8 | Self::Rgba8 => 1,
+            Self::R16F | Self::Rg16F | Self::Rgb16F | Self::Rgba16F | Self::Depth16 => 2,
+            Self::R32F
+            | Self::Rg32F
+            | Self::Rgb32F
+            | Self::Rgba32F
+            | Self::Depth24
+            | Self::Depth32F => 4,
+        }
+    }
+
+    /// Whether this is a depth format.
+    pub fn is_depth(&self) -> bool {
+        matches!(self, Self::Depth16 | Self::Depth24 | Self::Depth32F)
+    }
+}
+
+///
+/// The kind of primitive assembled from vertices when drawing. Each backend maps this to its own
+/// representation (a GL primitive mode for glow, a [wgpu::PrimitiveTopology] for wgpu).
+///
+#[allow(missing_docs)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Primitive {
+    Points,
+    Lines,
+    LineStrip,
+    Triangles,
+    TriangleStrip,
+}
+
+///
+/// The channel layout of the pixel data read from or written to a frame buffer. Each backend maps
+/// this to its own representation (a GL pixel format enum for glow).
+///
+#[allow(missing_docs)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PixelFormat {
+    R,
+    Rg,
+    Rgb,
+    Rgba,
+    DepthComponent,
+}
+
+impl PixelFormat {
+    fn channels(&self) -> u32 {
+        match self {
+            Self::R | Self::DepthComponent => 1,
+            Self::Rg => 2,
+            Self::Rgb => 3,
+            Self::Rgba => 4,
+        }
+    }
+}
+
+///
+/// The type of a texture.
+///
+#[allow(missing_docs)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextureTarget {
+    Texture2D,
+    Texture2DArray,
+    Texture3D,
+    /// The layers are the sides in the order right, left, top, bottom, front and back.
+    TextureCubeMap,
+}
+
+///
+/// Describes the storage of a texture, see [Context::create_texture].
+///
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextureDescription {
+    /// The type of the texture.
+    pub target: TextureTarget,
+    /// The format of the texels.
+    pub format: TextureFormat,
+    /// The width in texels.
+    pub width: u32,
+    /// The height in texels.
+    pub height: u32,
+    /// The depth of a 3D texture or the number of layers in a 2D array texture. Not used for other types of textures.
+    pub depth: u32,
+    /// The number of mip levels.
+    pub mip_levels: u32,
+}
+
+///
+/// A part of a texture, see [Context::write_texture].
+///
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextureRegion {
+    /// The first column.
+    pub x: u32,
+    /// The first row.
+    pub y: u32,
+    /// The first layer or, for a 3D texture, the first slice.
+    pub z: u32,
+    /// The number of columns.
+    pub width: u32,
+    /// The number of rows.
+    pub height: u32,
+    /// The number of layers or, for a 3D texture, the number of slices.
+    pub depth: u32,
+}
+
+///
+/// Selects the read or draw frame buffer binding point. Each backend maps this to its own
+/// representation (a GL framebuffer target for glow).
+///
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FramebufferTarget {
+    /// The frame buffer that draw and clear operations write to.
+    Draw,
+    /// The frame buffer that read and blit-source operations read from.
+    Read,
+}
+
+///
+/// Which buffers to blit. Combine with `|`, e.g. `ClearMask::COLOR | ClearMask::DEPTH`.
+///
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClearMask {
+    /// Whether the color buffer is included.
+    pub color: bool,
+    /// Whether the depth buffer is included.
+    pub depth: bool,
+}
+
+impl ClearMask {
+    /// Neither color nor depth.
+    pub const NONE: Self = Self {
+        color: false,
+        depth: false,
+    };
+    /// The color buffer only.
+    pub const COLOR: Self = Self {
+        color: true,
+        depth: false,
+    };
+    /// The depth buffer only.
+    pub const DEPTH: Self = Self {
+        color: false,
+        depth: true,
+    };
+    /// Both the color and depth buffers.
+    pub const COLOR_AND_DEPTH: Self = Self {
+        color: true,
+        depth: true,
+    };
+}
+
+impl std::ops::BitOr for ClearMask {
+    type Output = Self;
+    fn bitor(self, rhs: Self) -> Self {
+        Self {
+            color: self.color || rhs.color,
+            depth: self.depth || rhs.depth,
+        }
+    }
+}
+
+impl std::ops::BitOrAssign for ClearMask {
+    fn bitor_assign(&mut self, rhs: Self) {
+        *self = *self | rhs;
+    }
+}
+
+///
+/// The result of compiling and linking a shader program: the program handle
+/// together with the reflected vertex attribute and uniform locations.
+///
+pub struct CompiledProgram {
+    /// The program handle.
+    pub program: Program,
+    /// Map from active vertex attribute name to its location.
+    pub attributes: HashMap<String, u32>,
+    /// Map from active uniform name to its backend-specific location.
+    pub uniforms: HashMap<String, UniformLocation>,
+}
+
+///
+/// A single image (layer in a texture or render buffer) attached to a frame buffer by
+/// [Context::use_framebuffer].
+///
+pub enum FramebufferAttachment<'a> {
+    /// A mip level of a layer in a texture.
+    Texture {
+        /// The type of the texture.
+        target: TextureTarget,
+        /// The texture to attach.
+        texture: &'a Texture,
+        /// The mip level to attach.
+        level: u32,
+        /// The layer to attach.
+        layer: u32,
+    },
+    /// A (multisample) render buffer.
+    Renderbuffer {
+        /// The render buffer to attach.
+        renderbuffer: &'a Renderbuffer,
+    },
+}
+
+///
+/// The values of a uniform variable. Each variant holds the values of one or, for an array uniform, several
+/// variables of the given GLSL type, tightly packed. Matrices are in column-major order.
+///
+#[allow(missing_docs)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum UniformData<'a> {
+    UInt(&'a [u32]),
+    UVec2(&'a [u32]),
+    UVec3(&'a [u32]),
+    UVec4(&'a [u32]),
+    Int(&'a [i32]),
+    IVec2(&'a [i32]),
+    IVec3(&'a [i32]),
+    IVec4(&'a [i32]),
+    Float(&'a [f32]),
+    Vec2(&'a [f32]),
+    Vec3(&'a [f32]),
+    Vec4(&'a [f32]),
+    Mat2(&'a [f32]),
+    Mat3(&'a [f32]),
+    Mat4(&'a [f32]),
+}
+
+///
+/// Describes what to draw with the current program and how, see [Context::draw].
+///
+pub struct DrawCall<'a> {
+    /// The render states to use, including the write mask.
+    pub render_states: RenderStates,
+    /// The viewport to draw into.
+    pub viewport: Viewport,
+    /// The kind of primitive to assemble from the vertices.
+    pub primitive: Primitive,
+    /// The indices and the type of them, or `None` to use the vertices in the order they are defined.
+    pub indices: Option<(&'a Buffer, ComponentType)>,
+    /// The first vertex or, if `indices` is specified, the first index to draw.
+    pub first: u32,
+    /// The number of vertices or, if `indices` is specified, the number of indices to draw.
+    pub count: u32,
+    /// The number of instances to draw, or `None` if the draw call is not instanced.
+    pub instance_count: Option<u32>,
+}
+
+macro_rules! handle {
+    ($(#[$doc:meta])* $name:ident, $glow:ty, $wgpu:ty) => {
+        $(#[$doc])*
+        #[allow(missing_docs)]
+        #[derive(Clone, Debug)]
+        pub enum $name {
+            #[cfg(feature = "glow")]
+            Glow($glow),
+            #[cfg(feature = "wgpu")]
+            Wgpu($wgpu),
+        }
+
+        impl $name {
+            #[cfg(feature = "glow")]
+            fn glow(&self) -> &$glow {
+                match self {
+                    Self::Glow(handle) => handle,
+                    #[cfg(feature = "wgpu")]
+                    Self::Wgpu(_) => panic!(concat!(
+                        "a ",
+                        stringify!($name),
+                        " created with the wgpu backend is used with the glow backend"
+                    )),
+                }
+            }
+
+            #[cfg(feature = "wgpu")]
+            fn wgpu(&self) -> &$wgpu {
+                match self {
+                    Self::Wgpu(handle) => handle,
+                    #[cfg(feature = "glow")]
+                    Self::Glow(_) => panic!(concat!(
+                        "a ",
+                        stringify!($name),
+                        " created with the glow backend is used with the wgpu backend"
+                    )),
+                }
+            }
+        }
+    };
+}
+
+handle!(
+    /// A buffer on the GPU.
+    Buffer, glow::Buffer, wgpu::Buffer
+);
+handle!(
+    /// A texture on the GPU.
+    Texture, glow::Texture, WgpuTexture
+);
+handle!(
+    /// A render buffer on the GPU.
+    Renderbuffer, glow::Renderbuffer, wgpu::Texture
+);
+handle!(
+    /// A frame buffer.
+    Framebuffer, glow::Framebuffer, WgpuFramebuffer
+);
+handle!(
+    /// A compiled shader program.
+    Program, glow::Program, WgpuProgram
+);
+handle!(
+    /// The location of a uniform in a [Program].
+    UniformLocation, glow::UniformLocation, WgpuUniformLocation
+);
+handle!(
+    /// Pixels that are being read from a frame buffer.
+    PixelRead, GlowPixelRead, WgpuPixelRead
+);
+
+///
+/// The graphics context. Contains the low-level graphics functionality this crate depends on, implemented by the backend it was created with.
+/// Resources can only be used with the backend that created them, otherwise the call panics.
+///
+#[derive(Clone, Debug)]
+pub enum Context {
+    /// OpenGL/WebGL.
+    #[cfg(feature = "glow")]
+    Glow(GlowContext),
+    /// WebGPU, Vulkan, Metal and DirectX.
+    #[cfg(feature = "wgpu")]
+    Wgpu(WgpuContext),
+}
+
+// Some information is only needed by OpenGL
+#[cfg_attr(not(feature = "glow"), allow(unused_variables))]
+impl Context {
+    /// Returns the glow specific context, or `None` if another backend is used.
+    #[cfg(feature = "glow")]
+    pub fn glow(&self) -> Option<&GlowContext> {
+        match self {
+            Self::Glow(context) => Some(context),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(_) => None,
+        }
+    }
+
+    /// Returns the wgpu specific context, or `None` if another backend is used.
+    #[cfg(feature = "wgpu")]
+    pub fn wgpu(&self) -> Option<&WgpuContext> {
+        match self {
+            Self::Wgpu(context) => Some(context),
+            #[cfg(feature = "glow")]
+            Self::Glow(_) => None,
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Buffers
+    // ------------------------------------------------------------------
+
+    ///
+    /// Creates a new buffer with room for `size_bytes` bytes, intended for the given `target` usage.
+    /// `dynamic` hints that the contents are expected to be updated frequently. The `target` is
+    /// needed by backends that must know the usage up front (e.g. wgpu); glow ignores it.
+    ///
+    pub fn create_buffer(&self, target: BufferTarget, size_bytes: u32, dynamic: bool) -> Buffer {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => Buffer::Glow(context.create_buffer(target, size_bytes, dynamic)),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => Buffer::Wgpu(context.create_buffer(target, size_bytes, dynamic)),
+        }
+    }
+
+    /// Deletes the given buffer.
+    pub fn delete_buffer(&self, buffer: &Buffer) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.delete_buffer(buffer.glow()),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(_) => {}
+        }
+    }
+
+    ///
+    /// Writes `data` into the given buffer, which was created with the given target, starting at the given byte offset. The buffer must
+    /// already be large enough to hold the data at that offset.
+    ///
+    pub fn write_buffer(
+        &self,
+        target: BufferTarget,
+        buffer: &Buffer,
+        offset_bytes: u32,
+        data: &[u8],
+    ) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.write_buffer(target, buffer.glow(), offset_bytes, data),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => context.write_buffer(target, buffer.wgpu(), offset_bytes, data),
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Textures and render buffers
+    // ------------------------------------------------------------------
+
+    /// Deletes the given texture.
+    pub fn delete_texture(&self, texture: &Texture) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.delete_texture(texture.glow()),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => context.delete_texture(texture.wgpu()),
+        }
+    }
+
+    /// Creates a texture. The sampling parameters are set with [Context::set_parameters].
+    pub fn create_texture(&self, description: TextureDescription) -> Texture {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => Texture::Glow(context.create_texture(description)),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => Texture::Wgpu(context.create_texture(description)),
+        }
+    }
+
+    /// Writes the data, which must have the given format, into the given region of the first mip level of the texture.
+    /// Use [Context::generate_mipmap] to update the other mip levels.
+    pub fn write_texture(
+        &self,
+        target: TextureTarget,
+        texture: &Texture,
+        format: TextureFormat,
+        region: TextureRegion,
+        data: &[u8],
+    ) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => {
+                context.write_texture(target, texture.glow(), format, region, data)
+            }
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => context.write_texture(texture.wgpu(), format, region, data),
+        }
+    }
+
+    ///
+    /// Creates a multisampled renderbuffer with storage for the given format, size and number of
+    /// samples.
+    ///
+    pub fn create_renderbuffer_multisample(
+        &self,
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        samples: u32,
+    ) -> Renderbuffer {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => Renderbuffer::Glow(
+                context.create_renderbuffer_multisample(format, width, height, samples),
+            ),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => Renderbuffer::Wgpu(
+                context.create_renderbuffer_multisample(format, width, height, samples),
+            ),
+        }
+    }
+
+    /// Makes `texture` available to the current program's sampler uniform at `location`, which is
+    /// the `unit`-th texture used by that program. This combines what used to be the separate
+    /// `active_texture`, `bind_texture` and sampler-index uniform calls; how the texture is actually
+    /// made available to the shader (a bound texture unit for GL, a bind group entry for wgpu) is an
+    /// internal detail of each backend.
+    pub fn use_texture(
+        &self,
+        location: &UniformLocation,
+        unit: u32,
+        target: TextureTarget,
+        texture: &Texture,
+    ) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => {
+                context.use_texture(location.glow(), unit, target, texture.glow())
+            }
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => context.use_texture(location.wgpu(), unit, texture.wgpu()),
+        }
+    }
+
+    /// Sets the sampling parameters for the given texture (binding it internally as needed).
+    pub fn set_parameters(
+        &self,
+        target: TextureTarget,
+        texture: &Texture,
+        min_filter: Interpolation,
+        mag_filter: Interpolation,
+        mipmap: Option<Mipmap>,
+        wrap_s: Wrapping,
+        wrap_t: Wrapping,
+        wrap_r: Option<Wrapping>,
+    ) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.set_parameters(
+                target,
+                texture.glow(),
+                min_filter,
+                mag_filter,
+                mipmap,
+                wrap_s,
+                wrap_t,
+                wrap_r,
+            ),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => context.set_parameters(
+                texture.wgpu(),
+                min_filter,
+                mag_filter,
+                mipmap,
+                wrap_s,
+                wrap_t,
+                wrap_r,
+            ),
+        }
+    }
+
+    /// Generates mip maps for the given texture (binding it internally as needed).
+    pub fn generate_mipmap(&self, target: TextureTarget, texture: &Texture) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.generate_mipmap(target, texture.glow()),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => context.generate_mipmap(texture.wgpu()),
+        }
+    }
+
+    /// Deletes the given render buffer.
+    pub fn delete_renderbuffer(&self, renderbuffer: &Renderbuffer) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.delete_renderbuffer(renderbuffer.glow()),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(_) => {}
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Frame buffers
+    // ------------------------------------------------------------------
+
+    /// Creates a new frame buffer.
+    pub fn create_framebuffer(&self) -> Framebuffer {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => Framebuffer::Glow(context.create_framebuffer()),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(_) => Framebuffer::Wgpu(WgpuFramebuffer::default()),
+        }
+    }
+
+    /// Deletes the given frame buffer.
+    pub fn delete_framebuffer(&self, framebuffer: &Framebuffer) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.delete_framebuffer(framebuffer.glow()),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(_) => {}
+        }
+    }
+
+    /// Binds the given frame buffer (or the default frame buffer if `None`) to the given target and
+    /// attaches the given color and depth images to it.
+    ///
+    /// The `color_attachments` are attached in order to `COLOR_ATTACHMENT0`, `COLOR_ATTACHMENT1`,
+    /// etc. and become the frame buffer's draw buffers; `depth_attachment` is attached to the depth
+    /// attachment point. Binding, draw-buffer selection and attachment are backend concerns kept
+    /// internal to the implementation.
+    pub fn use_framebuffer(
+        &self,
+        target: FramebufferTarget,
+        framebuffer: Option<&Framebuffer>,
+        color_attachments: &[FramebufferAttachment<'_>],
+        depth_attachment: Option<FramebufferAttachment<'_>>,
+    ) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.use_framebuffer(
+                target,
+                framebuffer.map(|h| h.glow()),
+                color_attachments,
+                depth_attachment,
+            ),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => context.use_framebuffer(
+                target,
+                framebuffer.map(|h| h.wgpu()),
+                color_attachments,
+                depth_attachment,
+            ),
+        }
+    }
+
+    /// Starts reading the pixels inside the given area of the current read frame buffer without waiting for the GPU.
+    pub fn read_pixels(
+        &self,
+        area: ScissorBox,
+        format: PixelFormat,
+        data_type: ComponentType,
+    ) -> PixelRead {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => PixelRead::Glow(context.read_pixels(area, format, data_type)),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => PixelRead::Wgpu(context.read_pixels(area, format, data_type)),
+        }
+    }
+
+    /// Returns the bytes of the pixels, starting with the bottom row, or `None` if they have not arrived from the GPU yet.
+    pub fn get_pixels(&self, read: &PixelRead) -> Option<Vec<u8>> {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.get_pixels(read.glow()),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => context.get_pixels(read.wgpu()),
+        }
+    }
+
+    /// Same as [Context::get_pixels] except that it waits for the pixels to arrive.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn wait_for_pixels(&self, read: &PixelRead) -> Vec<u8> {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.wait_for_pixels(read.glow()),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => context.wait_for_pixels(read.wgpu()),
+        }
+    }
+
+    /// Deletes the given pixel read, whether or not the pixels have arrived.
+    pub fn delete_pixel_read(&self, read: &PixelRead) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.delete_pixel_read(read.glow()),
+            // The resources are deleted when they are dropped
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(_) => {}
+        }
+    }
+
+    /// Copies the content of the read frame buffer into the draw frame buffer, both of the given size.
+    /// If the sizes are different, the content is scaled using nearest interpolation.
+    pub fn blit_framebuffer(
+        &self,
+        width: u32,
+        height: u32,
+        target_width: u32,
+        target_height: u32,
+        mask: ClearMask,
+    ) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => {
+                context.blit_framebuffer(width, height, target_width, target_height, mask)
+            }
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => context.blit_framebuffer(target_width, target_height, mask),
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Shaders and programs
+    // ------------------------------------------------------------------
+
+    ///
+    /// Compiles and links a shader program from the given vertex and fragment shader GLSL source,
+    /// returning the program handle together with its reflected vertex attribute and uniform
+    /// locations. The backend is responsible for adding any required source header (e.g. the GLSL
+    /// version directive).
+    ///
+    pub fn create_program(
+        &self,
+        vertex_shader_source: &str,
+        fragment_shader_source: &str,
+    ) -> Result<CompiledProgram, CoreError> {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => {
+                context.create_program(vertex_shader_source, fragment_shader_source)
+            }
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => {
+                context.create_program(vertex_shader_source, fragment_shader_source)
+            }
+        }
+    }
+
+    /// Deletes the given shader program.
+    pub fn delete_program(&self, program: &Program) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.delete_program(program.glow()),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(_) => {}
+        }
+    }
+
+    /// Makes the given program (or none) the current program.
+    pub fn use_program(&self, program: Option<&Program>) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.use_program(program.map(|h| h.glow())),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => context.use_program(program.map(|h| h.wgpu())),
+        }
+    }
+
+    /// Uses the given uniform buffer for the uniform block with the given name in the given program.
+    /// The `binding` must be unique for each of the uniform blocks in the program.
+    pub fn use_uniform_block(&self, program: &Program, name: &str, binding: u32, buffer: &Buffer) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => {
+                context.use_uniform_block(program.glow(), name, binding, buffer.glow())
+            }
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => context.use_uniform_block(program.wgpu(), name, buffer.wgpu()),
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Vertex attributes
+    // ------------------------------------------------------------------
+
+    /// Uses the given buffer for the vertex shader attribute at the given location in the next draw call.
+    /// Each value consists of `size` components of the given type and is used for one vertex or, if `per_instance` is true, for one instance.
+    pub fn use_vertex_buffer(
+        &self,
+        location: u32,
+        buffer: &Buffer,
+        data_type: ComponentType,
+        size: u32,
+        normalized: bool,
+        per_instance: bool,
+    ) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.use_vertex_buffer(
+                location,
+                buffer.glow(),
+                data_type,
+                size,
+                normalized,
+                per_instance,
+            ),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => context.use_vertex_buffer(
+                location,
+                buffer.wgpu(),
+                data_type,
+                size,
+                normalized,
+                per_instance,
+            ),
+        }
+    }
+
+    /// Stops using the buffers set with [Context::use_vertex_buffer] at the given locations.
+    pub fn clear_vertex_attributes(&self, locations: &[u32]) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.clear_vertex_attributes(locations),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => context.clear_vertex_attributes(),
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Drawing
+    // ------------------------------------------------------------------
+
+    /// Draws with the current program and the uniforms and vertex attributes set up for it.
+    ///
+    /// # Safety
+    ///
+    /// The buffers used for the vertex attributes and indices must contain all of the values that the draw call uses.
+    ///
+    pub unsafe fn draw(&self, draw_call: DrawCall<'_>) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.draw(draw_call),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => context.draw(draw_call),
+        }
+    }
+
+    /// Sets the uniform at the given location in the current program.
+    pub fn use_uniform(&self, location: &UniformLocation, data: UniformData<'_>) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.use_uniform(location.glow(), data),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => context.use_uniform(location.wgpu(), data),
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Clearing and misc
+    // ------------------------------------------------------------------
+
+    /// Sets the scissor test (see [ScissorBox]).
+    pub fn set_scissor(&self, scissor_box: ScissorBox) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.set_scissor(scissor_box),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => context.set_scissor(scissor_box),
+        }
+    }
+
+    /// Clears the parts of the current draw frame buffer that are inside the scissor box as defined by the given [ClearState].
+    pub fn clear(&self, clear_state: ClearState) {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.clear(clear_state),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => context.clear(clear_state),
+        }
+    }
+
+    /// Returns the maximum number of samples supported for multisample render targets.
+    pub fn max_samples(&self) -> u32 {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.max_samples(),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(context) => context.max_samples(),
+        }
+    }
+
+    ///
+    /// Returns an error if a GPU-side error has happened while rendering.
+    ///
+    pub fn error_check(&self) -> Result<(), CoreError> {
+        match self {
+            #[cfg(feature = "glow")]
+            Self::Glow(context) => context.error_check(),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(_) => Ok(()),
+        }
+    }
+}

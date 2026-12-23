@@ -23,18 +23,17 @@ impl DepthTexture2DArray {
         wrap_s: Wrapping,
         wrap_t: Wrapping,
     ) -> Self {
-        let id = generate(context);
-        let texture = Self {
-            context: context.clone(),
-            id,
+        let id = context.create_texture(TextureDescription {
+            target: TextureTarget::Texture2DArray,
+            format: T::depth_texture_format(),
             width,
             height,
             depth,
-        };
-        texture.bind();
-        set_parameters(
-            context,
-            crate::context::TEXTURE_2D_ARRAY,
+            mip_levels: 1,
+        });
+        context.set_parameters(
+            TextureTarget::Texture2DArray,
+            &id,
             Interpolation::Nearest,
             Interpolation::Nearest,
             None,
@@ -42,17 +41,13 @@ impl DepthTexture2DArray {
             wrap_t,
             None,
         );
-        unsafe {
-            context.tex_storage_3d(
-                crate::context::TEXTURE_2D_ARRAY,
-                1,
-                T::internal_format(),
-                width as i32,
-                height as i32,
-                depth as i32,
-            );
+        Self {
+            context: context.clone(),
+            id,
+            width,
+            height,
+            depth,
         }
-        texture
     }
 
     ///
@@ -78,30 +73,27 @@ impl DepthTexture2DArray {
         self.depth
     }
 
-    pub(in crate::core) fn bind_as_depth_target(&self, layer: u32) {
-        unsafe {
-            self.context.framebuffer_texture_layer(
-                crate::context::DRAW_FRAMEBUFFER,
-                crate::context::DEPTH_ATTACHMENT,
-                Some(self.id),
-                0,
-                layer as i32,
-            );
+    pub(in crate::core) fn as_depth_attachment(&self, layer: u32) -> FramebufferAttachment<'_> {
+        FramebufferAttachment::Texture {
+            target: TextureTarget::Texture2DArray,
+            texture: &self.id,
+            level: 0,
+            layer,
         }
     }
 
-    pub(in crate::core) fn bind(&self) {
-        unsafe {
-            self.context
-                .bind_texture(crate::context::TEXTURE_2D_ARRAY, Some(self.id));
-        }
+    pub(in crate::core) fn use_as_uniform(
+        &self,
+        location: &crate::context::UniformLocation,
+        unit: u32,
+    ) {
+        self.context
+            .use_texture(location, unit, TextureTarget::Texture2DArray, &self.id);
     }
 }
 
 impl Drop for DepthTexture2DArray {
     fn drop(&mut self) {
-        unsafe {
-            self.context.delete_texture(self.id);
-        }
+        self.context.delete_texture(&self.id);
     }
 }
