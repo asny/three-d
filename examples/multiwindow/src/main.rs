@@ -56,7 +56,7 @@ pub fn main() {
                 .with_position(winit::dpi::LogicalPosition::new(600 * i, 0))
                 .with_prevent_default(true)
         };
-        let window = event_loop.create_window(window_builder).unwrap();
+        let window = std::sync::Arc::new(event_loop.create_window(window_builder).unwrap());
         let context = WindowedContext::from_winit_window(
             &window,
             three_d::SurfaceSettings {

@@ -7,13 +7,13 @@ use wasm_bindgen::prelude::*;
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen(start)]
-pub async fn start() -> Result<(), JsValue> {
-    std::panic::set_hook(Box::new(console_error_panic_hook::hook));
+pub fn start() -> Result<(), JsValue> {
     console_log::init_with_level(log::Level::Debug).unwrap();
 
     use log::info;
     info!("Logging works!");
 
-    main::run().await;
+    std::panic::set_hook(Box::new(console_error_panic_hook::hook));
+    main::main();
     Ok(())
 }

@@ -1,24 +1,20 @@
-// Entry point for non-wasm
-#[cfg(not(target_arch = "wasm32"))]
-#[tokio::main]
-async fn main() {
-    run().await;
-}
-
 use three_d::*;
 
-pub async fn run() {
+pub fn main() {
     // Create a window (a canvas on web)
-    let window = Window::<WgpuSurface>::new(WindowSettings {
-        title: "Core Triangle!".to_string(),
-        #[cfg(not(target_arch = "wasm32"))]
+    let window = Window::new(WindowSettings {
+        title: "WebGPU Triangle!".to_string(),
         max_size: Some((1280, 720)),
+        surface_settings: SurfaceSettings {
+            backend: Backend::Wgpu,
+            ..Default::default()
+        },
         ..Default::default()
     })
     .unwrap();
 
     // Get the graphics context from the window
-    let context = window.context();
+    let context = window.gl();
 
     // Create a camera
     let mut camera = Camera::new_perspective(
@@ -49,10 +45,7 @@ pub async fn run() {
     };
 
     // Construct a model, with a default color material, thereby transferring the mesh data to the GPU
-    let mut model = Gm::new(
-        Mesh::new(&context, &cpu_mesh),
-        ColorMaterial::<WgpuContext>::default(),
-    );
+    let mut model = Gm::new(Mesh::new(&context, &cpu_mesh), ColorMaterial::default());
 
     // Add an animation to the triangle.
     model.set_animation(|time| Mat4::from_angle_y(radians(time * 0.005)));
