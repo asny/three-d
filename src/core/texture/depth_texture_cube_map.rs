@@ -3,19 +3,19 @@ use crate::core::texture::*;
 ///
 /// A depth texture cube map that can be rendered into and read from. See also [RenderTarget] and [DepthTarget].
 ///
-pub struct DepthTextureCubeMap<C: Context> {
-    context: C,
-    id: C::Texture,
+pub struct DepthTextureCubeMap {
+    context: Context,
+    id: crate::context::Texture,
     width: u32,
     height: u32,
 }
 
-impl<C: Context> DepthTextureCubeMap<C> {
+impl DepthTextureCubeMap {
     ///
     /// Creates a new depth texture cube map.
     ///
     pub fn new<T: DepthTextureDataType>(
-        context: &C,
+        context: &Context,
         width: u32,
         height: u32,
         wrap_s: Wrapping,
@@ -42,7 +42,7 @@ impl<C: Context> DepthTextureCubeMap<C> {
     /// Returns a [DepthTarget] which can be used to clear, write to and read from the given side of this texture.
     /// Combine this together with a [ColorTarget] with [RenderTarget::new] to be able to write to both a depth and color target at the same time.
     ///
-    pub fn as_depth_target(&self, side: CubeMapSide) -> DepthTarget<'_, C> {
+    pub fn as_depth_target(&self, side: CubeMapSide) -> DepthTarget<'_> {
         DepthTarget::new_texture_cube_map(&self.context, self, side)
     }
 
@@ -59,7 +59,7 @@ impl<C: Context> DepthTextureCubeMap<C> {
     pub(in crate::core) fn as_depth_attachment(
         &self,
         side: CubeMapSide,
-    ) -> FramebufferAttachment<'_, C> {
+    ) -> FramebufferAttachment<'_> {
         FramebufferAttachment::Texture {
             texture_target: side.to_target(),
             texture: &self.id,
@@ -67,7 +67,11 @@ impl<C: Context> DepthTextureCubeMap<C> {
         }
     }
 
-    pub(in crate::core) fn use_as_uniform(&self, location: &C::UniformLocation, unit: u32) {
+    pub(in crate::core) fn use_as_uniform(
+        &self,
+        location: &crate::context::UniformLocation,
+        unit: u32,
+    ) {
         unsafe {
             self.context
                 .use_texture(location, unit, TextureTarget::TextureCubeMap, &self.id);
@@ -75,7 +79,7 @@ impl<C: Context> DepthTextureCubeMap<C> {
     }
 }
 
-impl<C: Context> Drop for DepthTextureCubeMap<C> {
+impl Drop for DepthTextureCubeMap {
     fn drop(&mut self) {
         self.context.delete_texture(&self.id);
     }

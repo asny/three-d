@@ -30,18 +30,18 @@ impl ElementBufferDataType for u32 {
 /// The three indices refer to three places in a set of [VertexBuffer] where the data (position, normal etc.) is found for the three vertices of the triangle.
 /// See for example [Program::draw_elements] to use this for drawing.
 ///
-pub struct ElementBuffer<T: ElementBufferDataType, C: Context> {
-    context: C,
-    id: C::Buffer,
+pub struct ElementBuffer<T: ElementBufferDataType> {
+    context: Context,
+    id: crate::context::Buffer,
     count: u32,
     _d: PhantomData<T>,
 }
 
-impl<T: ElementBufferDataType, C: Context> ElementBuffer<T, C> {
+impl<T: ElementBufferDataType> ElementBuffer<T> {
     ///
     /// Creates a new empty element buffer.
     ///
-    pub fn new(context: &C) -> Self {
+    pub fn new(context: &Context) -> Self {
         let id = context.create_buffer(BufferTarget::Element, 0, false);
         Self {
             context: context.clone(),
@@ -54,7 +54,7 @@ impl<T: ElementBufferDataType, C: Context> ElementBuffer<T, C> {
     ///
     /// Creates a new element buffer and fills it with the given indices which must be divisable by 3.
     ///
-    pub fn new_with_data(context: &C, data: &[T]) -> Self {
+    pub fn new_with_data(context: &Context, data: &[T]) -> Self {
         let mut buffer = Self::new(context);
         if !data.is_empty() {
             buffer.fill(data);
@@ -107,7 +107,7 @@ impl<T: ElementBufferDataType, C: Context> ElementBuffer<T, C> {
     }
 }
 
-impl<T: ElementBufferDataType, C: Context> Drop for ElementBuffer<T, C> {
+impl<T: ElementBufferDataType> Drop for ElementBuffer<T> {
     fn drop(&mut self) {
         self.context.delete_buffer(&self.id);
     }

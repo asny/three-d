@@ -7,14 +7,14 @@ use super::*;
 /// A depth target purely adds functionality, so it can be created each time it is needed, the actual data is saved in the texture.
 ///
 #[derive(Clone)]
-pub struct DepthTarget<'a, C: Context> {
-    pub(crate) context: C,
-    target: Option<DepthTexture<'a, C>>,
-    multisample_target: Option<&'a DepthTexture2DMultisample<C>>,
+pub struct DepthTarget<'a> {
+    pub(crate) context: Context,
+    target: Option<DepthTexture<'a>>,
+    multisample_target: Option<&'a DepthTexture2DMultisample>,
 }
 
-impl<'a, C: Context> DepthTarget<'a, C> {
-    pub(in crate::core) fn new_texture2d(context: &C, texture: &'a DepthTexture2D<C>) -> Self {
+impl<'a> DepthTarget<'a> {
+    pub(in crate::core) fn new_texture2d(context: &Context, texture: &'a DepthTexture2D) -> Self {
         Self {
             context: context.clone(),
             target: Some(DepthTexture::Single(texture)),
@@ -23,8 +23,8 @@ impl<'a, C: Context> DepthTarget<'a, C> {
     }
 
     pub(in crate::core) fn new_texture_cube_map(
-        context: &C,
-        texture: &'a DepthTextureCubeMap<C>,
+        context: &Context,
+        texture: &'a DepthTextureCubeMap,
         side: CubeMapSide,
     ) -> Self {
         Self {
@@ -35,8 +35,8 @@ impl<'a, C: Context> DepthTarget<'a, C> {
     }
 
     pub(in crate::core) fn new_texture_2d_array(
-        context: &C,
-        texture: &'a DepthTexture2DArray<C>,
+        context: &Context,
+        texture: &'a DepthTexture2DArray,
         layer: u32,
     ) -> Self {
         Self {
@@ -47,8 +47,8 @@ impl<'a, C: Context> DepthTarget<'a, C> {
     }
 
     pub(in crate::core) fn new_texture_2d_multisample(
-        context: &C,
-        texture: &'a DepthTexture2DMultisample<C>,
+        context: &Context,
+        texture: &'a DepthTexture2DMultisample,
     ) -> Self {
         Self {
             context: context.clone(),
@@ -117,7 +117,7 @@ impl<'a, C: Context> DepthTarget<'a, C> {
         self.as_render_target().read_depth_partially(scissor_box)
     }
 
-    pub(super) fn as_render_target(&self) -> RenderTarget<'a, C> {
+    pub(super) fn as_render_target(&self) -> RenderTarget<'a> {
         RenderTarget::new_depth(self.clone())
     }
 
@@ -151,7 +151,7 @@ impl<'a, C: Context> DepthTarget<'a, C> {
         }
     }
 
-    pub(super) fn depth_attachment(&self) -> FramebufferAttachment<'a, C> {
+    pub(super) fn depth_attachment(&self) -> FramebufferAttachment<'a> {
         if let Some(target) = &self.target {
             match target {
                 DepthTexture::Single(texture) => texture.as_depth_attachment(),

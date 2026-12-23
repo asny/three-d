@@ -6,18 +6,18 @@ use crate::core::*;
 /// A buffer containing per vertex data, for example positions, normals, uv coordinates or colors.
 /// To send this data to a shader, use the [Program::use_vertex_attribute] method.
 ///
-pub struct VertexBuffer<T: BufferDataType, C: Context> {
-    context: C,
-    id: C::Buffer,
+pub struct VertexBuffer<T: BufferDataType> {
+    context: Context,
+    id: crate::context::Buffer,
     attribute_count: u32,
     _d: PhantomData<T>,
 }
 
-impl<T: BufferDataType, C: Context> VertexBuffer<T, C> {
+impl<T: BufferDataType> VertexBuffer<T> {
     ///
     /// Creates a new empty vertex buffer.
     ///
-    pub fn new(context: &C) -> Self {
+    pub fn new(context: &Context) -> Self {
         Self {
             context: context.clone(),
             id: context.create_buffer(BufferTarget::Vertex, 0, false),
@@ -30,7 +30,7 @@ impl<T: BufferDataType, C: Context> VertexBuffer<T, C> {
     /// Creates a new vertex buffer and fills it with the given data. The data should be in the same format as specified in the shader.
     /// As an example, if specified as `vec3` in the shader it needs to be specified as an array of `Vector3<T>` where `T` is a primitive type that implements [BufferDataType], for example can be f16 or f32.
     ///
-    pub fn new_with_data(context: &C, data: &[T]) -> Self {
+    pub fn new_with_data(context: &Context, data: &[T]) -> Self {
         let mut buffer = Self::new(context);
         if !data.is_empty() {
             buffer.fill(data);
@@ -91,7 +91,7 @@ impl<T: BufferDataType, C: Context> VertexBuffer<T, C> {
     }
 }
 
-impl<T: BufferDataType, C: Context> Drop for VertexBuffer<T, C> {
+impl<T: BufferDataType> Drop for VertexBuffer<T> {
     fn drop(&mut self) {
         self.context.delete_buffer(&self.id);
     }

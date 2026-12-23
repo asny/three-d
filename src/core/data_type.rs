@@ -11,9 +11,9 @@ pub enum UniformType {
 }
 
 pub trait PrimitiveDataType: DataType + Copy + Default {
-    fn send_uniform_with_type<C: Context>(
-        context: &C,
-        location: &C::UniformLocation,
+    fn send_uniform_with_type(
+        context: &Context,
+        location: &crate::context::UniformLocation,
         data: &[Self],
         type_: UniformType,
     );
@@ -36,9 +36,9 @@ impl PrimitiveDataType for u8 {
         }
     }
 
-    fn send_uniform_with_type<C: Context>(
-        context: &C,
-        location: &C::UniformLocation,
+    fn send_uniform_with_type(
+        context: &Context,
+        location: &crate::context::UniformLocation,
         data: &[Self],
         type_: UniformType,
     ) {
@@ -51,9 +51,9 @@ impl PrimitiveDataType for u16 {
         unreachable!("u16 is not a valid texture format")
     }
 
-    fn send_uniform_with_type<C: Context>(
-        context: &C,
-        location: &C::UniformLocation,
+    fn send_uniform_with_type(
+        context: &Context,
+        location: &crate::context::UniformLocation,
         data: &[Self],
         type_: UniformType,
     ) {
@@ -66,9 +66,9 @@ impl PrimitiveDataType for u32 {
         unreachable!("u32 is not a valid texture format")
     }
 
-    fn send_uniform_with_type<C: Context>(
-        context: &C,
-        location: &C::UniformLocation,
+    fn send_uniform_with_type(
+        context: &Context,
+        location: &crate::context::UniformLocation,
         data: &[Self],
         type_: UniformType,
     ) {
@@ -88,9 +88,9 @@ impl PrimitiveDataType for i8 {
         unreachable!("i8 is not a valid texture format")
     }
 
-    fn send_uniform_with_type<C: Context>(
-        context: &C,
-        location: &C::UniformLocation,
+    fn send_uniform_with_type(
+        context: &Context,
+        location: &crate::context::UniformLocation,
         data: &[Self],
         type_: UniformType,
     ) {
@@ -103,9 +103,9 @@ impl PrimitiveDataType for i16 {
         unreachable!("i16 is not a valid texture format")
     }
 
-    fn send_uniform_with_type<C: Context>(
-        context: &C,
-        location: &C::UniformLocation,
+    fn send_uniform_with_type(
+        context: &Context,
+        location: &crate::context::UniformLocation,
         data: &[Self],
         type_: UniformType,
     ) {
@@ -118,9 +118,9 @@ impl PrimitiveDataType for i32 {
         unreachable!("i32 is not a valid texture format")
     }
 
-    fn send_uniform_with_type<C: Context>(
-        context: &C,
-        location: &C::UniformLocation,
+    fn send_uniform_with_type(
+        context: &Context,
+        location: &crate::context::UniformLocation,
         data: &[Self],
         type_: UniformType,
     ) {
@@ -146,9 +146,9 @@ impl PrimitiveDataType for f16 {
         }
     }
 
-    fn send_uniform_with_type<C: Context>(
-        context: &C,
-        location: &C::UniformLocation,
+    fn send_uniform_with_type(
+        context: &Context,
+        location: &crate::context::UniformLocation,
         data: &[Self],
         type_: UniformType,
     ) {
@@ -167,9 +167,9 @@ impl PrimitiveDataType for f32 {
         }
     }
 
-    fn send_uniform_with_type<C: Context>(
-        context: &C,
-        location: &C::UniformLocation,
+    fn send_uniform_with_type(
+        context: &Context,
+        location: &crate::context::UniformLocation,
         data: &[Self],
         type_: UniformType,
     ) {
@@ -199,7 +199,7 @@ pub trait DataType: std::fmt::Debug + Clone {
     fn normalized() -> bool {
         false
     }
-    fn send_uniform<C: Context>(context: &C, location: &C::UniformLocation, data: &[Self]);
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]);
 }
 
 impl<T: DataType> DataType for &T {
@@ -213,7 +213,7 @@ impl<T: DataType> DataType for &T {
         T::normalized()
     }
 
-    fn send_uniform<C: Context>(context: &C, location: &C::UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         T::send_uniform(
             context,
             location,
@@ -231,7 +231,7 @@ impl DataType for u8 {
         1
     }
 
-    fn send_uniform<C: Context>(context: &C, location: &C::UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         Self::send_uniform_with_type(context, location, data, UniformType::Value)
     }
 }
@@ -245,7 +245,7 @@ impl DataType for u16 {
         1
     }
 
-    fn send_uniform<C: Context>(context: &C, location: &C::UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         Self::send_uniform_with_type(context, location, data, UniformType::Value)
     }
 }
@@ -259,7 +259,7 @@ impl DataType for u32 {
         1
     }
 
-    fn send_uniform<C: Context>(context: &C, location: &C::UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         Self::send_uniform_with_type(context, location, data, UniformType::Value)
     }
 }
@@ -273,7 +273,7 @@ impl DataType for i8 {
         1
     }
 
-    fn send_uniform<C: Context>(context: &C, location: &C::UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         Self::send_uniform_with_type(context, location, data, UniformType::Value)
     }
 }
@@ -287,7 +287,7 @@ impl DataType for i16 {
         1
     }
 
-    fn send_uniform<C: Context>(context: &C, location: &C::UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         Self::send_uniform_with_type(context, location, data, UniformType::Value)
     }
 }
@@ -301,7 +301,7 @@ impl DataType for i32 {
         1
     }
 
-    fn send_uniform<C: Context>(context: &C, location: &C::UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         Self::send_uniform_with_type(context, location, data, UniformType::Value)
     }
 }
@@ -315,7 +315,7 @@ impl DataType for f16 {
         1
     }
 
-    fn send_uniform<C: Context>(context: &C, location: &C::UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         Self::send_uniform_with_type(context, location, data, UniformType::Value)
     }
 }
@@ -329,7 +329,7 @@ impl DataType for f32 {
         1
     }
 
-    fn send_uniform<C: Context>(context: &C, location: &C::UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         Self::send_uniform_with_type(context, location, data, UniformType::Value)
     }
 }
@@ -343,7 +343,7 @@ impl<T: PrimitiveDataType> DataType for Vector2<T> {
         2
     }
 
-    fn send_uniform<C: Context>(context: &C, location: &C::UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         let data = data.iter().flat_map(|v| [v.x, v.y]).collect::<Vec<_>>();
         T::send_uniform_with_type(context, location, &data, UniformType::Vec2)
     }
@@ -358,7 +358,7 @@ impl<T: PrimitiveDataType> DataType for [T; 2] {
         2
     }
 
-    fn send_uniform<C: Context>(context: &C, location: &C::UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         let data = data.iter().flatten().copied().collect::<Vec<_>>();
         T::send_uniform_with_type(context, location, &data, UniformType::Vec2)
     }
@@ -373,7 +373,7 @@ impl<T: PrimitiveDataType> DataType for Vector3<T> {
         3
     }
 
-    fn send_uniform<C: Context>(context: &C, location: &C::UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         let data = data
             .iter()
             .flat_map(|v| [v.x, v.y, v.z])
@@ -391,7 +391,7 @@ impl<T: PrimitiveDataType> DataType for [T; 3] {
         3
     }
 
-    fn send_uniform<C: Context>(context: &C, location: &C::UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         let data = data.iter().flatten().copied().collect::<Vec<_>>();
         T::send_uniform_with_type(context, location, &data, UniformType::Vec3)
     }
@@ -406,7 +406,7 @@ impl<T: PrimitiveDataType> DataType for Vector4<T> {
         4
     }
 
-    fn send_uniform<C: Context>(context: &C, location: &C::UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         let data = data
             .iter()
             .flat_map(|v| [v.x, v.y, v.z, v.w])
@@ -424,7 +424,7 @@ impl<T: PrimitiveDataType> DataType for [T; 4] {
         4
     }
 
-    fn send_uniform<C: Context>(context: &C, location: &C::UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         let data = data.iter().flatten().copied().collect::<Vec<_>>();
         T::send_uniform_with_type(context, location, &data, UniformType::Vec4)
     }
@@ -439,7 +439,7 @@ impl<T: PrimitiveDataType> DataType for Quaternion<T> {
         4
     }
 
-    fn send_uniform<C: Context>(context: &C, location: &C::UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         let data = data
             .iter()
             .flat_map(|v| [v.v.x, v.v.y, v.v.z, v.s])
@@ -457,7 +457,7 @@ impl<T: PrimitiveDataType> DataType for Matrix2<T> {
         4
     }
 
-    fn send_uniform<C: Context>(context: &C, location: &C::UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         let data = data
             .iter()
             .flat_map(|v| [v.x.x, v.x.y, v.y.x, v.y.y])
@@ -475,7 +475,7 @@ impl<T: PrimitiveDataType> DataType for Matrix3<T> {
         9
     }
 
-    fn send_uniform<C: Context>(context: &C, location: &C::UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         let data = data
             .iter()
             .flat_map(|v| {
@@ -497,7 +497,7 @@ impl<T: PrimitiveDataType> DataType for Matrix4<T> {
         16
     }
 
-    fn send_uniform<C: Context>(context: &C, location: &C::UniformLocation, data: &[Self]) {
+    fn send_uniform(context: &Context, location: &crate::context::UniformLocation, data: &[Self]) {
         let data = data
             .iter()
             .flat_map(|v| {

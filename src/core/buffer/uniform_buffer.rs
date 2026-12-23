@@ -4,21 +4,21 @@ use crate::core::*;
 /// A buffer for transferring a set of uniform variables to the shader program
 /// (see also [use_uniform_block](crate::core::Program::use_uniform_block)).
 ///
-pub struct UniformBuffer<C: Context> {
-    context: C,
-    id: C::Buffer,
+pub struct UniformBuffer {
+    context: Context,
+    id: crate::context::Buffer,
     offsets: Vec<usize>,
     data: Vec<f32>,
 }
 
-impl<C: Context> UniformBuffer<C> {
+impl UniformBuffer {
     ///
     /// Creates a new uniform buffer with room for a set of variables of varying length defined by the `sizes` argument.
     /// So for example if you create a uniform buffer with `&[3, 1, 4, 16]` as the `sizes` argument, you will have a uniform buffer that has four variables:
     /// The first with 3 elements (a [Vec3]), the second with 1 element (a `f32`), the third with four elements (a [Vec4]) and the last with 16 elements (a [Mat4]).
     /// The variables are initialized to 0.
     ///
-    pub fn new(context: &C, sizes: &[u32]) -> UniformBuffer<C> {
+    pub fn new(context: &Context, sizes: &[u32]) -> UniformBuffer {
         let mut offsets = Vec::new();
         let mut length = 0;
         for size in sizes {
@@ -102,7 +102,7 @@ impl<C: Context> UniformBuffer<C> {
     }
 }
 
-impl<C: Context> Drop for UniformBuffer<C> {
+impl Drop for UniformBuffer {
     fn drop(&mut self) {
         self.context.delete_buffer(&self.id);
     }

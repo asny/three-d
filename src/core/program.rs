@@ -8,21 +8,21 @@ use std::sync::RwLock;
 /// and transferring uniform data to both shader stages (see the use_uniform and use_texture functionality)
 /// and execute the shader program (see the draw functionality).
 ///
-pub struct Program<C: Context> {
-    context: C,
-    id: C::Program,
+pub struct Program {
+    context: Context,
+    id: crate::context::Program,
     attributes: HashMap<String, u32>,
     textures: RwLock<HashMap<String, u32>>,
-    uniforms: HashMap<String, C::UniformLocation>,
+    uniforms: HashMap<String, crate::context::UniformLocation>,
     uniform_blocks: RwLock<HashMap<String, (u32, u32)>>,
 }
 
-impl<C: Context> Program<C> {
+impl Program {
     ///
     /// Creates a new shader program from the given vertex and fragment glsl shader source.
     ///
     pub fn from_source(
-        context: &C,
+        context: &Context,
         vertex_shader_source: &str,
         fragment_shader_source: &str,
     ) -> Result<Self, CoreError> {
@@ -81,7 +81,7 @@ impl<C: Context> Program<C> {
         self.unuse_program();
     }
 
-    fn get_uniform_location(&self, name: &str) -> &C::UniformLocation {
+    fn get_uniform_location(&self, name: &str) -> &crate::context::UniformLocation {
         self.use_program();
         self.uniforms.get(name).unwrap_or_else(|| {
             panic!(
@@ -99,7 +99,7 @@ impl<C: Context> Program<C> {
     /// Will panic if the texture is not defined in the shader code or not used.
     /// In the latter case the variable is removed by the shader compiler.
     ///
-    pub fn use_texture(&self, name: &str, texture: &Texture2D<C>) {
+    pub fn use_texture(&self, name: &str, texture: &Texture2D) {
         let unit = self.assign_texture_unit(name);
         let location = self.get_uniform_location(name);
         texture.use_as_uniform(location, unit);
@@ -114,7 +114,7 @@ impl<C: Context> Program<C> {
     /// Will panic if the texture is not defined in the shader code or not used.
     /// In the latter case the variable is removed by the shader compiler.
     ///
-    pub fn use_depth_texture(&self, name: &str, texture: &DepthTexture2D<C>) {
+    pub fn use_depth_texture(&self, name: &str, texture: &DepthTexture2D) {
         let unit = self.assign_texture_unit(name);
         let location = self.get_uniform_location(name);
         texture.use_as_uniform(location, unit);
@@ -129,7 +129,7 @@ impl<C: Context> Program<C> {
     /// Will panic if the texture is not defined in the shader code or not used.
     /// In the latter case the variable is removed by the shader compiler.
     ///
-    pub fn use_texture_array(&self, name: &str, texture: &Texture2DArray<C>) {
+    pub fn use_texture_array(&self, name: &str, texture: &Texture2DArray) {
         let unit = self.assign_texture_unit(name);
         let location = self.get_uniform_location(name);
         texture.use_as_uniform(location, unit);
@@ -144,7 +144,7 @@ impl<C: Context> Program<C> {
     /// Will panic if the texture is not defined in the shader code or not used.
     /// In the latter case the variable is removed by the shader compiler.
     ///
-    pub fn use_depth_texture_array(&self, name: &str, texture: &DepthTexture2DArray<C>) {
+    pub fn use_depth_texture_array(&self, name: &str, texture: &DepthTexture2DArray) {
         let unit = self.assign_texture_unit(name);
         let location = self.get_uniform_location(name);
         texture.use_as_uniform(location, unit);
@@ -159,7 +159,7 @@ impl<C: Context> Program<C> {
     /// Will panic if the texture is not defined in the shader code or not used.
     /// In the latter case the variable is removed by the shader compiler.
     ///
-    pub fn use_texture_cube(&self, name: &str, texture: &TextureCubeMap<C>) {
+    pub fn use_texture_cube(&self, name: &str, texture: &TextureCubeMap) {
         let unit = self.assign_texture_unit(name);
         let location = self.get_uniform_location(name);
         texture.use_as_uniform(location, unit);
@@ -174,7 +174,7 @@ impl<C: Context> Program<C> {
     /// Will panic if the texture is not defined in the shader code or not used.
     /// In the latter case the variable is removed by the shader compiler.
     ///
-    pub fn use_depth_texture_cube(&self, name: &str, texture: &DepthTextureCubeMap<C>) {
+    pub fn use_depth_texture_cube(&self, name: &str, texture: &DepthTextureCubeMap) {
         let unit = self.assign_texture_unit(name);
         let location = self.get_uniform_location(name);
         texture.use_as_uniform(location, unit);
@@ -189,7 +189,7 @@ impl<C: Context> Program<C> {
     /// Will panic if the texture is not defined in the shader code or not used.
     /// In the latter case the variable is removed by the shader compiler.
     ///
-    pub fn use_texture_3d(&self, name: &str, texture: &Texture3D<C>) {
+    pub fn use_texture_3d(&self, name: &str, texture: &Texture3D) {
         let unit = self.assign_texture_unit(name);
         let location = self.get_uniform_location(name);
         texture.use_as_uniform(location, unit);
@@ -201,7 +201,7 @@ impl<C: Context> Program<C> {
     /// This function is only needed in special cases for example if you have a special source of texture data.
     ///
     #[deprecated = "Instead, create normal textures, eg. Texture2D, using the new_unchecked() methods, eg. Texture2D::new_unchecked()"]
-    pub fn use_raw_texture(&self, name: &str, target: TextureTarget, id: C::Texture) {
+    pub fn use_raw_texture(&self, name: &str, target: TextureTarget, id: crate::context::Texture) {
         let unit = self.assign_texture_unit(name);
         let location = self.get_uniform_location(name);
         unsafe {
@@ -224,7 +224,7 @@ impl<C: Context> Program<C> {
     ///
     /// Use the given [UniformBuffer] in this shader program and associate it with the given named variable.
     ///
-    pub fn use_uniform_block(&self, name: &str, buffer: &UniformBuffer<C>) {
+    pub fn use_uniform_block(&self, name: &str, buffer: &UniformBuffer) {
         if !self.uniform_blocks.read().unwrap().contains_key(name) {
             let mut map = self.uniform_blocks.write().unwrap();
             let location = unsafe {
@@ -253,7 +253,7 @@ impl<C: Context> Program<C> {
     /// Will panic if the attribute is not defined in the shader code or not used.
     /// In the latter case the variable is removed by the shader compiler.
     ///
-    pub fn use_vertex_attribute<T: BufferDataType>(&self, name: &str, buffer: &VertexBuffer<T, C>) {
+    pub fn use_vertex_attribute<T: BufferDataType>(&self, name: &str, buffer: &VertexBuffer<T>) {
         if buffer.count() > 0 {
             let loc = self.location(name);
             buffer.use_at_location(loc);
@@ -273,7 +273,7 @@ impl<C: Context> Program<C> {
     pub fn use_instance_attribute<T: BufferDataType>(
         &self,
         name: &str,
-        buffer: &InstanceBuffer<T, C>,
+        buffer: &InstanceBuffer<T>,
     ) {
         if buffer.count() > 0 {
             let loc = self.location(name);
@@ -326,7 +326,7 @@ impl<C: Context> Program<C> {
         &self,
         render_states: RenderStates,
         viewport: Viewport,
-        element_buffer: &ElementBuffer<T, C>,
+        element_buffer: &ElementBuffer<T>,
     ) {
         self.draw_subset_of_elements(
             render_states,
@@ -347,7 +347,7 @@ impl<C: Context> Program<C> {
         &self,
         render_states: RenderStates,
         viewport: Viewport,
-        element_buffer: &ElementBuffer<T, C>,
+        element_buffer: &ElementBuffer<T>,
         first: u32,
         count: u32,
     ) {
@@ -369,7 +369,7 @@ impl<C: Context> Program<C> {
         &self,
         render_states: RenderStates,
         viewport: Viewport,
-        element_buffer: &ElementBuffer<T, C>,
+        element_buffer: &ElementBuffer<T>,
         instance_count: u32,
     ) {
         self.draw_subset_of_elements_instanced(
@@ -390,7 +390,7 @@ impl<C: Context> Program<C> {
         &self,
         render_states: RenderStates,
         viewport: Viewport,
-        element_buffer: &ElementBuffer<T, C>,
+        element_buffer: &ElementBuffer<T>,
         first: u32,
         count: u32,
         instance_count: u32,
@@ -438,7 +438,7 @@ impl<C: Context> Program<C> {
         &self,
         render_states: RenderStates,
         viewport: Viewport,
-        element_buffer: &ElementBuffer<T, C>,
+        element_buffer: &ElementBuffer<T>,
         draw: impl FnOnce(),
     ) {
         self.draw_with(render_states, viewport, move || {
@@ -487,7 +487,7 @@ impl<C: Context> Program<C> {
     }
 }
 
-impl<C: Context> Drop for Program<C> {
+impl Drop for Program {
     fn drop(&mut self) {
         self.context.delete_program(&self.id);
     }

@@ -35,21 +35,21 @@ use crate::core::*;
 /// A render target purely adds functionality, so it can be created each time it is needed, the actual data is saved in the textures.
 ///
 #[derive(Clone)]
-pub struct RenderTarget<'a, C: Context> {
-    id: Option<C::Framebuffer>,
-    color: Option<ColorTarget<'a, C>>,
-    depth: Option<DepthTarget<'a, C>>,
-    pub(crate) context: C,
+pub struct RenderTarget<'a> {
+    id: Option<crate::context::Framebuffer>,
+    color: Option<ColorTarget<'a>>,
+    depth: Option<DepthTarget<'a>>,
+    pub(crate) context: Context,
     width: u32,
     height: u32,
 }
 
-impl<'a, C: Context> RenderTarget<'a, C> {
+impl<'a> RenderTarget<'a> {
     ///
     /// Returns the screen render target for this context.
     /// Write to this render target to draw something on the screen.
     ///
-    pub fn screen(context: &C, width: u32, height: u32) -> Self {
+    pub fn screen(context: &Context, width: u32, height: u32) -> Self {
         Self {
             context: context.clone(),
             id: None,
@@ -63,7 +63,7 @@ impl<'a, C: Context> RenderTarget<'a, C> {
     ///
     /// Constructs a new render target that enables rendering into the given [ColorTarget] and [DepthTarget].
     ///
-    pub fn new(color: ColorTarget<'a, C>, depth: DepthTarget<'a, C>) -> Self {
+    pub fn new(color: ColorTarget<'a>, depth: DepthTarget<'a>) -> Self {
         let width = color.width();
         let height = color.height();
         Self {
@@ -236,10 +236,10 @@ impl<'a, C: Context> RenderTarget<'a, C> {
     /// to combine this crate with functionality of another crate. Also see [Self::into_framebuffer].
     ///
     pub fn from_framebuffer(
-        context: &C,
+        context: &Context,
         width: u32,
         height: u32,
-        framebuffer: C::Framebuffer,
+        framebuffer: crate::context::Framebuffer,
     ) -> Self {
         Self {
             id: Some(framebuffer),
@@ -255,11 +255,11 @@ impl<'a, C: Context> RenderTarget<'a, C> {
     /// Transforms this [RenderTarget] into a low-level [Framebuffer]. Should only be used if the [Framebuffer] is used for something else, ie. to be able
     /// to combine this crate with functionality of another crate. Also see [Self::from_framebuffer].
     ///
-    pub fn into_framebuffer(mut self) -> Option<C::Framebuffer> {
+    pub fn into_framebuffer(mut self) -> Option<crate::context::Framebuffer> {
         self.id.take()
     }
 
-    pub(in crate::core) fn blit_to(&self, target: &RenderTarget<C>) {
+    pub(in crate::core) fn blit_to(&self, target: &RenderTarget) {
         self.bind(FramebufferTarget::Draw);
         target.bind(FramebufferTarget::Draw);
         let target_is_screen = target.color.is_none() && target.depth.is_none();
@@ -293,7 +293,7 @@ impl<'a, C: Context> RenderTarget<'a, C> {
         }
     }
 
-    fn new_color(color: ColorTarget<'a, C>) -> Self {
+    fn new_color(color: ColorTarget<'a>) -> Self {
         let width = color.width();
         let height = color.height();
         Self {
@@ -306,7 +306,7 @@ impl<'a, C: Context> RenderTarget<'a, C> {
         }
     }
 
-    fn new_depth(depth: DepthTarget<'a, C>) -> Self {
+    fn new_depth(depth: DepthTarget<'a>) -> Self {
         let width = depth.width();
         let height = depth.height();
         Self {
@@ -333,7 +333,7 @@ impl<'a, C: Context> RenderTarget<'a, C> {
     }
 }
 
-impl<C: Context> Drop for RenderTarget<'_, C> {
+impl Drop for RenderTarget<'_> {
     fn drop(&mut self) {
         if let Some(id) = &self.id {
             self.context.delete_framebuffer(id);
@@ -341,7 +341,7 @@ impl<C: Context> Drop for RenderTarget<'_, C> {
     }
 }
 
-impl<C: Context> std::fmt::Debug for RenderTarget<'_, C> {
+impl std::fmt::Debug for RenderTarget<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RenderTarget")
             .field("id", &self.id)
@@ -359,7 +359,7 @@ fn size_with_mip(size: u32, mip: Option<u32>) -> u32 {
     }
 }
 
-fn new_framebuffer<C: Context>(context: &C) -> C::Framebuffer {
+fn new_framebuffer(context: &Context) -> crate::context::Framebuffer {
     unsafe {
         context
             .create_framebuffer()
@@ -368,7 +368,7 @@ fn new_framebuffer<C: Context>(context: &C) -> C::Framebuffer {
 }
 
 #[cfg(debug_assertions)]
-fn multisample_sanity_check<C: Context>(context: &C, number_of_samples: u32) {
+fn multisample_sanity_check(context: &Context, number_of_samples: u32) {
     let max_samples: u32 = context.max_samples();
     if number_of_samples > max_samples {
         panic!("number_of_samples ({}) for multisample target is larger than supported number of samples: {}", number_of_samples, max_samples);
@@ -397,12 +397,6 @@ macro_rules! impl_render_target_core_extensions_body {
 }
 
 macro_rules! impl_render_target_core_extensions {
-    // 3 generic arguments with bounds
-    ($name:ident < $a:ident : $ta:tt , $b:ident : $tb:tt , $c:ident : $tc:tt >) => {
-        impl<$a: $ta, $b: $tb, $c: $tc> $name<$a, $b, $c> {
-            impl_render_target_core_extensions_body!();
-        }
-    };
     // 2 generic arguments with bounds
     ($name:ident < $a:ident : $ta:tt , $b:ident : $tb:tt >) => {
         impl<$a: $ta, $b: $tb> $name<$a, $b> {
@@ -412,12 +406,6 @@ macro_rules! impl_render_target_core_extensions {
     // 1 generic argument with bound
     ($name:ident < $a:ident : $ta:tt >) => {
         impl<$a: $ta> $name<$a> {
-            impl_render_target_core_extensions_body!();
-        }
-    };
-    // 1 lifetime argument and 1 generic argument with bound
-    ($name:ident < $lt:lifetime , $a:ident : $ta:tt >) => {
-        impl<$lt, $a: $ta> $name<$lt, $a> {
             impl_render_target_core_extensions_body!();
         }
     };
@@ -435,11 +423,11 @@ macro_rules! impl_render_target_core_extensions {
     };
 }
 
-impl_render_target_core_extensions!(RenderTarget<'a, C: Context>);
-impl_render_target_core_extensions!(ColorTarget<'a, C: Context>);
-impl_render_target_core_extensions!(DepthTarget<'a, C: Context>);
+impl_render_target_core_extensions!(RenderTarget<'a>);
+impl_render_target_core_extensions!(ColorTarget<'a>);
+impl_render_target_core_extensions!(DepthTarget<'a>);
 impl_render_target_core_extensions!(
-    RenderTargetMultisample<Ctx: Context, C: TextureDataType, D: DepthTextureDataType>
+    RenderTargetMultisample<C: TextureDataType, D: DepthTextureDataType>
 );
-impl_render_target_core_extensions!(ColorTargetMultisample<Ctx: Context, C: TextureDataType>);
-impl_render_target_core_extensions!(DepthTargetMultisample<Ctx: Context, D: DepthTextureDataType>);
+impl_render_target_core_extensions!(ColorTargetMultisample<C: TextureDataType>);
+impl_render_target_core_extensions!(DepthTargetMultisample<D: DepthTextureDataType>);

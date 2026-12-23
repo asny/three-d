@@ -8,18 +8,18 @@ use crate::core::*;
 ///
 /// Also see [RenderTargetMultisample] and [DepthTargetMultisample].
 ///
-pub struct ColorTargetMultisample<Ctx: Context, C: TextureDataType> {
-    pub(crate) context: Ctx,
-    color: Texture2DMultisample<Ctx>,
+pub struct ColorTargetMultisample<C: TextureDataType> {
+    pub(crate) context: Context,
+    color: Texture2DMultisample,
     _c: std::marker::PhantomData<C>,
 }
 
-impl<Ctx: Context, C: TextureDataType> ColorTargetMultisample<Ctx, C> {
+impl<C: TextureDataType> ColorTargetMultisample<C> {
     ///
     /// Constructs a new multisample color target with the given dimensions and number of samples.
     /// The number of samples must be larger than 0, less than or equal to the maximum number of samples supported by the hardware and power of two.
     ///
-    pub fn new(context: &Ctx, width: u32, height: u32, number_of_samples: u32) -> Self {
+    pub fn new(context: &Context, width: u32, height: u32, number_of_samples: u32) -> Self {
         #[cfg(debug_assertions)]
         super::multisample_sanity_check(context, number_of_samples);
         Self {
@@ -91,7 +91,7 @@ impl<Ctx: Context, C: TextureDataType> ColorTargetMultisample<Ctx, C> {
         self.color.number_of_samples()
     }
 
-    fn as_render_target(&self) -> RenderTarget<'_, Ctx> {
+    fn as_render_target(&self) -> RenderTarget<'_> {
         ColorTarget::new_texture_2d_multisample(&self.context, &self.color).as_render_target()
     }
 
@@ -99,7 +99,7 @@ impl<Ctx: Context, C: TextureDataType> ColorTargetMultisample<Ctx, C> {
     /// Resolves the multisample color target into the given non-multisample color target.
     /// The target must have the same width, height and [TextureDataType] as this target.
     ///
-    pub fn resolve_to(&self, target: &ColorTarget<'_, Ctx>) {
+    pub fn resolve_to(&self, target: &ColorTarget<'_>) {
         self.as_render_target().blit_to(&target.as_render_target());
     }
 
@@ -107,7 +107,7 @@ impl<Ctx: Context, C: TextureDataType> ColorTargetMultisample<Ctx, C> {
     /// Resolves the multisample color target to a default non-multisample [Texture2D].
     /// Use [ColorTargetMultisample::resolve_to] to resolve to a custom non-multisample texture.
     ///
-    pub fn resolve(&self) -> Texture2D<Ctx> {
+    pub fn resolve(&self) -> Texture2D {
         let color_texture = Texture2D::new_empty::<C>(
             &self.context,
             self.width(),

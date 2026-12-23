@@ -4,19 +4,23 @@
 //!
 #![allow(unsafe_code)]
 
-#[cfg(feature = "glow")]
-pub mod glow;
+mod context;
+#[doc(inline)]
+pub use context::*;
 
-#[cfg(feature = "wgpu")]
-pub mod wgpu;
-
-pub use crate::context::*;
+pub(crate) use crate::context::{
+    BufferTarget, ClearMask, CompiledProgram, ComponentType, FramebufferAttachment,
+    FramebufferTarget, PixelFormat, Primitive, TextureFormat, TextureTarget,
+};
 
 pub mod buffer;
 pub use buffer::*;
 
 pub mod texture;
 pub use texture::*;
+
+pub mod render_states;
+pub use render_states::*;
 
 pub mod render_target;
 pub use render_target::*;
@@ -28,6 +32,10 @@ pub use uniform::*;
 mod program;
 #[doc(inline)]
 pub use program::*;
+
+mod scissor_box;
+#[doc(inline)]
+pub use scissor_box::*;
 
 pub mod prelude {
 
@@ -62,11 +70,7 @@ pub enum CoreError {
     ShaderCompilerError,
 }
 
-pub(crate) fn full_screen_draw<C: Context>(
-    program: &Program<C>,
-    render_states: RenderStates,
-    viewport: Viewport,
-) {
+pub(crate) fn full_screen_draw(program: &Program, render_states: RenderStates, viewport: Viewport) {
     program.draw_arrays(render_states, viewport, 3);
 }
 

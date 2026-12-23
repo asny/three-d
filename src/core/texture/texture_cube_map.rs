@@ -104,16 +104,16 @@ impl CubeMapSide {
 ///
 /// A texture that covers all 6 sides of a cube.
 ///
-pub struct TextureCubeMap<C: Context> {
-    context: C,
-    id: C::Texture,
+pub struct TextureCubeMap {
+    context: Context,
+    id: crate::context::Texture,
     width: u32,
     height: u32,
     number_of_mip_maps: u32,
     data_byte_size: usize,
 }
 
-impl<C: Context> TextureCubeMap<C> {
+impl TextureCubeMap {
     ///
     /// Creates a new cube map texture from the given [CpuTexture]s.
     /// All of the cpu textures must contain data with the same [TextureDataType].
@@ -121,7 +121,7 @@ impl<C: Context> TextureCubeMap<C> {
     /// **Note:** Mip maps will not be generated for RGB16F and RGB32F format, even if `mip_map_filter` is specified.
     ///
     pub fn new(
-        context: &C,
+        context: &Context,
         right: &CpuTexture,
         left: &CpuTexture,
         top: &CpuTexture,
@@ -266,7 +266,7 @@ impl<C: Context> TextureCubeMap<C> {
     }
 
     fn new_with_data<T: TextureDataType>(
-        context: &C,
+        context: &Context,
         cpu_texture: &CpuTexture,
         wrap_r: Wrapping,
         right_data: &[T],
@@ -304,7 +304,7 @@ impl<C: Context> TextureCubeMap<C> {
     /// **Note:** Mip maps will not be generated for RGB16F and RGB32F format, even if `mip_map_filter` is specified.
     ///
     pub fn new_empty<T: TextureDataType>(
-        context: &C,
+        context: &Context,
         width: u32,
         height: u32,
         min_filter: Interpolation,
@@ -409,7 +409,7 @@ impl<C: Context> TextureCubeMap<C> {
     /// Creates a new cube texture generated from the equirectangular texture given as input.
     ///
     pub fn new_from_equirectangular<T: PrimitiveDataType + TextureDataType>(
-        context: &C,
+        context: &Context,
         cpu_texture: &CpuTexture,
     ) -> Self {
         let texture_size = cpu_texture.width / 4;
@@ -481,7 +481,7 @@ impl<C: Context> TextureCubeMap<C> {
         &'a self,
         sides: &'a [CubeMapSide],
         mip_level: Option<u32>,
-    ) -> ColorTarget<'a, C> {
+    ) -> ColorTarget<'a> {
         ColorTarget::new_texture_cube_map(&self.context, self, sides, mip_level)
     }
 
@@ -513,7 +513,7 @@ impl<C: Context> TextureCubeMap<C> {
         &self,
         side: CubeMapSide,
         mip_level: u32,
-    ) -> FramebufferAttachment<'_, C> {
+    ) -> FramebufferAttachment<'_> {
         FramebufferAttachment::Texture {
             texture_target: side.to_target(),
             texture: &self.id,
@@ -521,7 +521,11 @@ impl<C: Context> TextureCubeMap<C> {
         }
     }
 
-    pub(in crate::core) fn use_as_uniform(&self, location: &C::UniformLocation, unit: u32) {
+    pub(in crate::core) fn use_as_uniform(
+        &self,
+        location: &crate::context::UniformLocation,
+        unit: u32,
+    ) {
         unsafe {
             self.context
                 .use_texture(location, unit, TextureTarget::TextureCubeMap, &self.id);
@@ -542,7 +546,7 @@ impl<C: Context> TextureCubeMap<C> {
     /// data in the callback; the size and format of the transferred data is not checked.
     ///
     pub unsafe fn new_unchecked<T: TextureDataType>(
-        context: &C,
+        context: &Context,
         width: u32,
         height: u32,
         min_filter: Interpolation,
@@ -584,7 +588,7 @@ impl<C: Context> TextureCubeMap<C> {
     }
 }
 
-impl<C: Context> Drop for TextureCubeMap<C> {
+impl Drop for TextureCubeMap {
     fn drop(&mut self) {
         self.context.delete_texture(&self.id);
     }

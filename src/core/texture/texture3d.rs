@@ -2,9 +2,9 @@ use crate::core::texture::*;
 ///
 /// A 3D color texture.
 ///
-pub struct Texture3D<C: Context> {
-    context: C,
-    id: C::Texture,
+pub struct Texture3D {
+    context: Context,
+    id: crate::context::Texture,
     width: u32,
     height: u32,
     depth: u32,
@@ -12,13 +12,13 @@ pub struct Texture3D<C: Context> {
     data_byte_size: usize,
 }
 
-impl<C: Context> Texture3D<C> {
+impl Texture3D {
     ///
     /// Construcs a new 3D texture with the given data.
     ///
     /// **Note:** Mip maps will not be generated for RGB16F and RGB32F format, even if `mip_map_filter` is specified.
     ///
-    pub fn new(context: &C, cpu_texture: &CpuTexture3D) -> Self {
+    pub fn new(context: &Context, cpu_texture: &CpuTexture3D) -> Self {
         match cpu_texture.data {
             TextureData::RU8(ref data) => Self::new_with_data(context, cpu_texture, data),
             TextureData::RgU8(ref data) => Self::new_with_data(context, cpu_texture, data),
@@ -36,7 +36,7 @@ impl<C: Context> Texture3D<C> {
     }
 
     fn new_with_data<T: TextureDataType>(
-        context: &C,
+        context: &Context,
         cpu_texture: &CpuTexture3D,
         data: &[T],
     ) -> Self {
@@ -62,7 +62,7 @@ impl<C: Context> Texture3D<C> {
     /// **Note:** Mip maps will not be generated for RGB16F and RGB32F format, even if `mip_map_filter` is specified.
     ///
     pub fn new_empty<T: TextureDataType>(
-        context: &C,
+        context: &Context,
         width: u32,
         height: u32,
         depth: u32,
@@ -144,7 +144,11 @@ impl<C: Context> Texture3D<C> {
             }
         }
     }
-    pub(in crate::core) fn use_as_uniform(&self, location: &C::UniformLocation, unit: u32) {
+    pub(in crate::core) fn use_as_uniform(
+        &self,
+        location: &crate::context::UniformLocation,
+        unit: u32,
+    ) {
         unsafe {
             self.context
                 .use_texture(location, unit, TextureTarget::Texture3D, &self.id);
@@ -165,7 +169,7 @@ impl<C: Context> Texture3D<C> {
     /// data in the callback; the size and format of the transferred data is not checked.
     ///
     pub unsafe fn new_unchecked<T: TextureDataType>(
-        context: &C,
+        context: &Context,
         width: u32,
         height: u32,
         depth: u32,
@@ -215,7 +219,7 @@ impl<C: Context> Texture3D<C> {
     }
 }
 
-impl<C: Context> Drop for Texture3D<C> {
+impl Drop for Texture3D {
     fn drop(&mut self) {
         self.context.delete_texture(&self.id);
     }

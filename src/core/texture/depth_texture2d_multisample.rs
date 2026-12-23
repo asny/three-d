@@ -1,16 +1,16 @@
 use crate::core::texture::*;
 
-pub struct DepthTexture2DMultisample<C: Context> {
-    context: C,
-    id: C::Renderbuffer,
+pub struct DepthTexture2DMultisample {
+    context: Context,
+    id: crate::context::Renderbuffer,
     width: u32,
     height: u32,
     number_of_samples: u32,
 }
 
-impl<C: Context> DepthTexture2DMultisample<C> {
+impl DepthTexture2DMultisample {
     pub fn new<T: DepthTextureDataType>(
-        context: &C,
+        context: &Context,
         width: u32,
         height: u32,
         number_of_samples: u32,
@@ -46,14 +46,14 @@ impl<C: Context> DepthTexture2DMultisample<C> {
         self.number_of_samples
     }
 
-    pub(in crate::core) fn as_depth_attachment(&self) -> FramebufferAttachment<'_, C> {
+    pub(in crate::core) fn as_depth_attachment(&self) -> FramebufferAttachment<'_> {
         FramebufferAttachment::Renderbuffer {
             renderbuffer: &self.id,
         }
     }
 }
 
-impl<C: Context> Drop for DepthTexture2DMultisample<C> {
+impl Drop for DepthTexture2DMultisample {
     fn drop(&mut self) {
         self.context.delete_renderbuffer(&self.id);
     }

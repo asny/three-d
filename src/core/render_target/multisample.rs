@@ -9,20 +9,20 @@ use crate::core::*;
 ///
 /// Also see [ColorTargetMultisample] and [DepthTargetMultisample].
 ///
-pub struct RenderTargetMultisample<Ctx: Context, C: TextureDataType, D: DepthTextureDataType> {
-    pub(crate) context: Ctx,
-    color: Texture2DMultisample<Ctx>,
-    depth: DepthTexture2DMultisample<Ctx>,
+pub struct RenderTargetMultisample<C: TextureDataType, D: DepthTextureDataType> {
+    pub(crate) context: Context,
+    color: Texture2DMultisample,
+    depth: DepthTexture2DMultisample,
     _c: std::marker::PhantomData<C>,
     _d: std::marker::PhantomData<D>,
 }
 
-impl<Ctx: Context, C: TextureDataType, D: DepthTextureDataType> RenderTargetMultisample<Ctx, C, D> {
+impl<C: TextureDataType, D: DepthTextureDataType> RenderTargetMultisample<C, D> {
     ///
     /// Constructs a new multisample render target with the given dimensions and number of samples.
     /// The number of samples must be larger than 0, less than or equal to the maximum number of samples supported by the hardware and power of two.
     ///
-    pub fn new(context: &Ctx, width: u32, height: u32, number_of_samples: u32) -> Self {
+    pub fn new(context: &Context, width: u32, height: u32, number_of_samples: u32) -> Self {
         #[cfg(debug_assertions)]
         super::multisample_sanity_check(context, number_of_samples);
         Self {
@@ -88,7 +88,7 @@ impl<Ctx: Context, C: TextureDataType, D: DepthTextureDataType> RenderTargetMult
         self.color.number_of_samples()
     }
 
-    pub(super) fn as_render_target(&self) -> RenderTarget<'_, Ctx> {
+    pub(super) fn as_render_target(&self) -> RenderTarget<'_> {
         RenderTarget::new(
             ColorTarget::new_texture_2d_multisample(&self.context, &self.color),
             DepthTarget::new_texture_2d_multisample(&self.context, &self.depth),
@@ -99,7 +99,7 @@ impl<Ctx: Context, C: TextureDataType, D: DepthTextureDataType> RenderTargetMult
     /// Resolves the color of the multisample render target into the given non-multisample color target.
     /// The target must have the same width, height and [TextureDataType] as the color part of this target.
     ///
-    pub fn resolve_color_to(&self, target: &ColorTarget<'_, Ctx>) {
+    pub fn resolve_color_to(&self, target: &ColorTarget<'_>) {
         ColorTarget::new_texture_2d_multisample(&self.context, &self.color)
             .as_render_target()
             .blit_to(&target.as_render_target());
@@ -109,7 +109,7 @@ impl<Ctx: Context, C: TextureDataType, D: DepthTextureDataType> RenderTargetMult
     /// Resolves the depth of the multisample render target into the given non-multisample depth target.
     /// The target must have the same width, height and [DepthTextureDataType] as the depth part of this target.
     ///
-    pub fn resolve_depth_to(&self, target: &DepthTarget<'_, Ctx>) {
+    pub fn resolve_depth_to(&self, target: &DepthTarget<'_>) {
         DepthTarget::new_texture_2d_multisample(&self.context, &self.depth)
             .as_render_target()
             .blit_to(&target.as_render_target());
@@ -120,7 +120,7 @@ impl<Ctx: Context, C: TextureDataType, D: DepthTextureDataType> RenderTargetMult
     /// The target must have the same width, height, [TextureDataType] and [DepthTextureDataType] as this target.
     /// If the given render target is the screen render target, it must be non-multisampled or have the same number of samples as this target.
     ///
-    pub fn resolve_to(&self, target: &RenderTarget<'_, Ctx>) {
+    pub fn resolve_to(&self, target: &RenderTarget<'_>) {
         self.as_render_target().blit_to(target);
     }
 
@@ -128,7 +128,7 @@ impl<Ctx: Context, C: TextureDataType, D: DepthTextureDataType> RenderTargetMult
     /// Resolves the color of the multisample render target to a default non-multisample [Texture2D].
     /// Use [RenderTargetMultisample::resolve_color_to] to resolve to a custom non-multisample texture.
     ///
-    pub fn resolve_color(&self) -> Texture2D<Ctx> {
+    pub fn resolve_color(&self) -> Texture2D {
         let color_texture = Texture2D::new_empty::<C>(
             &self.context,
             self.color.width(),
@@ -147,7 +147,7 @@ impl<Ctx: Context, C: TextureDataType, D: DepthTextureDataType> RenderTargetMult
     /// Resolves the depth of the multisample render target to a default non-multisample [DepthTexture2D].
     /// Use [RenderTargetMultisample::resolve_depth_to] to resolve to a custom non-multisample texture.
     ///
-    pub fn resolve_depth(&self) -> DepthTexture2D<Ctx> {
+    pub fn resolve_depth(&self) -> DepthTexture2D {
         let depth_texture = DepthTexture2D::new::<D>(
             &self.context,
             self.width(),
@@ -163,7 +163,7 @@ impl<Ctx: Context, C: TextureDataType, D: DepthTextureDataType> RenderTargetMult
     /// Resolves the multisample render target to default non-multisample [Texture2D] and [DepthTexture2D].
     /// Use [RenderTargetMultisample::resolve_to] to resolve to custom non-multisample textures.
     ///
-    pub fn resolve(&self) -> (Texture2D<Ctx>, DepthTexture2D<Ctx>) {
+    pub fn resolve(&self) -> (Texture2D, DepthTexture2D) {
         let color_texture = Texture2D::new_empty::<C>(
             &self.context,
             self.color.width(),

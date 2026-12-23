@@ -9,17 +9,17 @@ use super::*;
 /// **Note:** [DepthTest] is disabled if not also writing to a [DepthTarget].
 ///
 #[derive(Clone)]
-pub struct ColorTarget<'a, C: Context> {
-    pub(crate) context: C,
+pub struct ColorTarget<'a> {
+    pub(crate) context: Context,
     mip_level: Option<u32>,
-    target: Option<ColorTexture<'a, C>>,
-    multisample_target: Option<&'a Texture2DMultisample<C>>,
+    target: Option<ColorTexture<'a>>,
+    multisample_target: Option<&'a Texture2DMultisample>,
 }
 
-impl<'a, C: Context> ColorTarget<'a, C> {
+impl<'a> ColorTarget<'a> {
     pub(in crate::core) fn new_texture2d(
-        context: &C,
-        texture: &'a Texture2D<C>,
+        context: &Context,
+        texture: &'a Texture2D,
         mip_level: Option<u32>,
     ) -> Self {
         ColorTarget {
@@ -31,8 +31,8 @@ impl<'a, C: Context> ColorTarget<'a, C> {
     }
 
     pub(in crate::core) fn new_texture_cube_map(
-        context: &C,
-        texture: &'a TextureCubeMap<C>,
+        context: &Context,
+        texture: &'a TextureCubeMap,
         sides: &'a [CubeMapSide],
         mip_level: Option<u32>,
     ) -> Self {
@@ -45,8 +45,8 @@ impl<'a, C: Context> ColorTarget<'a, C> {
     }
 
     pub(in crate::core) fn new_texture_2d_array(
-        context: &C,
-        texture: &'a Texture2DArray<C>,
+        context: &Context,
+        texture: &'a Texture2DArray,
         layers: &'a [u32],
         mip_level: Option<u32>,
     ) -> Self {
@@ -59,8 +59,8 @@ impl<'a, C: Context> ColorTarget<'a, C> {
     }
 
     pub(in crate::core) fn new_texture_2d_multisample(
-        context: &C,
-        texture: &'a Texture2DMultisample<C>,
+        context: &Context,
+        texture: &'a Texture2DMultisample,
     ) -> Self {
         ColorTarget {
             context: context.clone(),
@@ -186,7 +186,7 @@ impl<'a, C: Context> ColorTarget<'a, C> {
         }
     }
 
-    pub(super) fn as_render_target(&self) -> RenderTarget<'a, C> {
+    pub(super) fn as_render_target(&self) -> RenderTarget<'a> {
         RenderTarget::new_color(self.clone())
     }
 
@@ -212,7 +212,7 @@ impl<'a, C: Context> ColorTarget<'a, C> {
         }
     }
 
-    pub(super) fn color_attachments(&self) -> Vec<FramebufferAttachment<'a, C>> {
+    pub(super) fn color_attachments(&self) -> Vec<FramebufferAttachment<'a>> {
         let mip_level = self.mip_level.unwrap_or(0);
         if let Some(target) = self.target {
             match target {

@@ -3,22 +3,22 @@ use crate::core::texture::*;
 ///
 /// A 2D texture, basically an image that is transferred to the GPU.
 ///
-pub struct Texture2D<C: Context> {
-    context: C,
-    id: C::Texture,
+pub struct Texture2D {
+    context: Context,
+    id: crate::context::Texture,
     width: u32,
     height: u32,
     number_of_mip_maps: u32,
     data_byte_size: usize,
 }
 
-impl<C: Context> Texture2D<C> {
+impl Texture2D {
     ///
     /// Construcs a new texture with the given data.
     ///
     /// **Note:** Mip maps will not be generated for RGB16F and RGB32F format, even if `mip_map_filter` is specified.
     ///
-    pub fn new(context: &C, cpu_texture: &CpuTexture) -> Self {
+    pub fn new(context: &Context, cpu_texture: &CpuTexture) -> Self {
         match cpu_texture.data {
             TextureData::RU8(ref data) => Self::new_with_data(context, cpu_texture, data),
             TextureData::RgU8(ref data) => Self::new_with_data(context, cpu_texture, data),
@@ -36,7 +36,7 @@ impl<C: Context> Texture2D<C> {
     }
 
     fn new_with_data<T: TextureDataType>(
-        context: &C,
+        context: &Context,
         cpu_texture: &CpuTexture,
         data: &[T],
     ) -> Self {
@@ -62,7 +62,7 @@ impl<C: Context> Texture2D<C> {
     /// **Note:** Mip maps will not be generated for RGB16F and RGB32F format, even if `mip_map_filter` is specified.
     ///
     pub fn new_empty<T: TextureDataType>(
-        context: &C,
+        context: &Context,
         width: u32,
         height: u32,
         min_filter: Interpolation,
@@ -115,7 +115,7 @@ impl<C: Context> Texture2D<C> {
     ///
     /// **Note:** [DepthTest] is disabled if not also writing to a depth texture.
     ///
-    pub fn as_color_target(&self, mip_level: Option<u32>) -> ColorTarget<'_, C> {
+    pub fn as_color_target(&self, mip_level: Option<u32>) -> ColorTarget<'_> {
         ColorTarget::new_texture2d(&self.context, self, mip_level)
     }
 
@@ -143,17 +143,18 @@ impl<C: Context> Texture2D<C> {
         }
     }
 
-    pub(in crate::core) fn as_color_attachment(
-        &self,
-        mip_level: u32,
-    ) -> FramebufferAttachment<'_, C> {
+    pub(in crate::core) fn as_color_attachment(&self, mip_level: u32) -> FramebufferAttachment<'_> {
         FramebufferAttachment::Texture {
             texture_target: TextureTarget::Texture2D,
             texture: &self.id,
             level: mip_level,
         }
     }
-    pub(in crate::core) fn use_as_uniform(&self, location: &C::UniformLocation, unit: u32) {
+    pub(in crate::core) fn use_as_uniform(
+        &self,
+        location: &crate::context::UniformLocation,
+        unit: u32,
+    ) {
         unsafe {
             self.context
                 .use_texture(location, unit, TextureTarget::Texture2D, &self.id);
@@ -174,7 +175,7 @@ impl<C: Context> Texture2D<C> {
     /// data in the callback; the size and format of the transferred data is not checked.
     ///
     pub unsafe fn new_unchecked<T: TextureDataType>(
-        context: &C,
+        context: &Context,
         width: u32,
         height: u32,
         min_filter: Interpolation,
@@ -214,7 +215,7 @@ impl<C: Context> Texture2D<C> {
     }
 }
 
-impl<C: Context> Drop for Texture2D<C> {
+impl Drop for Texture2D {
     fn drop(&mut self) {
         self.context.delete_texture(&self.id);
     }

@@ -1,16 +1,16 @@
 use crate::core::texture::*;
 
-pub struct Texture2DMultisample<C: Context> {
-    context: C,
-    id: C::Renderbuffer,
+pub struct Texture2DMultisample {
+    context: Context,
+    id: crate::context::Renderbuffer,
     width: u32,
     height: u32,
     number_of_samples: u32,
 }
 
-impl<C: Context> Texture2DMultisample<C> {
+impl Texture2DMultisample {
     pub fn new<T: TextureDataType>(
-        context: &C,
+        context: &Context,
         width: u32,
         height: u32,
         number_of_samples: u32,
@@ -45,14 +45,14 @@ impl<C: Context> Texture2DMultisample<C> {
         self.number_of_samples
     }
 
-    pub(in crate::core) fn as_color_attachment(&self) -> FramebufferAttachment<'_, C> {
+    pub(in crate::core) fn as_color_attachment(&self) -> FramebufferAttachment<'_> {
         FramebufferAttachment::Renderbuffer {
             renderbuffer: &self.id,
         }
     }
 }
 
-impl<C: Context> Drop for Texture2DMultisample<C> {
+impl Drop for Texture2DMultisample {
     fn drop(&mut self) {
         self.context.delete_renderbuffer(&self.id);
     }

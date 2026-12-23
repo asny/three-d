@@ -131,30 +131,24 @@ impl DepthTextureDataType for f32 {
 ///
 /// A reference to some type of texture containing colors.
 ///
+#[derive(Clone, Copy)]
 #[allow(missing_docs)]
-pub enum ColorTexture<'a, C: Context> {
+pub enum ColorTexture<'a> {
     /// A single 2D texture.
-    Single(&'a Texture2D<C>),
+    Single(&'a Texture2D),
     /// An array of 2D textures and a set of indices into the array.
     Array {
-        texture: &'a Texture2DArray<C>,
+        texture: &'a Texture2DArray,
         layers: &'a [u32],
     },
     /// A cube map texture and a set of [CubeMapSide]s indicating the sides to use.
     CubeMap {
-        texture: &'a TextureCubeMap<C>,
+        texture: &'a TextureCubeMap,
         sides: &'a [CubeMapSide],
     },
 }
 
-impl<C: Context> Clone for ColorTexture<'_, C> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-impl<C: Context> Copy for ColorTexture<'_, C> {}
-
-impl<C: Context> ColorTexture<'_, C> {
+impl ColorTexture<'_> {
     ///
     /// Returns the width of the color texture in texels.
     ///
@@ -221,7 +215,7 @@ impl<C: Context> ColorTexture<'_, C> {
     ///
     /// Sends the uniform data needed for this texture to the fragment shader.
     ///
-    pub fn use_uniforms(&self, program: &Program<C>) {
+    pub fn use_uniforms(&self, program: &Program) {
         match self {
             Self::Single(texture) => program.use_texture("colorMap", texture),
             Self::Array { texture, layers } => {
@@ -241,30 +235,24 @@ impl<C: Context> ColorTexture<'_, C> {
 ///
 /// A reference to some type of texture containing depths.
 ///
+#[derive(Clone, Copy)]
 #[allow(missing_docs)]
-pub enum DepthTexture<'a, C: Context> {
+pub enum DepthTexture<'a> {
     /// A single 2D texture.
-    Single(&'a DepthTexture2D<C>),
+    Single(&'a DepthTexture2D),
     /// An array of 2D textures and an index into the array.
     Array {
-        texture: &'a DepthTexture2DArray<C>,
+        texture: &'a DepthTexture2DArray,
         layer: u32,
     },
     /// A cube map texture and a [CubeMapSide] indicating the side to use.
     CubeMap {
-        texture: &'a DepthTextureCubeMap<C>,
+        texture: &'a DepthTextureCubeMap,
         side: CubeMapSide,
     },
 }
 
-impl<C: Context> Clone for DepthTexture<'_, C> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-impl<C: Context> Copy for DepthTexture<'_, C> {}
-
-impl<C: Context> DepthTexture<'_, C> {
+impl DepthTexture<'_> {
     ///
     /// Returns the width of the depth texture in texels.
     ///
@@ -328,7 +316,7 @@ impl<C: Context> DepthTexture<'_, C> {
     ///
     /// Sends the uniform data needed for this texture to the fragment shader.
     ///
-    pub fn use_uniforms(&self, program: &Program<C>) {
+    pub fn use_uniforms(&self, program: &Program) {
         match self {
             Self::Single(texture) => program.use_depth_texture("depthMap", texture),
             Self::Array { texture, layer } => {

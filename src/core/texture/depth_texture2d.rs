@@ -3,19 +3,19 @@ use crate::core::texture::*;
 ///
 /// A 2D depth texture that can be rendered into and read from. See also [RenderTarget] and [DepthTarget].
 ///
-pub struct DepthTexture2D<C: Context> {
-    context: C,
-    id: C::Texture,
+pub struct DepthTexture2D {
+    context: Context,
+    id: crate::context::Texture,
     width: u32,
     height: u32,
 }
 
-impl<C: Context> DepthTexture2D<C> {
+impl DepthTexture2D {
     ///
     /// Constructs a new 2D depth texture.
     ///
     pub fn new<T: DepthTextureDataType>(
-        context: &C,
+        context: &Context,
         width: u32,
         height: u32,
         wrap_s: Wrapping,
@@ -40,7 +40,7 @@ impl<C: Context> DepthTexture2D<C> {
     /// Returns a [DepthTarget] which can be used to clear, write to and read from this texture.
     /// Combine this together with a [ColorTarget] with [RenderTarget::new] to be able to write to both a depth and color target at the same time.
     ///
-    pub fn as_depth_target(&self) -> DepthTarget<'_, C> {
+    pub fn as_depth_target(&self) -> DepthTarget<'_> {
         DepthTarget::new_texture2d(&self.context, self)
     }
 
@@ -54,7 +54,7 @@ impl<C: Context> DepthTexture2D<C> {
         self.height
     }
 
-    pub(in crate::core) fn as_depth_attachment(&self) -> FramebufferAttachment<'_, C> {
+    pub(in crate::core) fn as_depth_attachment(&self) -> FramebufferAttachment<'_> {
         FramebufferAttachment::Texture {
             texture_target: TextureTarget::Texture2D,
             texture: &self.id,
@@ -62,7 +62,11 @@ impl<C: Context> DepthTexture2D<C> {
         }
     }
 
-    pub(in crate::core) fn use_as_uniform(&self, location: &C::UniformLocation, unit: u32) {
+    pub(in crate::core) fn use_as_uniform(
+        &self,
+        location: &crate::context::UniformLocation,
+        unit: u32,
+    ) {
         unsafe {
             self.context
                 .use_texture(location, unit, TextureTarget::Texture2D, &self.id);
@@ -70,7 +74,7 @@ impl<C: Context> DepthTexture2D<C> {
     }
 }
 
-impl<C: Context> Drop for DepthTexture2D<C> {
+impl Drop for DepthTexture2D {
     fn drop(&mut self) {
         self.context.delete_texture(&self.id);
     }

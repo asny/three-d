@@ -3,20 +3,20 @@ use crate::core::texture::*;
 ///
 /// An array of 2D depth textures that can be rendered into and read from. See also [RenderTarget] and [DepthTarget].
 ///
-pub struct DepthTexture2DArray<C: Context> {
-    context: C,
-    id: C::Texture,
+pub struct DepthTexture2DArray {
+    context: Context,
+    id: crate::context::Texture,
     width: u32,
     height: u32,
     depth: u32,
 }
 
-impl<C: Context> DepthTexture2DArray<C> {
+impl DepthTexture2DArray {
     ///
     /// Creates a new array of depth textures.
     ///
     pub fn new<T: DepthTextureDataType>(
-        context: &C,
+        context: &Context,
         width: u32,
         height: u32,
         depth: u32,
@@ -44,7 +44,7 @@ impl<C: Context> DepthTexture2DArray<C> {
     /// Returns a [DepthTarget] which can be used to clear, write to and read from the given layer of this texture.
     /// Combine this together with a [ColorTarget] with [RenderTarget::new] to be able to write to both a depth and color target at the same time.
     ///
-    pub fn as_depth_target(&self, layer: u32) -> DepthTarget<'_, C> {
+    pub fn as_depth_target(&self, layer: u32) -> DepthTarget<'_> {
         DepthTarget::new_texture_2d_array(&self.context, self, layer)
     }
 
@@ -63,7 +63,7 @@ impl<C: Context> DepthTexture2DArray<C> {
         self.depth
     }
 
-    pub(in crate::core) fn as_depth_attachment(&self, layer: u32) -> FramebufferAttachment<'_, C> {
+    pub(in crate::core) fn as_depth_attachment(&self, layer: u32) -> FramebufferAttachment<'_> {
         FramebufferAttachment::TextureLayer {
             texture: &self.id,
             level: 0,
@@ -71,7 +71,11 @@ impl<C: Context> DepthTexture2DArray<C> {
         }
     }
 
-    pub(in crate::core) fn use_as_uniform(&self, location: &C::UniformLocation, unit: u32) {
+    pub(in crate::core) fn use_as_uniform(
+        &self,
+        location: &crate::context::UniformLocation,
+        unit: u32,
+    ) {
         unsafe {
             self.context
                 .use_texture(location, unit, TextureTarget::Texture2DArray, &self.id);
@@ -79,7 +83,7 @@ impl<C: Context> DepthTexture2DArray<C> {
     }
 }
 
-impl<C: Context> Drop for DepthTexture2DArray<C> {
+impl Drop for DepthTexture2DArray {
     fn drop(&mut self) {
         self.context.delete_texture(&self.id);
     }
