@@ -1339,117 +1339,25 @@ impl WgpuContext {
         );
     }
 
-    pub(super) unsafe fn uniform_1_u32_slice(
-        &self,
-        location: Option<&WgpuUniformLocation>,
-        v: &[u32],
-    ) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-    pub(super) unsafe fn uniform_2_u32_slice(
-        &self,
-        location: Option<&WgpuUniformLocation>,
-        v: &[u32],
-    ) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-    pub(super) unsafe fn uniform_3_u32_slice(
-        &self,
-        location: Option<&WgpuUniformLocation>,
-        v: &[u32],
-    ) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-    pub(super) unsafe fn uniform_4_u32_slice(
-        &self,
-        location: Option<&WgpuUniformLocation>,
-        v: &[u32],
-    ) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-
-    pub(super) unsafe fn uniform_1_i32_slice(
-        &self,
-        location: Option<&WgpuUniformLocation>,
-        v: &[i32],
-    ) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-    pub(super) unsafe fn uniform_2_i32_slice(
-        &self,
-        location: Option<&WgpuUniformLocation>,
-        v: &[i32],
-    ) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-    pub(super) unsafe fn uniform_3_i32_slice(
-        &self,
-        location: Option<&WgpuUniformLocation>,
-        v: &[i32],
-    ) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-    pub(super) unsafe fn uniform_4_i32_slice(
-        &self,
-        location: Option<&WgpuUniformLocation>,
-        v: &[i32],
-    ) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-
-    pub(super) unsafe fn uniform_1_f32_slice(
-        &self,
-        location: Option<&WgpuUniformLocation>,
-        v: &[f32],
-    ) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-    pub(super) unsafe fn uniform_2_f32_slice(
-        &self,
-        location: Option<&WgpuUniformLocation>,
-        v: &[f32],
-    ) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-    pub(super) unsafe fn uniform_3_f32_slice(
-        &self,
-        location: Option<&WgpuUniformLocation>,
-        v: &[f32],
-    ) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-    pub(super) unsafe fn uniform_4_f32_slice(
-        &self,
-        location: Option<&WgpuUniformLocation>,
-        v: &[f32],
-    ) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-
-    pub(super) unsafe fn uniform_matrix_2_f32_slice(
-        &self,
-        location: Option<&WgpuUniformLocation>,
-        _transpose: bool,
-        v: &[f32],
-    ) {
-        // three-d sends column-major matrices with `transpose == false`, matching std140/wgpu.
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-    pub(super) unsafe fn uniform_matrix_3_f32_slice(
-        &self,
-        location: Option<&WgpuUniformLocation>,
-        _transpose: bool,
-        v: &[f32],
-    ) {
-        self.set_uniform_bytes(location, slice_bytes(v));
-    }
-    pub(super) unsafe fn uniform_matrix_4_f32_slice(
-        &self,
-        location: Option<&WgpuUniformLocation>,
-        _transpose: bool,
-        v: &[f32],
-    ) {
-        self.set_uniform_bytes(location, slice_bytes(v));
+    pub(super) unsafe fn use_uniform(&self, location: &WgpuUniformLocation, data: UniformData<'_>) {
+        let bytes = match data {
+            UniformData::UInt(v)
+            | UniformData::UVec2(v)
+            | UniformData::UVec3(v)
+            | UniformData::UVec4(v) => slice_bytes(v),
+            UniformData::Int(v)
+            | UniformData::IVec2(v)
+            | UniformData::IVec3(v)
+            | UniformData::IVec4(v) => slice_bytes(v),
+            UniformData::Float(v)
+            | UniformData::Vec2(v)
+            | UniformData::Vec3(v)
+            | UniformData::Vec4(v)
+            | UniformData::Mat2(v)
+            | UniformData::Mat3(v)
+            | UniformData::Mat4(v) => slice_bytes(v),
+        };
+        self.set_uniform_bytes(location, bytes);
     }
 
     pub(super) fn set_scissor(&self, scissor_box: ScissorBox) {
@@ -1950,10 +1858,10 @@ impl WgpuContext {
 
     /// Writes uniform bytes into the appropriate `_Globals` staging buffer. Samplers never reach
     /// here: they are bound via [Context::use_texture], not as loose integer uniforms.
-    fn set_uniform_bytes(&self, location: Option<&WgpuUniformLocation>, bytes: &[u8]) {
+    fn set_uniform_bytes(&self, location: &WgpuUniformLocation, bytes: &[u8]) {
         let mut state = self.draw_state.write().unwrap();
         match location {
-            Some(WgpuUniformLocation::Block { binding, offset }) => {
+            WgpuUniformLocation::Block { binding, offset } => {
                 if let Some(buffer) = state.globals.get_mut(binding) {
                     let start = *offset as usize;
                     let end = (start + bytes.len()).min(buffer.len());
@@ -1962,7 +1870,7 @@ impl WgpuContext {
                     }
                 }
             }
-            Some(WgpuUniformLocation::Sampler { .. }) | None => {}
+            WgpuUniformLocation::Sampler { .. } => {}
         }
     }
 
@@ -2339,19 +2247,22 @@ void main() {
             let identity: [f32; 16] = [
                 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
             ];
-            context.uniform_matrix_4_f32_slice(
-                compiled.uniforms.get("viewProjection"),
-                false,
-                &identity,
+            context.use_uniform(
+                &compiled.uniforms["viewProjection"],
+                UniformData::Mat4(&identity),
             );
-            context.uniform_matrix_4_f32_slice(
-                compiled.uniforms.get("modelMatrix"),
-                false,
-                &identity,
+            context.use_uniform(
+                &compiled.uniforms["modelMatrix"],
+                UniformData::Mat4(&identity),
             );
-            context
-                .uniform_4_f32_slice(compiled.uniforms.get("surfaceColor"), &[1.0, 0.5, 0.2, 1.0]);
-            context.uniform_1_u32_slice(compiled.uniforms.get("ColorMappingType"), &[1]);
+            context.use_uniform(
+                &compiled.uniforms["surfaceColor"],
+                UniformData::Vec4(&[1.0, 0.5, 0.2, 1.0]),
+            );
+            context.use_uniform(
+                &compiled.uniforms["ColorMappingType"],
+                UniformData::UInt(&[1]),
+            );
 
             context.set_viewport(Viewport::new_at_origo(16, 16));
             context.set_render_states(RenderStates::default());
@@ -2437,19 +2348,22 @@ void main() {
             let identity: [f32; 16] = [
                 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
             ];
-            context.uniform_matrix_4_f32_slice(
-                compiled.uniforms.get("viewProjection"),
-                false,
-                &identity,
+            context.use_uniform(
+                &compiled.uniforms["viewProjection"],
+                UniformData::Mat4(&identity),
             );
-            context.uniform_matrix_4_f32_slice(
-                compiled.uniforms.get("modelMatrix"),
-                false,
-                &identity,
+            context.use_uniform(
+                &compiled.uniforms["modelMatrix"],
+                UniformData::Mat4(&identity),
             );
-            context
-                .uniform_4_f32_slice(compiled.uniforms.get("surfaceColor"), &[1.0, 0.5, 0.2, 1.0]);
-            context.uniform_1_u32_slice(compiled.uniforms.get("ColorMappingType"), &[1]);
+            context.use_uniform(
+                &compiled.uniforms["surfaceColor"],
+                UniformData::Vec4(&[1.0, 0.5, 0.2, 1.0]),
+            );
+            context.use_uniform(
+                &compiled.uniforms["ColorMappingType"],
+                UniformData::UInt(&[1]),
+            );
             context.set_viewport(Viewport::new_at_origo(SIZE, SIZE));
             context.set_render_states(RenderStates::default());
             context.draw_arrays(Primitive::Triangles, 0, 3);

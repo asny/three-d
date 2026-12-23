@@ -266,6 +266,30 @@ pub enum FramebufferAttachment<'a> {
     },
 }
 
+///
+/// The values of a uniform variable. Each variant holds the values of one or, for an array uniform, several
+/// variables of the given GLSL type, tightly packed. Matrices are in column-major order.
+///
+#[allow(missing_docs)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum UniformData<'a> {
+    UInt(&'a [u32]),
+    UVec2(&'a [u32]),
+    UVec3(&'a [u32]),
+    UVec4(&'a [u32]),
+    Int(&'a [i32]),
+    IVec2(&'a [i32]),
+    IVec3(&'a [i32]),
+    IVec4(&'a [i32]),
+    Float(&'a [f32]),
+    Vec2(&'a [f32]),
+    Vec3(&'a [f32]),
+    Vec4(&'a [f32]),
+    Mat2(&'a [f32]),
+    Mat3(&'a [f32]),
+    Mat4(&'a [f32]),
+}
+
 macro_rules! handle {
     ($(#[$doc:meta])* $name:ident, $glow:ty, $wgpu:ty) => {
         $(#[$doc])*
@@ -1169,173 +1193,13 @@ impl Context {
         }
     }
 
-    // ------------------------------------------------------------------
-    // Uniforms
-    // ------------------------------------------------------------------
-
-    /// Sets a `u32` uniform (length 1).
-    pub unsafe fn uniform_1_u32_slice(&self, location: Option<&UniformLocation>, v: &[u32]) {
+    /// Sets the uniform at the given location in the current program.
+    pub unsafe fn use_uniform(&self, location: &UniformLocation, data: UniformData<'_>) {
         match self {
             #[cfg(feature = "glow")]
-            Self::Glow(context) => context.uniform_1_u32_slice(location.map(|h| h.glow()), v),
+            Self::Glow(context) => context.use_uniform(location.glow(), data),
             #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.uniform_1_u32_slice(location.map(|h| h.wgpu()), v),
-        }
-    }
-    /// Sets a `uvec2` uniform.
-    pub unsafe fn uniform_2_u32_slice(&self, location: Option<&UniformLocation>, v: &[u32]) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.uniform_2_u32_slice(location.map(|h| h.glow()), v),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.uniform_2_u32_slice(location.map(|h| h.wgpu()), v),
-        }
-    }
-    /// Sets a `uvec3` uniform.
-    pub unsafe fn uniform_3_u32_slice(&self, location: Option<&UniformLocation>, v: &[u32]) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.uniform_3_u32_slice(location.map(|h| h.glow()), v),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.uniform_3_u32_slice(location.map(|h| h.wgpu()), v),
-        }
-    }
-    /// Sets a `uvec4` uniform.
-    pub unsafe fn uniform_4_u32_slice(&self, location: Option<&UniformLocation>, v: &[u32]) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.uniform_4_u32_slice(location.map(|h| h.glow()), v),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.uniform_4_u32_slice(location.map(|h| h.wgpu()), v),
-        }
-    }
-
-    /// Sets an `i32` uniform (length 1).
-    pub unsafe fn uniform_1_i32_slice(&self, location: Option<&UniformLocation>, v: &[i32]) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.uniform_1_i32_slice(location.map(|h| h.glow()), v),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.uniform_1_i32_slice(location.map(|h| h.wgpu()), v),
-        }
-    }
-    /// Sets an `ivec2` uniform.
-    pub unsafe fn uniform_2_i32_slice(&self, location: Option<&UniformLocation>, v: &[i32]) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.uniform_2_i32_slice(location.map(|h| h.glow()), v),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.uniform_2_i32_slice(location.map(|h| h.wgpu()), v),
-        }
-    }
-    /// Sets an `ivec3` uniform.
-    pub unsafe fn uniform_3_i32_slice(&self, location: Option<&UniformLocation>, v: &[i32]) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.uniform_3_i32_slice(location.map(|h| h.glow()), v),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.uniform_3_i32_slice(location.map(|h| h.wgpu()), v),
-        }
-    }
-    /// Sets an `ivec4` uniform.
-    pub unsafe fn uniform_4_i32_slice(&self, location: Option<&UniformLocation>, v: &[i32]) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.uniform_4_i32_slice(location.map(|h| h.glow()), v),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.uniform_4_i32_slice(location.map(|h| h.wgpu()), v),
-        }
-    }
-
-    /// Sets an `f32` uniform (length 1).
-    pub unsafe fn uniform_1_f32_slice(&self, location: Option<&UniformLocation>, v: &[f32]) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.uniform_1_f32_slice(location.map(|h| h.glow()), v),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.uniform_1_f32_slice(location.map(|h| h.wgpu()), v),
-        }
-    }
-    /// Sets a `vec2` uniform.
-    pub unsafe fn uniform_2_f32_slice(&self, location: Option<&UniformLocation>, v: &[f32]) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.uniform_2_f32_slice(location.map(|h| h.glow()), v),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.uniform_2_f32_slice(location.map(|h| h.wgpu()), v),
-        }
-    }
-    /// Sets a `vec3` uniform.
-    pub unsafe fn uniform_3_f32_slice(&self, location: Option<&UniformLocation>, v: &[f32]) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.uniform_3_f32_slice(location.map(|h| h.glow()), v),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.uniform_3_f32_slice(location.map(|h| h.wgpu()), v),
-        }
-    }
-    /// Sets a `vec4` uniform.
-    pub unsafe fn uniform_4_f32_slice(&self, location: Option<&UniformLocation>, v: &[f32]) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => context.uniform_4_f32_slice(location.map(|h| h.glow()), v),
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => context.uniform_4_f32_slice(location.map(|h| h.wgpu()), v),
-        }
-    }
-
-    /// Sets a `mat2` uniform.
-    pub unsafe fn uniform_matrix_2_f32_slice(
-        &self,
-        location: Option<&UniformLocation>,
-        transpose: bool,
-        v: &[f32],
-    ) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => {
-                context.uniform_matrix_2_f32_slice(location.map(|h| h.glow()), transpose, v)
-            }
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => {
-                context.uniform_matrix_2_f32_slice(location.map(|h| h.wgpu()), transpose, v)
-            }
-        }
-    }
-    /// Sets a `mat3` uniform.
-    pub unsafe fn uniform_matrix_3_f32_slice(
-        &self,
-        location: Option<&UniformLocation>,
-        transpose: bool,
-        v: &[f32],
-    ) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => {
-                context.uniform_matrix_3_f32_slice(location.map(|h| h.glow()), transpose, v)
-            }
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => {
-                context.uniform_matrix_3_f32_slice(location.map(|h| h.wgpu()), transpose, v)
-            }
-        }
-    }
-    /// Sets a `mat4` uniform.
-    pub unsafe fn uniform_matrix_4_f32_slice(
-        &self,
-        location: Option<&UniformLocation>,
-        transpose: bool,
-        v: &[f32],
-    ) {
-        match self {
-            #[cfg(feature = "glow")]
-            Self::Glow(context) => {
-                context.uniform_matrix_4_f32_slice(location.map(|h| h.glow()), transpose, v)
-            }
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(context) => {
-                context.uniform_matrix_4_f32_slice(location.map(|h| h.wgpu()), transpose, v)
-            }
+            Self::Wgpu(context) => context.use_uniform(location.wgpu(), data),
         }
     }
 

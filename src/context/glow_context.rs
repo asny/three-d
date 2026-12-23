@@ -1040,119 +1040,29 @@ impl GlowContext {
         );
     }
 
-    pub(super) unsafe fn uniform_1_u32_slice(
+    pub(super) unsafe fn use_uniform(
         &self,
-        location: Option<&glow::UniformLocation>,
-        v: &[u32],
+        location: &glow::UniformLocation,
+        data: UniformData<'_>,
     ) {
-        self.context.uniform_1_u32_slice(location, v);
-    }
-    pub(super) unsafe fn uniform_2_u32_slice(
-        &self,
-        location: Option<&glow::UniformLocation>,
-        v: &[u32],
-    ) {
-        self.context.uniform_2_u32_slice(location, v);
-    }
-    pub(super) unsafe fn uniform_3_u32_slice(
-        &self,
-        location: Option<&glow::UniformLocation>,
-        v: &[u32],
-    ) {
-        self.context.uniform_3_u32_slice(location, v);
-    }
-    pub(super) unsafe fn uniform_4_u32_slice(
-        &self,
-        location: Option<&glow::UniformLocation>,
-        v: &[u32],
-    ) {
-        self.context.uniform_4_u32_slice(location, v);
-    }
-
-    pub(super) unsafe fn uniform_1_i32_slice(
-        &self,
-        location: Option<&glow::UniformLocation>,
-        v: &[i32],
-    ) {
-        self.context.uniform_1_i32_slice(location, v);
-    }
-    pub(super) unsafe fn uniform_2_i32_slice(
-        &self,
-        location: Option<&glow::UniformLocation>,
-        v: &[i32],
-    ) {
-        self.context.uniform_2_i32_slice(location, v);
-    }
-    pub(super) unsafe fn uniform_3_i32_slice(
-        &self,
-        location: Option<&glow::UniformLocation>,
-        v: &[i32],
-    ) {
-        self.context.uniform_3_i32_slice(location, v);
-    }
-    pub(super) unsafe fn uniform_4_i32_slice(
-        &self,
-        location: Option<&glow::UniformLocation>,
-        v: &[i32],
-    ) {
-        self.context.uniform_4_i32_slice(location, v);
-    }
-
-    pub(super) unsafe fn uniform_1_f32_slice(
-        &self,
-        location: Option<&glow::UniformLocation>,
-        v: &[f32],
-    ) {
-        self.context.uniform_1_f32_slice(location, v);
-    }
-    pub(super) unsafe fn uniform_2_f32_slice(
-        &self,
-        location: Option<&glow::UniformLocation>,
-        v: &[f32],
-    ) {
-        self.context.uniform_2_f32_slice(location, v);
-    }
-    pub(super) unsafe fn uniform_3_f32_slice(
-        &self,
-        location: Option<&glow::UniformLocation>,
-        v: &[f32],
-    ) {
-        self.context.uniform_3_f32_slice(location, v);
-    }
-    pub(super) unsafe fn uniform_4_f32_slice(
-        &self,
-        location: Option<&glow::UniformLocation>,
-        v: &[f32],
-    ) {
-        self.context.uniform_4_f32_slice(location, v);
-    }
-
-    pub(super) unsafe fn uniform_matrix_2_f32_slice(
-        &self,
-        location: Option<&glow::UniformLocation>,
-        transpose: bool,
-        v: &[f32],
-    ) {
-        self.context
-            .uniform_matrix_2_f32_slice(location, transpose, v);
-    }
-    pub(super) unsafe fn uniform_matrix_3_f32_slice(
-        &self,
-        location: Option<&glow::UniformLocation>,
-        transpose: bool,
-        v: &[f32],
-    ) {
-        self.context
-            .uniform_matrix_3_f32_slice(location, transpose, v);
-    }
-    pub(super) unsafe fn uniform_matrix_4_f32_slice(
-        &self,
-        location: Option<&glow::UniformLocation>,
-        transpose: bool,
-        v: &[f32],
-    ) {
-        self.context
-            .uniform_matrix_4_f32_slice(location, transpose, v);
+        let location = Some(location);
+        match data {
+            UniformData::UInt(v) => self.context.uniform_1_u32_slice(location, v),
+            UniformData::UVec2(v) => self.context.uniform_2_u32_slice(location, v),
+            UniformData::UVec3(v) => self.context.uniform_3_u32_slice(location, v),
+            UniformData::UVec4(v) => self.context.uniform_4_u32_slice(location, v),
+            UniformData::Int(v) => self.context.uniform_1_i32_slice(location, v),
+            UniformData::IVec2(v) => self.context.uniform_2_i32_slice(location, v),
+            UniformData::IVec3(v) => self.context.uniform_3_i32_slice(location, v),
+            UniformData::IVec4(v) => self.context.uniform_4_i32_slice(location, v),
+            UniformData::Float(v) => self.context.uniform_1_f32_slice(location, v),
+            UniformData::Vec2(v) => self.context.uniform_2_f32_slice(location, v),
+            UniformData::Vec3(v) => self.context.uniform_3_f32_slice(location, v),
+            UniformData::Vec4(v) => self.context.uniform_4_f32_slice(location, v),
+            UniformData::Mat2(v) => self.context.uniform_matrix_2_f32_slice(location, false, v),
+            UniformData::Mat3(v) => self.context.uniform_matrix_3_f32_slice(location, false, v),
+            UniformData::Mat4(v) => self.context.uniform_matrix_4_f32_slice(location, false, v),
+        }
     }
 
     pub(super) fn set_scissor(&self, scissor_box: ScissorBox) {

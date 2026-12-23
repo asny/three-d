@@ -72,15 +72,14 @@ impl PrimitiveDataType for u32 {
         data: &[Self],
         type_: UniformType,
     ) {
-        unsafe {
-            match type_ {
-                UniformType::Value => context.uniform_1_u32_slice(Some(location), data),
-                UniformType::Vec2 => context.uniform_2_u32_slice(Some(location), data),
-                UniformType::Vec3 => context.uniform_3_u32_slice(Some(location), data),
-                UniformType::Vec4 => context.uniform_4_u32_slice(Some(location), data),
-                _ => unimplemented!(),
-            }
-        }
+        let data = match type_ {
+            UniformType::Value => UniformData::UInt(data),
+            UniformType::Vec2 => UniformData::UVec2(data),
+            UniformType::Vec3 => UniformData::UVec3(data),
+            UniformType::Vec4 => UniformData::UVec4(data),
+            _ => unimplemented!(),
+        };
+        unsafe { context.use_uniform(location, data) }
     }
 }
 impl PrimitiveDataType for i8 {
@@ -124,15 +123,14 @@ impl PrimitiveDataType for i32 {
         data: &[Self],
         type_: UniformType,
     ) {
-        unsafe {
-            match type_ {
-                UniformType::Value => context.uniform_1_i32_slice(Some(location), data),
-                UniformType::Vec2 => context.uniform_2_i32_slice(Some(location), data),
-                UniformType::Vec3 => context.uniform_3_i32_slice(Some(location), data),
-                UniformType::Vec4 => context.uniform_4_i32_slice(Some(location), data),
-                _ => unimplemented!(),
-            }
-        }
+        let data = match type_ {
+            UniformType::Value => UniformData::Int(data),
+            UniformType::Vec2 => UniformData::IVec2(data),
+            UniformType::Vec3 => UniformData::IVec3(data),
+            UniformType::Vec4 => UniformData::IVec4(data),
+            _ => unimplemented!(),
+        };
+        unsafe { context.use_uniform(location, data) }
     }
 }
 impl PrimitiveDataType for f16 {
@@ -173,23 +171,16 @@ impl PrimitiveDataType for f32 {
         data: &[Self],
         type_: UniformType,
     ) {
-        unsafe {
-            match type_ {
-                UniformType::Value => context.uniform_1_f32_slice(Some(location), data),
-                UniformType::Vec2 => context.uniform_2_f32_slice(Some(location), data),
-                UniformType::Vec3 => context.uniform_3_f32_slice(Some(location), data),
-                UniformType::Vec4 => context.uniform_4_f32_slice(Some(location), data),
-                UniformType::Mat2 => {
-                    context.uniform_matrix_2_f32_slice(Some(location), false, data)
-                }
-                UniformType::Mat3 => {
-                    context.uniform_matrix_3_f32_slice(Some(location), false, data)
-                }
-                UniformType::Mat4 => {
-                    context.uniform_matrix_4_f32_slice(Some(location), false, data)
-                }
-            }
-        }
+        let data = match type_ {
+            UniformType::Value => UniformData::Float(data),
+            UniformType::Vec2 => UniformData::Vec2(data),
+            UniformType::Vec3 => UniformData::Vec3(data),
+            UniformType::Vec4 => UniformData::Vec4(data),
+            UniformType::Mat2 => UniformData::Mat2(data),
+            UniformType::Mat3 => UniformData::Mat3(data),
+            UniformType::Mat4 => UniformData::Mat4(data),
+        };
+        unsafe { context.use_uniform(location, data) }
     }
 }
 
