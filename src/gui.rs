@@ -2,9 +2,9 @@
 //! Graphical User Interface support.
 //!
 
-#[cfg(any(feature = "egui-gui", feature = "egui-gui-wgpu"))]
-#[cfg_attr(docsrs, doc(cfg(any(feature = "egui-gui", feature = "egui-gui-wgpu"))))]
+#[cfg(feature = "egui-gui")]
+#[cfg_attr(docsrs, doc(cfg(feature = "egui-gui")))]
 mod egui_gui;
 #[doc(inline)]
-#[cfg(any(feature = "egui-gui", feature = "egui-gui-wgpu"))]
+#[cfg(feature = "egui-gui")]
 pub use egui_gui::*;

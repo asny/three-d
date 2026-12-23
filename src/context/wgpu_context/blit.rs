@@ -61,9 +61,6 @@ pub(super) enum Blit {
     Copy,
     /// Copy and turn upside down.
     Flip,
-    /// Turn upside down and blend with the target, the colors must be multiplied with alpha.
-    #[cfg(feature = "egui-gui-wgpu")]
-    Overlay,
     /// Copy to a target that is half the size of the source.
     HalfSize,
     Depth,
@@ -183,16 +180,9 @@ impl Blitter {
         let (vertex, fragment, is_depth) = match blit {
             Blit::Copy => ("vertex", "copy", false),
             Blit::Flip => ("vertex_flip", "copy", false),
-            #[cfg(feature = "egui-gui-wgpu")]
-            Blit::Overlay => ("vertex_flip", "copy", false),
             Blit::HalfSize => ("vertex", "half_size", false),
             Blit::Depth => ("vertex", "copy_depth", true),
             Blit::DepthMultisampled => ("vertex", "copy_depth_multisampled", true),
-        };
-        let blend = match blit {
-            #[cfg(feature = "egui-gui-wgpu")]
-            Blit::Overlay => Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-            _ => None,
         };
         device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: None,
@@ -215,7 +205,7 @@ impl Blitter {
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format,
-                    blend,
+                    blend: None,
                     write_mask: wgpu::ColorWrites::ALL,
                 })][is_depth as usize..],
             }),

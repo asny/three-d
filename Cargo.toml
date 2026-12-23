@@ -19,8 +19,7 @@ targets = ["x86_64-apple-darwin", "x86_64-unknown-linux-gnu", "x86_64-pc-windows
 [features]
 default = ["window", "glow"]
 window = [ "winit", "wasm-bindgen", "serde", "serde-wasm-bindgen", "web-sys"] # Window module
-egui-gui = ["glow", "egui_glow", "egui"] # Additional GUI features with the glow backend
-egui-gui-wgpu = ["wgpu", "egui-wgpu", "egui"] # Additional GUI features with the wgpu backend
+egui-gui = ["egui"] # Additional GUI features
 text = ["swash", "lyon"] # Text mesh generation features
 glow = ["glutin", "dep:glow"]
 wgpu = ["dep:wgpu", "pollster", "wgpu/glsl", "wgpu/naga-ir"]
@@ -33,8 +32,6 @@ thiserror = "2"
 open-enum = "0.5"
 winit = {version = "0.30", optional = true}
 egui = { version = "0.34", optional = true }
-egui_glow = { version = "0.34", optional = true }
-egui-wgpu = { version = "0.34", optional = true, default-features = false }
 swash = { version = "0.2", optional = true }
 lyon = { version = "1", optional = true }
 wgpu = { version = "29", optional = true }
